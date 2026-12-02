@@ -3,10 +3,9 @@ package com.github.damontecres.stashapp.ui.cards
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,11 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -42,6 +40,7 @@ import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.FilterAndPosition
 import com.github.damontecres.stashapp.presenters.ScenePresenter
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
+import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
@@ -56,7 +55,6 @@ import com.github.damontecres.stashapp.util.titleOrFilename
 import com.github.damontecres.stashapp.views.durationToString
 import java.util.EnumMap
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SceneCard(
     uiConfig: ComposeUiConfig,
@@ -87,6 +85,15 @@ fun SceneCard(
                 it.isNotNullOrBlank() &&
                 !it.contains("default=true")
         }
+    val studioName = item?.studio?.name?.takeIf { it.isNotBlank() }
+    val showRatings = uiConfig.preferences.interfacePreferences.showRatingOnCards
+    val ratingLabel =
+        if (item != null && showRatings && item.rating100 != null) {
+            formatCompactCardRating(item.rating100, uiConfig.ratingAsStars)
+        } else {
+            null
+        }
+    val showStudioRow = studioLogoUrl != null || studioName != null || ratingLabel != null
 
     RootCard(
         item = item,
@@ -113,9 +120,6 @@ fun SceneCard(
                     if (index != null) {
                         add("${stringResource(R.string.stashapp_scene)} #$index")
                     }
-                    if (studioLogoUrl == null) {
-                        item?.studio?.name?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    }
                 }
             Text(
                 text = metaParts.joinToString(" • "),
@@ -127,93 +131,63 @@ fun SceneCard(
                     ),
             )
         },
-        footerBadges = {
-            if (item != null) {
-                val showRatings = uiConfig.preferences.interfacePreferences.showRatingOnCards
-                val ratingLabel =
-                    if (showRatings) {
-                        formatCompactCardRating(item.rating100, uiConfig.ratingAsStars)
-                    } else {
-                        null
-                    }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val watched = item.isWatched
-                    val badgeColor = if (watched) tokens.watchedBg else tokens.unwatchedBg
-                    val badgeTextColor = if (watched) tokens.watchedInk else tokens.unwatchedInk
-                    val playCount = item.play_count ?: 0
-                    val badgeLabel =
-                        if (watched) {
-                            val base = stringResource(R.string.filter_watched)
-                            if (playCount > 1) "$base ($playCount)" else base
-                        } else {
-                            stringResource(R.string.filter_unwatched)
-                        }
+        footerBadges =
+            if (showStudioRow) {
+                {
                     Row(
-                        modifier =
-                            Modifier
-                                .background(badgeColor, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (watched) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = badgeTextColor,
-                                modifier = Modifier.size(11.dp),
+                        if (studioLogoUrl != null) {
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                AsyncImage(
+                                    modifier =
+                                        Modifier
+                                            .height(20.dp)
+                                            .widthIn(max = 136.dp),
+                                    model = studioLogoUrl,
+                                    contentDescription = studioName,
+                                    alignment = Alignment.CenterStart,
+                                    contentScale = ContentScale.Fit,
+                                )
+                            }
+                        } else if (studioName != null) {
+                            Text(
+                                text = studioName,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style =
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+
+                        if (ratingLabel != null) {
+                            Text(
+                                text = if (uiConfig.ratingAsStars) "★ $ratingLabel" else ratingLabel,
+                                color = tokens.ratingStarTint,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                style =
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = TABULAR_NUMS,
+                                    ),
                             )
                         }
-                        Text(
-                            text = badgeLabel,
-                            color = badgeTextColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontFeatureSettings = TABULAR_NUMS,
-                                ),
-                        )
-                    }
-                    if (ratingLabel != null && item.rating100 != null) {
-                        Text(
-                            text = if (uiConfig.ratingAsStars) "★ $ratingLabel" else ratingLabel,
-                            color = tokens.ratingStarTint,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontFeatureSettings = TABULAR_NUMS,
-                                ),
-                        )
-                    }
-                    if (item.hasCaptions) {
-                        Icon(
-                            painter = painterResource(R.drawable.captions_svgrepo_com),
-                            contentDescription = stringResource(R.string.subtitles_available),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                    if (studioLogoUrl != null) {
-                        AsyncImage(
-                            modifier =
-                                Modifier
-                                    .height(12.dp)
-                                    .widthIn(max = 72.dp),
-                            model = studioLogoUrl,
-                            contentDescription = item.studio?.name,
-                            contentScale = ContentScale.Fit,
-                        )
                     }
                 }
-            }
-        },
+            } else {
+                null
+            },
         description = {
             IconRowText(
                 sfwMode = uiConfig.sfwMode,
@@ -222,6 +196,56 @@ fun SceneCard(
                 Modifier
                     .enableMarquee(it)
                     .align(Alignment.Center),
+                leadingIcons =
+                    if (item != null) {
+                        {
+                            val watched = item.isWatched
+                            val playCount = item.play_count ?: 0
+                            if (watched) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = FontAwesome,
+                                        color = tokens.watchedInk,
+                                    ),
+                                ) {
+                                    append(stringResource(R.string.fa_eye))
+                                }
+                                if (playCount > 1) {
+                                    withStyle(
+                                        SpanStyle(
+                                            color = tokens.watchedInk,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    ) {
+                                        append(" $playCount")
+                                    }
+                                }
+                            } else {
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = FontAwesome,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    ),
+                                ) {
+                                    append(stringResource(R.string.fa_eye_slash))
+                                }
+                            }
+                            append("  ")
+                            if (item.hasCaptions) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = FontAwesome,
+                                        color = tokens.accent,
+                                    ),
+                                ) {
+                                    append(stringResource(R.string.fa_closed_captioning))
+                                }
+                                append("  ")
+                            }
+                        }
+                    } else {
+                        null
+                    },
             )
         },
         imageOverlay = {

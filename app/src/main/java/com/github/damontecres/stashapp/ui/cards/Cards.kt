@@ -183,10 +183,12 @@ fun IconRowText(
     iconMap: EnumMap<DataType, Int>,
     oCounter: Int?,
     modifier: Modifier = Modifier,
+    leadingIcons: (@Composable AnnotatedString.Builder.() -> Unit)? = null,
     additionalIcons: (@Composable AnnotatedString.Builder.() -> Unit)? = null,
 ) {
     val annotatedString =
         buildAnnotatedString {
+            leadingIcons?.invoke(this)
             iconOrder.forEach {
                 val count = iconMap[it]
                 if (count != null && count > 0) {
