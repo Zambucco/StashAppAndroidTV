@@ -78,7 +78,7 @@ fun PlayButtons(
                         .onFocusChanged(buttonOnFocusChanged)
                         .focusRequester(firstFocus)
                         .focusRequester(focusRequester),
-                    isPrimary = true,
+                    isPrimary = false,
                 )
             }
             item {
@@ -105,7 +105,7 @@ fun PlayButtons(
                         .onFocusChanged(buttonOnFocusChanged)
                         .focusRequester(firstFocus)
                         .focusRequester(focusRequester),
-                    isPrimary = true,
+                    isPrimary = false,
                 )
             }
         }

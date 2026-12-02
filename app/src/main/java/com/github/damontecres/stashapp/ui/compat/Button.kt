@@ -60,7 +60,15 @@ fun Button(
 ) {
     val tokens = LocalAppDesignTokens.current
     val resolvedCornerShape = RoundedCornerShape(tokens.buttonCornerRadius)
-    val resolvedShape = shape ?: ButtonDefaults.shape(shape = resolvedCornerShape)
+    val resolvedShape =
+        shape
+            ?: ButtonDefaults.shape(
+                shape = resolvedCornerShape,
+                focusedShape = resolvedCornerShape,
+                pressedShape = resolvedCornerShape,
+                disabledShape = resolvedCornerShape,
+                focusedDisabledShape = resolvedCornerShape,
+            )
     val resolvedScale =
         scale
             ?: ButtonDefaults.scale(
@@ -175,7 +183,14 @@ fun FilterChipButton(
         enabled = enabled,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        shape = ButtonDefaults.shape(shape = chipShape),
+        shape =
+            ButtonDefaults.shape(
+                shape = chipShape,
+                focusedShape = chipShape,
+                pressedShape = chipShape,
+                disabledShape = chipShape,
+                focusedDisabledShape = chipShape,
+            ),
         colors =
             if (selected) {
                 ButtonDefaults.colors(
