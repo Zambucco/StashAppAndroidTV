@@ -5,7 +5,7 @@
     android:viewportWidth="320"
     android:viewportHeight="180">
 
-    <!-- Deep Midnight gradient backdrop -->
+    <!-- Full-bleed Midnight backdrop -->
     <path android:pathData="M0,0H320V180H0Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -15,50 +15,42 @@
                 android:endX="320"
                 android:endY="180">
                 <item android:offset="0" android:color="#0A0F1B" />
-                <item android:offset="0.55" android:color="#0F1626" />
-                <item android:offset="1" android:color="#18233A" />
+                <item android:offset="0.5" android:color="#101A2F" />
+                <item android:offset="1" android:color="#182644" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Soft top-right radial glow -->
+    <!-- Soft centered Midnight glow -->
     <path android:pathData="M0,0H320V180H0Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
-                android:centerX="76"
+                android:centerX="160"
                 android:centerY="90"
-                android:gradientRadius="120"
-                android:startColor="#304F9DFF"
+                android:gradientRadius="105"
+                android:startColor="#284F9DFF"
                 android:endColor="#000F1626" />
         </aapt:attr>
     </path>
 
-    <!-- Subtle Stash UI top-right halftone dot cluster -->
-    <path android:pathData="M266,22a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#404F9DFF" />
-    <path android:pathData="M280,22a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#554F9DFF" />
-    <path android:pathData="M294,22a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#704F9DFF" />
-    <path android:pathData="M273,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#354F9DFF" />
-    <path android:pathData="M287,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#504F9DFF" />
-    <path android:pathData="M301,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#654F9DFF" />
-    <path android:pathData="M294,50a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#404F9DFF" />
-
-    <!-- Left emblem tile -->
+    <!-- Centered adaptive-safe lockup (x=82..238, y=71..109) -->
+    <!-- Left play badge (38x38) -->
     <path
-        android:pathData="M48,54H98A12,12 0,0 1,110 66V116A12,12 0,0 1,98 128H48A12,12 0,0 1,36 116V66A12,12 0,0 1,48 54Z"
-        android:fillColor="#18233A"
-        android:strokeColor="#314773"
-        android:strokeWidth="2" />
+        android:pathData="M91,71H111A9,9 0,0 1,120 80V100A9,9 0,0 1,111 109H91A9,9 0,0 1,82 100V80A9,9 0,0 1,91 71Z"
+        android:fillColor="#16223A"
+        android:strokeColor="#4F9DFF"
+        android:strokeWidth="1.6" />
 
-    <!-- Play prism inside left tile -->
-    <path android:pathData="M60,70L92,88.5A2.5,2.5 0,0 1,92 92.8L60,111.3A2.5,2.5 0,0 1,56.2 109.1V72.2A2.5,2.5 0,0 1,60 70Z">
+    <!-- Gradient play triangle inside badge -->
+    <path android:pathData="M96.8,81L111.5,89.4A1.2,1.2 0,0 1,111.5 91.4L96.8,99.8A1.2,1.2 0,0 1,95 98.8V82A1.2,1.2 0,0 1,96.8 81Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="56"
-                android:startY="70"
-                android:endX="94"
-                android:endY="112">
+                android:startX="95"
+                android:startY="81"
+                android:endX="112"
+                android:endY="100">
                 <item android:offset="0" android:color="#AED3FF" />
                 <item android:offset="0.5" android:color="#4F9DFF" />
                 <item android:offset="1" android:color="#2563EB" />
@@ -66,50 +58,35 @@
         </aapt:attr>
     </path>
 
-    <!-- Crisp geometric vector wordmark: S T A S H -->
+    <!-- Crisp geometric vector wordmark: S T A S H (x=130..236, y=73..98) -->
     <!-- S -->
     <path
-        android:pathData="M135,74H155V80H139V86.5H151.5L155,90V101.5L151.5,105H131.5V99H148V92H135.5L132,88.5V77.5Z"
+        android:pathData="M132.5,73H147V78H135.5V83H144.5L147,85.5V95.5L144.5,98H130V93H141.5V88H132.5L130,85.5V75.5Z"
         android:fillColor="#EEF3FF" />
     <!-- T -->
     <path
-        android:pathData="M161,74H186V80.5H177.2V105H169.8V80.5H161Z"
+        android:pathData="M152,73H170V78H163.8V98H158.2V78H152Z"
         android:fillColor="#EEF3FF" />
     <!-- A -->
     <path
-        android:pathData="M196.5,74H206.5L217,105H209.2L207.2,98.5H195.8L193.8,105H186L196.5,74ZM197.6,92.5H205.4L201.5,80.4L197.6,92.5Z"
+        android:pathData="M179.5,73H186.5L193,98H187.2L185.8,92.5H180.2L178.8,98H173ZM181.2,87.5H184.8L183,79.5Z"
         android:fillColor="#EEF3FF" />
     <!-- S -->
     <path
-        android:pathData="M225,74H245V80H229V86.5H241.5L245,90V101.5L241.5,105H221.5V99H238V92H225.5L222,88.5V77.5Z"
+        android:pathData="M199.5,73H214V78H202.5V83H211.5L214,85.5V95.5L211.5,98H197V93H208.5V88H199.5L197,85.5V75.5Z"
         android:fillColor="#EEF3FF" />
     <!-- H -->
     <path
-        android:pathData="M252,74H259.5V86H270.5V74H278V105H270.5V92.5H259.5V105H252Z"
+        android:pathData="M219,73H224.5V82.5H230.5V73H236V98H230.5V87.5H224.5V98H219Z"
         android:fillColor="#EEF3FF" />
 
-    <!-- Stash UI diagonal hatched accent bar under wordmark -->
-    <path android:pathData="M132,122L141,113H149L140,122Z" android:fillColor="#4F9DFF" />
-    <path android:pathData="M148,122L157,113H165L156,122Z" android:fillColor="#7DB8FF" />
-    <path android:pathData="M164,122L173,113H181L172,122Z" android:fillColor="#AED3FF" />
-    <path android:pathData="M180,122L189,113H197L188,122Z" android:fillColor="#4F9DFF" />
-    <path android:pathData="M196,122L205,113H213L204,122Z" android:fillColor="#7DB8FF" />
-    <path android:pathData="M212,122L221,113H229L220,122Z" android:fillColor="#AED3FF" />
-    <path android:pathData="M228,122L237,113H245L236,122Z" android:fillColor="#4F9DFF" />
-
-    <!-- Clean bottom accent line -->
-    <path android:pathData="M0,176H320V180H0Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="0"
-                android:startY="176"
-                android:endX="320"
-                android:endY="176">
-                <item android:offset="0" android:color="#4F9DFF" />
-                <item android:offset="0.5" android:color="#AED3FF" />
-                <item android:offset="1" android:color="#26375A" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Angled Stash UI hatched accent bar aligned beneath STASH (y=103..109) -->
+    <path android:pathData="M131,109L135,103H142L138,109Z" android:fillColor="#4F9DFF" />
+    <path android:pathData="M145,109L149,103H156L152,109Z" android:fillColor="#7DB8FF" />
+    <path android:pathData="M159,109L163,103H170L166,109Z" android:fillColor="#AED3FF" />
+    <path android:pathData="M173,109L177,103H184L180,109Z" android:fillColor="#4F9DFF" />
+    <path android:pathData="M187,109L191,103H198L194,109Z" android:fillColor="#7DB8FF" />
+    <path android:pathData="M201,109L205,103H212L208,109Z" android:fillColor="#AED3FF" />
+    <path android:pathData="M215,109L219,103H226L222,109Z" android:fillColor="#4F9DFF" />
+    <path android:pathData="M228,109L232,103H237L233,109Z" android:fillColor="#7DB8FF" />
 </vector>
