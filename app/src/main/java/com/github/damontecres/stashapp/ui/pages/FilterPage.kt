@@ -201,7 +201,7 @@ fun FilterPage(
 }
 
 @Composable
-private fun SceneQuickFilterBar(
+internal fun SceneQuickFilterBar(
     selected: SceneQuickFilter,
     onSelect: (SceneQuickFilter) -> Unit,
     modifier: Modifier = Modifier,

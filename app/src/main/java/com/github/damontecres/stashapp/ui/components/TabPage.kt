@@ -1,9 +1,11 @@
 package com.github.damontecres.stashapp.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +40,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.api.fragment.StashData
+import com.github.damontecres.stashapp.api.type.SceneFilterType
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.StashFindFilter
 import com.github.damontecres.stashapp.navigation.Destination
@@ -48,11 +52,17 @@ import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.cards.CardContext
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.filterArgsSaver
+import com.github.damontecres.stashapp.ui.pages.SceneQuickFilterBar
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.OneTimeLaunchedEffect
 import com.github.damontecres.stashapp.util.PageFilterKey
+import com.github.damontecres.stashapp.util.SceneQuickFilter
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.applySceneQuickFilter
+import com.github.damontecres.stashapp.util.findFavouriteTagId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -263,8 +273,43 @@ fun StashGridTab(
     cardContext: ((index: Int, item: StashData) -> CardContext)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
-    LaunchedEffect(server, initialFilter) {
-        viewModel.setFilter(server, initialFilter, composeUiConfig.cardSettings.columns)
+    val isSceneTab = initialFilter.dataType == DataType.SCENE
+    var selectedQuickFilter by rememberSaveable(name) {
+        mutableStateOf(SceneQuickFilter.ALL)
+    }
+    var favouriteTagId by remember(server) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(server, isSceneTab) {
+        if (isSceneTab && favouriteTagId == null) {
+            favouriteTagId =
+                try {
+                    withContext(Dispatchers.IO) {
+                        findFavouriteTagId(server)
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+        }
+    }
+
+    val effectiveFilter =
+        remember(initialFilter, selectedQuickFilter, favouriteTagId, isSceneTab) {
+            if (isSceneTab && selectedQuickFilter != SceneQuickFilter.ALL) {
+                initialFilter.copy(
+                    objectFilter =
+                        applySceneQuickFilter(
+                            baseFilter = initialFilter.objectFilter as? SceneFilterType,
+                            quickFilter = selectedQuickFilter,
+                            favouriteTagId = favouriteTagId,
+                        ),
+                )
+            } else {
+                initialFilter
+            }
+        }
+
+    LaunchedEffect(server, effectiveFilter) {
+        viewModel.setFilter(server, effectiveFilter, composeUiConfig.cardSettings.columns)
     }
     val pager by viewModel.pager.observeAsState()
     pager?.let { newPager ->
@@ -286,7 +331,16 @@ fun StashGridTab(
             modifier = modifier,
             positionCallback = positionCallback,
             uiConfig = composeUiConfig,
-            updateFilter = { onFilterChange?.invoke(it) },
+            updateFilter = { updated ->
+                if (isSceneTab && updated.objectFilter == effectiveFilter.objectFilter) {
+                    onFilterChange.invoke(updated.copy(objectFilter = initialFilter.objectFilter))
+                } else {
+                    if (isSceneTab) {
+                        selectedQuickFilter = SceneQuickFilter.ALL
+                    }
+                    onFilterChange.invoke(updated)
+                }
+            },
             letterPosition = viewModel::findLetterPosition,
             subToggleLabel = subToggleLabel,
             onSubToggleCheck = onSubToggleCheck,
@@ -295,6 +349,22 @@ fun StashGridTab(
             requestFocus = false,
             cardContext = cardContext,
             onRefresh = { viewModel.refresh() },
+            topHeader =
+                if (isSceneTab) {
+                    { downFocusRequester ->
+                        SceneQuickFilterBar(
+                            selected = selectedQuickFilter,
+                            onSelect = { selectedQuickFilter = it },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .focusGroup()
+                                    .focusProperties { down = downFocusRequester },
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 }
