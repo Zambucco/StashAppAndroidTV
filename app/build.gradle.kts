@@ -33,17 +33,24 @@ plugins {
     alias(libs.plugins.protobuf)
 }
 
-val gitTags =
+val stashoidDescribe =
     providers
-        .exec { commandLine("git", "tag", "--list", "v*") }
-        .standardOutput.asText
-        .get()
+        .exec {
+            commandLine("git", "describe", "--tags", "--match=v[1-9]*")
+            isIgnoreExitValue = true
+        }.standardOutput.asText
+        .getOrElse("")
+        .trim()
 
-val gitDescribe =
+val stashoidForkCommits =
     providers
-        .exec { commandLine("git", "describe", "--tags", "--long", "--match=v*") }
-        .standardOutput.asText
-        .getOrElse("v0.0.0")
+        .exec {
+            commandLine("git", "rev-list", "--count", "v0.9.1..HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText
+        .getOrElse("0")
+        .trim()
+        .toIntOrNull() ?: 0
 
 kotlin {
     compilerOptions {
@@ -65,6 +72,7 @@ configure<ApplicationExtension> {
     sourceSets {
         getByName("main") {
             res.srcDirs("src/main/res", "$buildDir/generated/res/server")
+            assets.srcDir("$buildDir/generated/assets/changelog")
         }
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
@@ -80,8 +88,8 @@ configure<ApplicationExtension> {
         minSdk = 24
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = gitTags.trim().lines().size
-        versionName = gitDescribe.trim().removePrefix("v").ifBlank { "0.0.0" }
+        versionCode = 100 + stashoidForkCommits
+        versionName = stashoidDescribe.removePrefix("v").ifBlank { "1.0.0" }
         vectorDrawables.useSupportLibrary = true
     }
     signingConfigs {
@@ -162,7 +170,7 @@ androidComponents {
                 val abi = output.getFilter(FilterConfiguration.FilterType.ABI)?.identifier
                 val parts =
                     listOf(
-                        "StashAppAndroidTV",
+                        "Stashoid",
                         variant.flavorName,
                         variant.buildType,
                         output.versionName.get(),
@@ -220,8 +228,23 @@ tasks.register<com.github.damontecres.buildsrc.ParseStashStrings>("generateStrin
     outputDirectory = File("$buildDir/generated/res/server")
 }
 
+tasks.register("copyChangelogToAssets") {
+    group = "build"
+    description = "Copies root CHANGELOG.md into generated assets"
+    doFirst {
+        val source = rootProject.file("CHANGELOG.md")
+        if (source.exists()) {
+            val outDir = file("$buildDir/generated/assets/changelog")
+            outDir.mkdirs()
+            File(outDir, "CHANGELOG.md").writeTextIfDifferent(source.readText())
+        }
+    }
+}
+
 // tasks.preBuild.dependsOn("generateStrings")
-tasks.preBuild.dependsOn("generateStrings")
+tasks.named("preBuild") {
+    dependsOn("generateStrings", "copyChangelogToAssets")
+}
 tasks.clean.dependsOn("cleanGraphqlSchema")
 
 protobuf {

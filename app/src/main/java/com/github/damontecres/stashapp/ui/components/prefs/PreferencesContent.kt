@@ -8,16 +8,21 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,22 +37,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.preference.PreferenceManager
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.PreferenceScreenOption
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.RootActivity
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
+import com.github.damontecres.stashapp.ui.Material3AppTheme
+import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.components.BasicDialog
 import com.github.damontecres.stashapp.ui.components.screensaver.ChooseScreensaverFilterDialog
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.ifElse
@@ -59,6 +74,7 @@ import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.UpdateChecker
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.preferences
+import com.mikepenz.markdown.m3.Markdown
 import kotlinx.coroutines.launch
 
 val basicPreferences =
@@ -92,6 +108,7 @@ val basicPreferences =
             R.string.stashapp_config_categories_about,
             listOf(
                 StashPreference.InstalledVersion,
+                StashPreference.Changelog,
                 StashPreference.Update,
             ),
         ),
@@ -299,6 +316,7 @@ fun PreferencesContent(
     }
 
     var showScreensaverFilterDialog by remember { mutableStateOf(false) }
+    var showChangelogDialog by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
         visible = visible,
@@ -395,6 +413,24 @@ fun PreferencesContent(
                                         }
                                     },
                                     summary = installedVersion.toString(),
+                                    interactionSource = interactionSource,
+                                    modifier =
+                                        Modifier
+                                            .ifElse(
+                                                groupIndex == focusedIndex.first && prefIndex == focusedIndex.second,
+                                                Modifier.focusRequester(focusRequester),
+                                            ),
+                                )
+                            }
+
+                            StashPreference.Changelog -> {
+                                ClickPreference(
+                                    title = stringResource(R.string.changelog),
+                                    summary = stringResource(R.string.changelog_summary),
+                                    onClick = {
+                                        if (movementSounds) playOnClickSound(context)
+                                        showChangelogDialog = true
+                                    },
                                     interactionSource = interactionSource,
                                     modifier =
                                         Modifier
@@ -566,6 +602,97 @@ fun PreferencesContent(
                 uiConfig = uiConfig,
                 onDismissRequest = { showScreensaverFilterDialog = false },
             )
+        }
+        if (showChangelogDialog) {
+            ChangelogDialog(
+                onDismissRequest = { showChangelogDialog = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChangelogDialog(onDismissRequest: () -> Unit) {
+    val context = LocalContext.current
+    val changelogText =
+        remember {
+            runCatching {
+                context.assets
+                    .open("CHANGELOG.md")
+                    .bufferedReader()
+                    .use { it.readText() }
+            }.getOrDefault("No changelog available.")
+        }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val scrollInteractionSource = remember { MutableInteractionSource() }
+    val scrollFocused by scrollInteractionSource.collectIsFocusedAsState()
+    val scrollSurface =
+        if (scrollFocused) {
+            MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+        } else {
+            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+        }
+
+    BasicDialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        elevation = 8.dp,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier =
+                Modifier
+                    .fillMaxWidth(0.75f)
+                    .fillMaxHeight(0.8f)
+                    .padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.changelog),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .focusable(interactionSource = scrollInteractionSource)
+                        .background(scrollSurface, shape = RoundedCornerShape(12.dp))
+                        .onKeyEvent {
+                            if (it.type == KeyEventType.KeyUp) {
+                                return@onKeyEvent false
+                            }
+                            if (it.key == Key.DirectionDown) {
+                                scope.launch(StashCoroutineExceptionHandler()) {
+                                    listState.scrollBy(100f)
+                                }
+                                return@onKeyEvent true
+                            }
+                            if (it.key == Key.DirectionUp) {
+                                scope.launch(StashCoroutineExceptionHandler()) {
+                                    listState.scrollBy(-100f)
+                                }
+                                return@onKeyEvent true
+                            }
+                            false
+                        },
+            ) {
+                item {
+                    Material3AppTheme {
+                        Markdown(changelogText)
+                    }
+                }
+            }
+            Button(
+                onClick = onDismissRequest,
+            ) {
+                Text(text = stringResource(R.string.close))
+            }
         }
     }
 }

@@ -72,4 +72,11 @@ class VersionCompareTests {
 
         Assert.assertFalse(V_0_2_0.isLessThan(V_0_1_1))
     }
+
+    @Test
+    fun testStashoidVersionCompatibility() {
+        val v100 = Version.fromString("1.0.0")
+        Assert.assertTrue(v100.isGreaterThan(Version.fromString("0.9.1-22-g4916873e")))
+        Assert.assertTrue(Version.isServerSupportedByAppVersion(Version.V0_30_0, v100))
+    }
 }

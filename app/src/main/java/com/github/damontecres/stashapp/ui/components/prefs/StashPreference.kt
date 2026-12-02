@@ -303,6 +303,13 @@ sealed interface StashPreference<T> {
                 getter = { },
                 setter = { prefs, _ -> prefs },
             )
+        val Changelog =
+            StashClickablePreference(
+                title = R.string.changelog,
+                summary = R.string.changelog_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
         val Update =
             StashClickablePreference(
                 title = R.string.stashapp_package_manager_check_for_updates,

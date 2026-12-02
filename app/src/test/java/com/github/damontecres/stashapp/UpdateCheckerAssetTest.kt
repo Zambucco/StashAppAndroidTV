@@ -75,4 +75,30 @@ class UpdateCheckerAssetTest {
             )
         Assert.assertNull(url)
     }
+
+    @Test
+    fun `sideBySide selects renamed Stashoid apk assets`() {
+        val stashoidAssets =
+            listOf(
+                ReleaseAsset("Stashoid-sideBySide-armeabi-v7a.apk", "https://example.com/stashoid-v7a.apk"),
+                ReleaseAsset("Stashoid-sideBySide.apk", "https://example.com/stashoid-univ.apk"),
+            )
+        val abiUrl =
+            UpdateChecker.selectReleaseAssetUrl(
+                assets = stashoidAssets,
+                supportedAbis = listOf("armeabi-v7a"),
+                isSideBySidePackage = true,
+                preferRelease = true,
+            )
+        Assert.assertEquals("https://example.com/stashoid-v7a.apk", abiUrl)
+
+        val fallbackUrl =
+            UpdateChecker.selectReleaseAssetUrl(
+                assets = listOf(ReleaseAsset("Stashoid-sideBySide.apk", "https://example.com/stashoid-univ.apk")),
+                supportedAbis = listOf("arm64-v8a"),
+                isSideBySidePackage = true,
+                preferRelease = true,
+            )
+        Assert.assertEquals("https://example.com/stashoid-univ.apk", fallbackUrl)
+    }
 }

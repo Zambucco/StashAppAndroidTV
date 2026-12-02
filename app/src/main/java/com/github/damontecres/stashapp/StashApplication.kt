@@ -95,10 +95,10 @@ class StashApplication : Application() {
                 )
             dialog {
                 text =
-                    "StashAppAndroidTV ($versionNameStr) has crashed! Would you like to attempt to " +
+                    "Stashoid ($versionNameStr) has crashed! Would you like to attempt to " +
                     "send a crash report to your Stash server?" +
                     "\n\nThis will only work if you have already installed the companion plugin."
-                title = "StashAppAndroidTV Crash Report"
+                title = "Stashoid Crash Report"
                 positiveButtonText = "Send"
                 negativeButtonText = "Do not send"
             }

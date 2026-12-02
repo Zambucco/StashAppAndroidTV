@@ -136,6 +136,9 @@ data class Version(
             serverVersion: Version,
             appVersion: Version,
         ): Boolean {
+            if (appVersion.major >= 1) {
+                return isStashVersionSupported(serverVersion)
+            }
             val minServerVer = appVersion.copy(minor = appVersion.minor + 22, patch = 0)
             return serverVersion.isAtLeast(minServerVer)
         }

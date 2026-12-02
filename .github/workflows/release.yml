@@ -76,10 +76,31 @@ jobs:
           path: |
             app/build/outputs/**/mapping.txt
           compression-level: 6
+      - name: Extract changelog notes
+        id: changelog
+        run: |
+          ver="${TAG_NAME#v}"
+          awk -v ver="$ver" '
+            $0 ~ "^## \\[v?" ver "\\]" { in_sec=1; print; next }
+            in_sec && /^## \[/ { exit }
+            in_sec { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ -s release-notes.md ]; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ env.TAG_NAME }}" \
-            --latest --title "${{ env.TAG_NAME }}" --generate-notes \
-            release-apks/*.apk
+          if [ "${{ steps.changelog.outputs.has_notes }}" = "true" ]; then
+            gh release create "${{ env.TAG_NAME }}" \
+              --latest --title "Stashoid ${{ env.TAG_NAME }}" \
+              --notes-file release-notes.md \
+              release-apks/*.apk
+          else
+            gh release create "${{ env.TAG_NAME }}" \
+              --latest --title "Stashoid ${{ env.TAG_NAME }}" --generate-notes \
+              release-apks/*.apk
+          fi
