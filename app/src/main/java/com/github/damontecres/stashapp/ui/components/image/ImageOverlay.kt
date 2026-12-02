@@ -8,11 +8,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,12 +42,17 @@ import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.triggerSetGalleryCover
+import com.github.damontecres.stashapp.ui.components.triggerUpdatePerformerImage
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.pages.SearchForParams
 import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.util.MutationEngine
+import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.titleOrFilename
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -76,8 +83,10 @@ fun ImageOverlay(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf<DialogParams?>(null) }
     var searchForDataType by remember { mutableStateOf<SearchForParams?>(null) }
+    var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
 
     val removeLongClicker =
         LongClicker<Any> { item, filterAndPosition ->
@@ -169,6 +178,52 @@ fun ImageOverlay(
                                 buildList {
                                     add(startStopSlideshow)
                                     if (uiConfig.readOnlyModeDisabled) {
+                                        val imageUrl = image.paths.image
+                                        val imageName = image.titleOrFilename ?: image.id
+                                        if (imageUrl.isNotNullOrBlank()) {
+                                            add(
+                                                DialogItem(
+                                                    context.getString(R.string.rc_set_performer_image),
+                                                    Icons.Default.Person,
+                                                ) {
+                                                    triggerUpdatePerformerImage(
+                                                        context = context,
+                                                        server = server,
+                                                        scope = scope,
+                                                        imageName = imageName,
+                                                        imageUrl = imageUrl,
+                                                        attachedPerformers = performers.map { it.id to it.name },
+                                                        showDialog = { showDialog = it },
+                                                        openPerformerPicker = { rightClickPicker = it },
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        add(
+                                            DialogItem(
+                                                onClick = {
+                                                    triggerSetGalleryCover(
+                                                        context = context,
+                                                        server = server,
+                                                        scope = scope,
+                                                        imageId = image.id,
+                                                        imageName = imageName,
+                                                        attachedGalleries = galleries.map { it.id to (extractTitle(it) ?: it.id) },
+                                                        showDialog = { showDialog = it },
+                                                        openGalleryPicker = { rightClickPicker = it },
+                                                    )
+                                                },
+                                                headlineContent = {
+                                                    Text(context.getString(R.string.rc_set_gallery_cover))
+                                                },
+                                                leadingContent = {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.default_gallery),
+                                                        contentDescription = context.getString(R.string.rc_set_gallery_cover),
+                                                    )
+                                                },
+                                            ),
+                                        )
                                         add(
                                             DialogItem(
                                                 context.getString(R.string.add_performer),
@@ -292,4 +347,18 @@ fun ImageOverlay(
         dismissOnClick = false,
         uiConfig = uiConfig,
     )
+    rightClickPicker?.let { req ->
+        SearchForDialog(
+            show = true,
+            dataType = req.dataType,
+            dialogTitle = req.title,
+            allowCreate = req.allowCreate,
+            onItemClick = { picked ->
+                rightClickPicker = null
+                req.onSelected(picked)
+            },
+            onDismissRequest = { rightClickPicker = null },
+            uiConfig = uiConfig,
+        )
+    }
 }

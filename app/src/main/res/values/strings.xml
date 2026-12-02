@@ -317,10 +317,13 @@
     <string name="rc_delete_tag">Delete Tag</string>
     <string name="rc_confirm_delete_tag">Delete tag \"%1$s\"?</string>
     <string name="rc_error_deleting_tag">Failed to delete tag</string>
-    <string name="rc_set_gallery_cover">Set as Gallery Cover</string>
+    <string name="rc_set_gallery_cover">Set Gallery Cover Image…</string>
     <string name="rc_gallery_cover_updated">Gallery cover updated</string>
-    <string name="rc_set_performer_image">Set as Performer Image</string>
+    <string name="rc_set_performer_image">Update Performer Image…</string>
     <string name="rc_performer_image_updated">Performer image updated for %1$s</string>
+    <string name="rc_open_image">Open Image</string>
+    <string name="rc_search_performer">Search Performer…</string>
+    <string name="rc_choose_gallery">Choose Another Gallery…</string>
     <string name="rc_added_to_entity">Added %1$s</string>
     <string name="rc_already_linked">%1$s already linked</string>
 

@@ -298,8 +298,16 @@ fun ImagePage(
     }
 
     var longPressing by remember { mutableStateOf(false) }
+    var longPressMenuTriggered by remember { mutableStateOf(false) }
 
     var dragXAmount by remember { mutableFloatStateOf(0f) }
+
+    val openImageContextMenu: () -> Unit = {
+        imageState?.let { img ->
+            viewModel.pauseSlideshow()
+            longClicker.longClick(img, null)
+        }
+    }
 
     // TODO move content into a function
     val contentModifier =
@@ -325,6 +333,9 @@ fun ImagePage(
                                     zoom(1.5f)
                                 }
                             }
+                        },
+                        onLongPress = {
+                            openImageContextMenu()
                         },
                     )
                 }.ifElse(
@@ -369,27 +380,39 @@ fun ImagePage(
                     var result = false
                     if (!isOverlayShowing) {
                         if (longPressing && it.type == KeyEventType.KeyUp) {
-                            // User stopped long pressing, so cancel the zooming action, but still consume the event so it doesn't move the image
+                            // User stopped long pressing, so cancel the zooming/menu action, but still consume the event
                             longPressing = false
+                            longPressMenuTriggered = false
                             return@onKeyEvent true
                         }
-                        longPressing =
-                            it.nativeKeyEvent.isLongPress ||
-                            it.nativeKeyEvent.repeatCount > 0
-                        if (longPressing) {
-                            when (it.key) {
-                                Key.DirectionUp -> zoom(.05f)
-                                Key.DirectionDown -> zoom(-.05f)
+                        if (it.type == KeyEventType.KeyDown &&
+                            (it.nativeKeyEvent.isLongPress || it.nativeKeyEvent.repeatCount > 0)
+                        ) {
+                            longPressing = true
+                            when {
+                                isEnterKey(it) || it.key == Key.Menu -> {
+                                    if (!longPressMenuTriggered) {
+                                        longPressMenuTriggered = true
+                                        openImageContextMenu()
+                                    }
+                                }
 
-                                // These work, but feel awkward because Up/Down zoom, so you can't long press them to pan
-                                // Key.DirectionLeft -> panX += with(density) { 15.dp.toPx() }
-                                // Key.DirectionRight -> panX -= with(density) { 15.dp.toPx() }
+                                it.key == Key.DirectionUp -> {
+                                    zoom(.05f)
+                                }
+
+                                it.key == Key.DirectionDown -> {
+                                    zoom(-.05f)
+                                }
                             }
                             return@onKeyEvent true
                         }
                     }
                     if (it.type != KeyEventType.KeyUp) {
                         result = false
+                    } else if (!isOverlayShowing && it.key == Key.Menu) {
+                        openImageContextMenu()
+                        result = true
                     } else if (!isOverlayShowing && isZoomed && isDirectionalDpad(it)) {
                         // Image is zoomed in
                         when (it.key) {

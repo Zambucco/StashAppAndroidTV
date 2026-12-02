@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -91,6 +92,172 @@ internal fun launchSceneQuickAction(
                     ex.localizedMessage ?: context.getString(R.string.failed_update),
                     Toast.LENGTH_LONG,
                 ).show()
+        }
+    }
+}
+
+internal fun triggerUpdatePerformerImage(
+    context: Context,
+    server: StashServer,
+    scope: CoroutineScope,
+    imageName: String,
+    imageUrl: String,
+    attachedPerformers: List<Pair<String, String>>,
+    showDialog: (DialogParams) -> Unit,
+    openPerformerPicker: ((RightClickPickerRequest) -> Unit)?,
+    onMutated: (() -> Unit)? = null,
+) {
+    val startPicker = {
+        openPerformerPicker?.invoke(
+            RightClickPickerRequest(
+                dataType = DataType.PERFORMER,
+                title = "${context.getString(R.string.rc_set_performer_image)} — $imageName",
+                allowCreate = false,
+            ) { picked ->
+                val performer = picked as? PerformerData ?: return@RightClickPickerRequest
+                launchSceneQuickAction(context, scope, onMutated) {
+                    MutationEngine(server).setPerformerImageFromUrl(performer.id, imageUrl)
+                    context.getString(R.string.rc_performer_image_updated, performer.name)
+                }
+            },
+        )
+    }
+    if (attachedPerformers.isNotEmpty()) {
+        showDialog(
+            DialogParams(
+                fromLongClick = false,
+                title = context.getString(R.string.rc_set_performer_image),
+                items =
+                    buildList {
+                        attachedPerformers.forEach { (perfId, perfName) ->
+                            add(
+                                DialogItem(perfName, Icons.Default.Person) {
+                                    launchSceneQuickAction(context, scope, onMutated) {
+                                        MutationEngine(server).setPerformerImageFromUrl(perfId, imageUrl)
+                                        context.getString(R.string.rc_performer_image_updated, perfName)
+                                    }
+                                },
+                            )
+                        }
+                        if (openPerformerPicker != null) {
+                            add(
+                                DialogItem(
+                                    context.getString(R.string.rc_search_performer),
+                                    Icons.Default.Search,
+                                ) {
+                                    startPicker()
+                                },
+                            )
+                        }
+                    },
+            ),
+        )
+    } else {
+        startPicker()
+    }
+}
+
+internal fun triggerSetGalleryCover(
+    context: Context,
+    server: StashServer,
+    scope: CoroutineScope,
+    imageId: String,
+    imageName: String,
+    attachedGalleries: List<Pair<String, String>>,
+    showDialog: (DialogParams) -> Unit,
+    openGalleryPicker: ((RightClickPickerRequest) -> Unit)?,
+    onMutated: (() -> Unit)? = null,
+) {
+    val startPicker = {
+        openGalleryPicker?.invoke(
+            RightClickPickerRequest(
+                dataType = DataType.GALLERY,
+                title = "${context.getString(R.string.rc_set_gallery_cover)} — $imageName",
+                allowCreate = false,
+            ) { picked ->
+                val gallery = picked as? GalleryData ?: return@RightClickPickerRequest
+                launchSceneQuickAction(context, scope, onMutated) {
+                    MutationEngine(server).setGalleryCover(gallery.id, imageId)
+                    context.getString(R.string.rc_gallery_cover_updated)
+                }
+            },
+        )
+    }
+    when {
+        attachedGalleries.size == 1 -> {
+            launchSceneQuickAction(context, scope, onMutated) {
+                MutationEngine(server).setGalleryCover(attachedGalleries.first().first, imageId)
+                context.getString(R.string.rc_gallery_cover_updated)
+            }
+        }
+
+        attachedGalleries.size > 1 -> {
+            val needsTitleLookup = attachedGalleries.any { it.second.isBlank() }
+            scope.launch(Dispatchers.Main) {
+                try {
+                    val resolvedList =
+                        if (needsTitleLookup) {
+                            val fetched =
+                                withContext(Dispatchers.IO) {
+                                    QueryEngine(server).getGalleries(attachedGalleries.map { it.first })
+                                }
+                            fetched.map { g -> g.id to (extractTitle(g) ?: g.id) }
+                        } else {
+                            attachedGalleries
+                        }
+                    showDialog(
+                        DialogParams(
+                            fromLongClick = false,
+                            title = context.getString(R.string.rc_set_gallery_cover),
+                            items =
+                                buildList {
+                                    resolvedList.forEach { (gId, gName) ->
+                                        add(
+                                            DialogItem(
+                                                onClick = {
+                                                    launchSceneQuickAction(context, scope, onMutated) {
+                                                        MutationEngine(server).setGalleryCover(gId, imageId)
+                                                        context.getString(R.string.rc_gallery_cover_updated)
+                                                    }
+                                                },
+                                                headlineContent = { Text(gName) },
+                                                leadingContent = {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.default_gallery),
+                                                        contentDescription = gName,
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                },
+                                            ),
+                                        )
+                                    }
+                                    if (openGalleryPicker != null) {
+                                        add(
+                                            DialogItem(
+                                                context.getString(R.string.rc_choose_gallery),
+                                                Icons.Default.Search,
+                                            ) {
+                                                startPicker()
+                                            },
+                                        )
+                                    }
+                                },
+                        ),
+                    )
+                } catch (ex: Exception) {
+                    Log.e("DefaultLongClicker", "Failed loading galleries", ex)
+                    Toast
+                        .makeText(
+                            context,
+                            ex.localizedMessage ?: context.getString(R.string.failed_update),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
+            }
+        }
+
+        else -> {
+            startPicker()
         }
     }
 }
@@ -191,7 +358,7 @@ class DefaultLongClicker(
                             )
                         },
                     )
-                } else {
+                } else if (item !is ImageData) {
                     add(
                         DialogItem(context.getString(R.string.go_to), Icons.Default.Info) {
                             itemOnClick.onClick(
@@ -727,13 +894,87 @@ class DefaultLongClicker(
                         ),
                     )
                 }
-                if (item is ImageData &&
-                    server != null &&
-                    scope != null &&
-                    !readOnlyModeEnabled()
-                ) {
+                if (item is ImageData) {
                     val imageName = extractTitle(item) ?: item.id
-                    if (onOpenPicker != null) {
+                    val imageUrl = item.paths.image
+                    val canMutate = server != null && scope != null && !readOnlyModeEnabled()
+                    if (canMutate && imageUrl.isNotNullOrBlank() && (item.performers.isNotEmpty() || onOpenPicker != null)) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    triggerUpdatePerformerImage(
+                                        context = context,
+                                        server = server,
+                                        scope = scope,
+                                        imageName = imageName,
+                                        imageUrl = imageUrl,
+                                        attachedPerformers = item.performers.map { it.id to it.name },
+                                        showDialog = onLongClick,
+                                        openPerformerPicker = onOpenPicker,
+                                        onMutated = onSceneMutated,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_set_performer_image))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = context.getString(R.string.rc_set_performer_image),
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                    if (canMutate && (item.galleries.isNotEmpty() || onOpenPicker != null)) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    triggerSetGalleryCover(
+                                        context = context,
+                                        server = server,
+                                        scope = scope,
+                                        imageId = item.id,
+                                        imageName = imageName,
+                                        attachedGalleries = item.galleries.map { it.id to "" },
+                                        showDialog = onLongClick,
+                                        openGalleryPicker = onOpenPicker,
+                                        onMutated = onSceneMutated,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_set_gallery_cover))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_gallery),
+                                        contentDescription = context.getString(R.string.rc_set_gallery_cover),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                    if (filterAndPosition != null) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    itemOnClick.onClick(item, filterAndPosition)
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_open_image))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_image),
+                                        contentDescription = context.getString(R.string.rc_open_image),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                    if (canMutate && onOpenPicker != null) {
                         add(
                             addRelationMenuItem(
                                 context = context,
@@ -772,105 +1013,6 @@ class DefaultLongClicker(
                                 },
                                 applyUpdatedIds = { me, ids ->
                                     me.updateImage(imageId = item.id, performerIds = ids)
-                                },
-                            ),
-                        )
-                    }
-                    if (item.galleries.isNotEmpty()) {
-                        add(
-                            DialogItem(
-                                onClick = {
-                                    val galleryIds = item.galleries.map { it.id }
-                                    if (galleryIds.size == 1) {
-                                        launchSceneQuickAction(context, scope, onSceneMutated) {
-                                            MutationEngine(server).setGalleryCover(galleryIds.first(), item.id)
-                                            context.getString(R.string.rc_gallery_cover_updated)
-                                        }
-                                    } else {
-                                        scope.launch(Dispatchers.Main) {
-                                            try {
-                                                val resolved =
-                                                    withContext(Dispatchers.IO) {
-                                                        QueryEngine(server).getGalleries(galleryIds)
-                                                    }
-                                                onLongClick.invoke(
-                                                    DialogParams(
-                                                        fromLongClick = false,
-                                                        title = context.getString(R.string.rc_set_gallery_cover),
-                                                        items =
-                                                            resolved.map { gallery ->
-                                                                val gName = extractTitle(gallery) ?: gallery.id
-                                                                DialogItem(
-                                                                    onClick = {
-                                                                        launchSceneQuickAction(context, scope, onSceneMutated) {
-                                                                            MutationEngine(server).setGalleryCover(gallery.id, item.id)
-                                                                            context.getString(R.string.rc_gallery_cover_updated)
-                                                                        }
-                                                                    },
-                                                                    headlineContent = { Text(gName) },
-                                                                    leadingContent = {
-                                                                        Icon(
-                                                                            painter = painterResource(R.drawable.default_gallery),
-                                                                            contentDescription = gName,
-                                                                            modifier = Modifier.size(24.dp),
-                                                                        )
-                                                                    },
-                                                                )
-                                                            },
-                                                    ),
-                                                )
-                                            } catch (ex: Exception) {
-                                                Log.e("DefaultLongClicker", "Failed loading galleries", ex)
-                                                Toast
-                                                    .makeText(
-                                                        context,
-                                                        ex.localizedMessage ?: context.getString(R.string.failed_update),
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
-                                            }
-                                        }
-                                    }
-                                },
-                                headlineContent = {
-                                    Text(context.getString(R.string.rc_set_gallery_cover))
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.default_gallery),
-                                        contentDescription = context.getString(R.string.rc_set_gallery_cover),
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                            ),
-                        )
-                    }
-                    val imageUrl = item.paths.image
-                    if (onOpenPicker != null && imageUrl.isNotNullOrBlank()) {
-                        add(
-                            DialogItem(
-                                onClick = {
-                                    onOpenPicker.invoke(
-                                        RightClickPickerRequest(
-                                            dataType = DataType.PERFORMER,
-                                            title = "${context.getString(R.string.rc_set_performer_image)} — $imageName",
-                                            allowCreate = false,
-                                        ) { picked ->
-                                            val performer = picked as? PerformerData ?: return@RightClickPickerRequest
-                                            launchSceneQuickAction(context, scope, onSceneMutated) {
-                                                MutationEngine(server).setPerformerImageFromUrl(performer.id, imageUrl)
-                                                context.getString(R.string.rc_performer_image_updated, performer.name)
-                                            }
-                                        },
-                                    )
-                                },
-                                headlineContent = {
-                                    Text(context.getString(R.string.rc_set_performer_image))
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = context.getString(R.string.rc_set_performer_image),
-                                    )
                                 },
                             ),
                         )
