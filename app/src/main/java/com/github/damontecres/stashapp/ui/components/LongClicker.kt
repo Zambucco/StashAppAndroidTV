@@ -38,6 +38,7 @@ import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
+import com.github.damontecres.stashapp.api.type.ImageFilterType
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.filter.extractTitle
 import com.github.damontecres.stashapp.navigation.Destination
@@ -47,6 +48,7 @@ import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.MAX_PLAYLIST_SIZE
 import com.github.damontecres.stashapp.util.MutationEngine
+import com.github.damontecres.stashapp.util.PerformerImageTargetAction
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashServer
@@ -57,7 +59,9 @@ import com.github.damontecres.stashapp.util.isInProgress
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.isWatched
 import com.github.damontecres.stashapp.util.launchGenerateSubtitles
+import com.github.damontecres.stashapp.util.mergeUniquePerformers
 import com.github.damontecres.stashapp.util.readOnlyModeEnabled
+import com.github.damontecres.stashapp.util.resolvePerformerImageAction
 import com.github.damontecres.stashapp.util.resume_position
 import com.github.damontecres.stashapp.util.toLongMilliseconds
 import com.github.damontecres.stashapp.util.toggleSceneFavourite
@@ -108,6 +112,8 @@ internal fun triggerUpdatePerformerImage(
     attachedPerformers: List<Pair<String, String>>,
     showDialog: (DialogParams) -> Unit,
     openPerformerPicker: ((RightClickPickerRequest) -> Unit)?,
+    galleryIds: List<String> = emptyList(),
+    contextPerformerIds: List<String> = emptyList(),
     onMutated: (() -> Unit)? = null,
 ) {
     val startPicker = {
@@ -125,38 +131,83 @@ internal fun triggerUpdatePerformerImage(
             },
         )
     }
-    if (attachedPerformers.isNotEmpty()) {
-        showDialog(
-            DialogParams(
-                fromLongClick = false,
-                title = context.getString(R.string.rc_set_performer_image),
-                items =
-                    buildList {
-                        attachedPerformers.forEach { (perfId, perfName) ->
-                            add(
+
+    fun applyResolvedPerformers(candidates: List<Pair<String, String>>) {
+        when (resolvePerformerImageAction(candidates)) {
+            PerformerImageTargetAction.UPDATE_DIRECTLY -> {
+                val (perfId, perfName) = candidates.first()
+                launchSceneQuickAction(context, scope, onMutated) {
+                    MutationEngine(server).setPerformerImageFromUrl(perfId, imageUrl)
+                    context.getString(R.string.rc_performer_image_updated, perfName)
+                }
+            }
+
+            PerformerImageTargetAction.CHOOSE_FROM_ATTACHED -> {
+                showDialog(
+                    DialogParams(
+                        fromLongClick = false,
+                        title = context.getString(R.string.rc_set_performer_image),
+                        items =
+                            candidates.map { (perfId, perfName) ->
                                 DialogItem(perfName, Icons.Default.Person) {
                                     launchSceneQuickAction(context, scope, onMutated) {
                                         MutationEngine(server).setPerformerImageFromUrl(perfId, imageUrl)
                                         context.getString(R.string.rc_performer_image_updated, perfName)
                                     }
-                                },
-                            )
+                                }
+                            },
+                    ),
+                )
+            }
+
+            PerformerImageTargetAction.SEARCH_PERFORMER -> {
+                startPicker()
+            }
+        }
+    }
+
+    val directPerformers = mergeUniquePerformers(attachedPerformers)
+    when {
+        directPerformers.isNotEmpty() -> {
+            applyResolvedPerformers(directPerformers)
+        }
+
+        galleryIds.isNotEmpty() || contextPerformerIds.isNotEmpty() -> {
+            scope.launch(Dispatchers.Main) {
+                val resolved =
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val engine = QueryEngine(server)
+                            val galleryPerformers =
+                                if (galleryIds.isNotEmpty()) {
+                                    engine
+                                        .getGalleries(galleryIds)
+                                        .flatMap { g -> g.performers.map { p -> p.slimPerformerData.id to p.slimPerformerData.name } }
+                                } else {
+                                    emptyList()
+                                }
+                            val mergedFromGallery = mergeUniquePerformers(galleryPerformers)
+                            if (mergedFromGallery.isNotEmpty() || contextPerformerIds.isEmpty()) {
+                                mergedFromGallery
+                            } else {
+                                mergeUniquePerformers(
+                                    contextPerformerIds.mapNotNull { id ->
+                                        engine.getPerformer(id)?.let { it.id to it.name }
+                                    },
+                                )
+                            }
                         }
-                        if (openPerformerPicker != null) {
-                            add(
-                                DialogItem(
-                                    context.getString(R.string.rc_search_performer),
-                                    Icons.Default.Search,
-                                ) {
-                                    startPicker()
-                                },
-                            )
-                        }
-                    },
-            ),
-        )
-    } else {
-        startPicker()
+                    }.getOrElse { ex ->
+                        Log.e("DefaultLongClicker", "Failed resolving performer for image", ex)
+                        emptyList()
+                    }
+                applyResolvedPerformers(resolved)
+            }
+        }
+
+        else -> {
+            startPicker()
+        }
     }
 }
 
@@ -1056,7 +1107,15 @@ class DefaultLongClicker(
                     val imageName = extractTitle(item) ?: item.id
                     val imageUrl = item.paths.image
                     val canMutate = server != null && scope != null && !readOnlyModeEnabled()
-                    if (canMutate && imageUrl.isNotNullOrBlank() && (item.performers.isNotEmpty() || onOpenPicker != null)) {
+                    val imageFilter = filterAndPosition?.filter?.objectFilter as? ImageFilterType
+                    val galleryIds =
+                        (
+                            item.galleries.map { it.id } +
+                                imageFilter?.galleries?.getOrNull()?.value?.getOrNull().orEmpty()
+                        ).distinct()
+                    val contextPerformerIds =
+                        imageFilter?.performers?.getOrNull()?.value?.getOrNull().orEmpty().distinct()
+                    if (canMutate && imageUrl.isNotNullOrBlank() && (item.performers.isNotEmpty() || galleryIds.isNotEmpty() || contextPerformerIds.isNotEmpty() || onOpenPicker != null)) {
                         add(
                             DialogItem(
                                 onClick = {
@@ -1069,6 +1128,8 @@ class DefaultLongClicker(
                                         attachedPerformers = item.performers.map { it.id to it.name },
                                         showDialog = onLongClick,
                                         openPerformerPicker = onOpenPicker,
+                                        galleryIds = galleryIds,
+                                        contextPerformerIds = contextPerformerIds,
                                         onMutated = onSceneMutated,
                                     )
                                 },

@@ -52,6 +52,7 @@ import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.mergeUniquePerformers
 import com.github.damontecres.stashapp.util.titleOrFilename
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -192,9 +193,16 @@ fun ImageOverlay(
                                                         scope = scope,
                                                         imageName = imageName,
                                                         imageUrl = imageUrl,
-                                                        attachedPerformers = performers.map { it.id to it.name },
+                                                        attachedPerformers =
+                                                            mergeUniquePerformers(
+                                                                performers.map { it.id to it.name },
+                                                                galleries.flatMap { g ->
+                                                                    g.performers.map { p -> p.slimPerformerData.id to p.slimPerformerData.name }
+                                                                },
+                                                            ),
                                                         showDialog = { showDialog = it },
                                                         openPerformerPicker = { rightClickPicker = it },
+                                                        galleryIds = (image.galleries.map { it.id } + galleries.map { it.id }).distinct(),
                                                     )
                                                 },
                                             )

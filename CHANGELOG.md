@@ -3,6 +3,11 @@
 All notable changes to **Stashoid** are documented in this file.
 New releases automatically publish matching sections to GitHub Releases and bundle this changelog inside the app under **Preferences → About → Changelog**.
 
+## [1.0.1] - 2026-12-02
+
+### Changed
+- **Update Performer Image**: Automatically detects the performer from the image, its gallery, or the active performer filter and updates immediately in one click when a single performer matches (showing only the gallery/image performers when multiple match, and falling back to search only on untagged standalone images).
+
 ## [1.0.0] - 2026-12-02
 
 ### Added
