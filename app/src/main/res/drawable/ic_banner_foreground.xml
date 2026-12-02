@@ -1,23 +1,115 @@
-<!-- The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License. https://creativecommons.org/licenses/by/3.0/ -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp"
     android:height="180dp"
-    android:viewportWidth="164"
-    android:viewportHeight="131">
-  <group android:scaleX="0.6666667"
-      android:scaleY="0.6666667"
-      android:translateX="27.333334"
-      android:translateY="21.833334">
-    <group android:scaleX="0.5985687"
-        android:scaleY="0.85"
-        android:translateX="32.917366"
-        android:translateY="9.825">
-      <path
-          android:pathData="M124.27,33.86L149.4,40.88L163.23,58.9L104.09,79.89L86.07,58.37L81.53,60.3L76.98,58.37L59.67,79.36L-0,58.54L13.14,41.92L38.68,34.49C38.27,35.54 38.04,36.66 38.04,37.81L38.04,39.69L33.24,41.03L81.7,55.04L129.66,41.57L125.19,40.25L125.19,37.81C125.19,36.42 124.86,35.08 124.27,33.86ZM84.46,67.04L87.7,67.04L103.21,86.37L148.15,69.61L147.97,104.3L84.29,130.37L84.46,67.04ZM75.99,67.22L79.22,67.22L79.4,130.55L15.71,104.47L15.54,69.46L61.54,85.7L75.99,67.22Z"
-          android:fillColor="#644D3F"/>
-      <path
-          android:pathData="M41.59,39.7L41.59,37.81C41.59,34.62 44.39,31.81 47.59,31.81C50.8,31.81 53.59,34.62 53.59,37.81L53.59,43.16L41.59,39.7ZM57.6,44.32L57.6,31.81L105.63,31.81L105.63,44.57L81.7,51.29L57.6,44.32ZM109.64,43.44L109.64,37.81C109.64,34.62 112.43,31.81 115.64,31.81C118.84,31.81 121.64,34.62 121.64,37.81L121.64,40.07L109.64,43.44ZM100.82,0.6C101.63,1.41 101.63,2.6 100.82,3.4L95.63,8.59C97.3,9.71 98.82,11.08 100.14,12.65C103.3,16.39 105.32,21.27 105.59,26.55L105.61,26.72C105.62,27.08 105.63,27.44 105.63,27.8L57.6,27.8C57.6,27.44 57.61,27.08 57.62,26.72L57.63,26.55C57.91,21.27 59.93,16.39 63.09,12.65C64.41,11.08 65.93,9.71 67.6,8.59L62.41,3.4C61.6,2.6 61.6,1.41 62.41,0.6C63.21,-0.2 64.4,-0.2 65.2,0.6L70.57,5.96L70.82,6.21C74.01,4.61 77.58,3.81 81.56,3.81L81.61,3.81L81.67,3.81C85.65,3.81 89.22,4.61 92.41,6.21L92.66,5.96L98.03,0.6C98.83,-0.2 100.02,-0.2 100.82,0.6ZM71.6,20.81C73.26,20.81 74.6,19.47 74.6,17.81C74.6,16.15 73.26,14.81 71.6,14.81C69.94,14.81 68.6,16.15 68.6,17.81C68.6,19.47 69.94,20.81 71.6,20.81ZM91.63,20.81C93.28,20.81 94.63,19.47 94.63,17.81C94.63,16.15 93.28,14.81 91.63,14.81C89.97,14.81 88.63,16.15 88.63,17.81C88.63,19.47 89.97,20.81 91.63,20.81Z"
-          android:fillColor="#638E55"/>
-    </group>
-  </group>
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Deep Midnight gradient backdrop -->
+    <path android:pathData="M0,0H320V180H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="320"
+                android:endY="180">
+                <item android:offset="0" android:color="#0A0F1B" />
+                <item android:offset="0.55" android:color="#0F1626" />
+                <item android:offset="1" android:color="#18233A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft top-right radial glow -->
+    <path android:pathData="M0,0H320V180H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="76"
+                android:centerY="90"
+                android:gradientRadius="120"
+                android:startColor="#304F9DFF"
+                android:endColor="#000F1626" />
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Stash UI top-right halftone dot cluster -->
+    <path android:pathData="M266,22a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#404F9DFF" />
+    <path android:pathData="M280,22a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#554F9DFF" />
+    <path android:pathData="M294,22a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#704F9DFF" />
+    <path android:pathData="M273,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#354F9DFF" />
+    <path android:pathData="M287,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#504F9DFF" />
+    <path android:pathData="M301,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#654F9DFF" />
+    <path android:pathData="M294,50a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" android:fillColor="#404F9DFF" />
+
+    <!-- Left emblem tile -->
+    <path
+        android:pathData="M48,54H98A12,12 0,0 1,110 66V116A12,12 0,0 1,98 128H48A12,12 0,0 1,36 116V66A12,12 0,0 1,48 54Z"
+        android:fillColor="#18233A"
+        android:strokeColor="#314773"
+        android:strokeWidth="2" />
+
+    <!-- Play prism inside left tile -->
+    <path android:pathData="M60,70L92,88.5A2.5,2.5 0,0 1,92 92.8L60,111.3A2.5,2.5 0,0 1,56.2 109.1V72.2A2.5,2.5 0,0 1,60 70Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="56"
+                android:startY="70"
+                android:endX="94"
+                android:endY="112">
+                <item android:offset="0" android:color="#AED3FF" />
+                <item android:offset="0.5" android:color="#4F9DFF" />
+                <item android:offset="1" android:color="#2563EB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp geometric vector wordmark: S T A S H -->
+    <!-- S -->
+    <path
+        android:pathData="M135,74H155V80H139V86.5H151.5L155,90V101.5L151.5,105H131.5V99H148V92H135.5L132,88.5V77.5Z"
+        android:fillColor="#EEF3FF" />
+    <!-- T -->
+    <path
+        android:pathData="M161,74H186V80.5H177.2V105H169.8V80.5H161Z"
+        android:fillColor="#EEF3FF" />
+    <!-- A -->
+    <path
+        android:pathData="M196.5,74H206.5L217,105H209.2L207.2,98.5H195.8L193.8,105H186L196.5,74ZM197.6,92.5H205.4L201.5,80.4L197.6,92.5Z"
+        android:fillColor="#EEF3FF" />
+    <!-- S -->
+    <path
+        android:pathData="M225,74H245V80H229V86.5H241.5L245,90V101.5L241.5,105H221.5V99H238V92H225.5L222,88.5V77.5Z"
+        android:fillColor="#EEF3FF" />
+    <!-- H -->
+    <path
+        android:pathData="M252,74H259.5V86H270.5V74H278V105H270.5V92.5H259.5V105H252Z"
+        android:fillColor="#EEF3FF" />
+
+    <!-- Stash UI diagonal hatched accent bar under wordmark -->
+    <path android:pathData="M132,122L141,113H149L140,122Z" android:fillColor="#4F9DFF" />
+    <path android:pathData="M148,122L157,113H165L156,122Z" android:fillColor="#7DB8FF" />
+    <path android:pathData="M164,122L173,113H181L172,122Z" android:fillColor="#AED3FF" />
+    <path android:pathData="M180,122L189,113H197L188,122Z" android:fillColor="#4F9DFF" />
+    <path android:pathData="M196,122L205,113H213L204,122Z" android:fillColor="#7DB8FF" />
+    <path android:pathData="M212,122L221,113H229L220,122Z" android:fillColor="#AED3FF" />
+    <path android:pathData="M228,122L237,113H245L236,122Z" android:fillColor="#4F9DFF" />
+
+    <!-- Clean bottom accent line -->
+    <path android:pathData="M0,176H320V180H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="176"
+                android:endX="320"
+                android:endY="176">
+                <item android:offset="0" android:color="#4F9DFF" />
+                <item android:offset="0.5" android:color="#AED3FF" />
+                <item android:offset="1" android:color="#26375A" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

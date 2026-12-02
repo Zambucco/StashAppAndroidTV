@@ -16,8 +16,18 @@ import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.proto.ThemeStyle
+import com.github.damontecres.stashapp.ui.theme.AppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.AppM3Typography
+import com.github.damontecres.stashapp.ui.theme.AppTvTypography
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.LocalIsStashUiTheme
+import com.github.damontecres.stashapp.ui.theme.ThemeMotif
+import com.github.damontecres.stashapp.ui.theme.ThemePreset
+import com.github.damontecres.stashapp.ui.theme.defaultDesignTokens
 import com.github.damontecres.stashapp.ui.theme.inversePrimaryDark
 import com.github.damontecres.stashapp.ui.theme.inversePrimaryLight
+import com.github.damontecres.stashapp.ui.theme.resolveBuiltInTheme
+import com.github.damontecres.stashapp.ui.theme.stashUiMidnightColorSchemeSet
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -71,6 +81,13 @@ fun chooseColorScheme(
         }
     }
 
+fun resolveColorSchemeSet(
+    context: Context,
+    themeName: String?,
+): ColorSchemeSet =
+    resolveBuiltInTheme(themeName)?.colorSchemeSet
+        ?: readThemeJson(context, themeName!!)
+
 fun getTheme(
     context: Context,
     themeStyle: ThemeStyle,
@@ -80,21 +97,17 @@ fun getTheme(
 ): AppColorScheme {
     val useDark = forceDark || isSystemInDarkTheme
     val colorSchemeSet =
-        if (themeName.isNotNullOrBlank() && !themeName.equals("default", true)) {
-            try {
-                readThemeJson(context, themeName)
-            } catch (ex: Exception) {
-                Log.e("Themes", "Error reading json $themeName", ex)
-                Toast
-                    .makeText(
-                        context,
-                        "Error reading theme '$themeName': ${ex.localizedMessage}",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                defaultColorSchemeSet
-            }
-        } else {
-            defaultColorSchemeSet
+        try {
+            resolveColorSchemeSet(context, themeName)
+        } catch (ex: Exception) {
+            Log.e("Themes", "Error reading json $themeName", ex)
+            Toast
+                .makeText(
+                    context,
+                    "Error reading theme '$themeName': ${ex.localizedMessage}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            stashUiMidnightColorSchemeSet
         }
     currentColorSchemeSet = colorSchemeSet
 
@@ -115,32 +128,60 @@ fun AppTheme(
         ),
     content: @Composable () -> Unit,
 ) {
-    if (LocalDeviceType.current == DeviceType.TV) {
-        MaterialTheme(
-            colorScheme = colorScheme.tvColorScheme,
-            content = content,
-        )
-    } else {
-        MaterialTheme(colorScheme = colorScheme.tvColorScheme) {
-            androidx.compose.material3.MaterialTheme(
-                colorScheme = colorScheme.colorScheme,
+    val isStashUi = colorScheme.tokens.motif == ThemeMotif.STASH_HALFTONE
+    CompositionLocalProvider(
+        LocalIsStashUiTheme provides isStashUi,
+        LocalAppDesignTokens provides colorScheme.tokens,
+    ) {
+        if (LocalDeviceType.current == DeviceType.TV) {
+            MaterialTheme(
+                colorScheme = colorScheme.tvColorScheme,
+                typography = AppTvTypography,
                 content = content,
             )
+        } else {
+            MaterialTheme(
+                colorScheme = colorScheme.tvColorScheme,
+                typography = AppTvTypography,
+            ) {
+                androidx.compose.material3.MaterialTheme(
+                    colorScheme = colorScheme.colorScheme,
+                    typography = AppM3Typography,
+                    content = content,
+                )
+            }
         }
     }
 }
 
 @Composable
 fun DefaultTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = defaultColorSchemeSet.dark.tvColorScheme, content = content)
+    val scheme = defaultColorSchemeSet.dark
+    CompositionLocalProvider(
+        LocalAppDesignTokens provides scheme.tokens,
+        LocalIsStashUiTheme provides false,
+    ) {
+        MaterialTheme(
+            colorScheme = scheme.tvColorScheme,
+            typography = AppTvTypography,
+            content = content,
+        )
+    }
 }
 
 @Composable
 fun DefaultMaterial3Theme(content: @Composable () -> Unit) {
-    androidx.compose.material3.MaterialTheme(
-        colorScheme = defaultColorSchemeSet.dark.colorScheme,
-        content = content,
-    )
+    val scheme = defaultColorSchemeSet.dark
+    CompositionLocalProvider(
+        LocalAppDesignTokens provides scheme.tokens,
+        LocalIsStashUiTheme provides false,
+    ) {
+        androidx.compose.material3.MaterialTheme(
+            colorScheme = scheme.colorScheme,
+            typography = AppM3Typography,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -148,7 +189,7 @@ fun Material3AppTheme(
     themeStyle: ThemeStyle = ThemeStyle.DARK,
     content: @Composable () -> Unit,
 ) {
-    val colorSchemeSet = currentColorSchemeSet ?: defaultColorSchemeSet
+    val colorSchemeSet = currentColorSchemeSet ?: stashUiMidnightColorSchemeSet
     val colorScheme =
         when (themeStyle) {
             ThemeStyle.LIGHT -> {
@@ -168,10 +209,16 @@ fun Material3AppTheme(
             }
         }
 
-    androidx.compose.material3.MaterialTheme(
-        colorScheme = colorScheme.colorScheme,
-        content = content,
-    )
+    CompositionLocalProvider(
+        LocalAppDesignTokens provides colorScheme.tokens,
+        LocalIsStashUiTheme provides (colorScheme.tokens.motif == ThemeMotif.STASH_HALFTONE),
+    ) {
+        androidx.compose.material3.MaterialTheme(
+            colorScheme = colorScheme.colorScheme,
+            typography = AppM3Typography,
+            content = content,
+        )
+    }
 }
 
 /**
@@ -185,14 +232,27 @@ fun PreviewTheme(
 ) {
     CompositionLocalProvider(LocalDeviceType provides deviceType) {
         val colorScheme = if (useDark) defaultColorSchemeSet.dark else defaultColorSchemeSet.light
-        if (deviceType == DeviceType.TV) {
-            MaterialTheme(colorScheme = colorScheme.tvColorScheme, content = content)
-        } else {
-            MaterialTheme(colorScheme = colorScheme.tvColorScheme) {
-                androidx.compose.material3.MaterialTheme(
-                    colorScheme = colorScheme.colorScheme,
+        CompositionLocalProvider(
+            LocalAppDesignTokens provides colorScheme.tokens,
+            LocalIsStashUiTheme provides false,
+        ) {
+            if (deviceType == DeviceType.TV) {
+                MaterialTheme(
+                    colorScheme = colorScheme.tvColorScheme,
+                    typography = AppTvTypography,
                     content = content,
                 )
+            } else {
+                MaterialTheme(
+                    colorScheme = colorScheme.tvColorScheme,
+                    typography = AppTvTypography,
+                ) {
+                    androidx.compose.material3.MaterialTheme(
+                        colorScheme = colorScheme.colorScheme,
+                        typography = AppM3Typography,
+                        content = content,
+                    )
+                }
             }
         }
     }
@@ -343,6 +403,7 @@ data class ColorSchemeSet(
 data class AppColorScheme(
     val colorScheme: androidx.compose.material3.ColorScheme,
     val border: Color?,
+    val tokens: AppDesignTokens = defaultDesignTokens(colorScheme, border),
 ) {
     val tvColorScheme = colorScheme.tvColorScheme(border)
 }

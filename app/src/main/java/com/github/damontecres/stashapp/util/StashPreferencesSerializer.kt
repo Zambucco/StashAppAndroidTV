@@ -131,7 +131,15 @@ object StashPreferencesSerializer : Serializer<StashPreferences> {
 
     override suspend fun readFrom(input: InputStream): StashPreferences {
         try {
-            return StashPreferences.parseFrom(input)
+            val prefs = StashPreferences.parseFrom(input)
+            val legacyUpstreamUrl = "https://api.github.com/repos/damontecres/StashAppAndroidTV/releases/latest"
+            val currentUrl = prefs.updatePreferences.updateUrl
+            if (currentUrl.isBlank() || currentUrl == legacyUpstreamUrl) {
+                return prefs.updateUpdatePreferences {
+                    updateUrl = StashPreference.UpdateUrl.defaultValue
+                }
+            }
+            return prefs
         } catch (exception: InvalidProtocolBufferException) {
             throw CorruptionException("Cannot read proto.", exception)
         }

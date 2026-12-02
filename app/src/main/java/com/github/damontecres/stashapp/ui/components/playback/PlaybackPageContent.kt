@@ -81,25 +81,35 @@ import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Scale
+import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.StashExoPlayer
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.data.DataType
+import com.github.damontecres.stashapp.data.Scene
 import com.github.damontecres.stashapp.data.VideoFilter
 import com.github.damontecres.stashapp.data.room.PlaybackEffect
 import com.github.damontecres.stashapp.navigation.NavigationManager
+import com.github.damontecres.stashapp.playback.CodecSupport
+import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.playback.PlaylistFragment
+import com.github.damontecres.stashapp.playback.SubtitleTrackCandidate
 import com.github.damontecres.stashapp.playback.TrackActivityPlaybackListener
 import com.github.damontecres.stashapp.playback.TrackSupport
 import com.github.damontecres.stashapp.playback.TrackSupportReason
 import com.github.damontecres.stashapp.playback.TrackType
 import com.github.damontecres.stashapp.playback.TranscodeDecision
+import com.github.damontecres.stashapp.playback.buildMediaItem
 import com.github.damontecres.stashapp.playback.checkForSupport
+import com.github.damontecres.stashapp.playback.chooseDefaultSubtitleIndex
+import com.github.damontecres.stashapp.playback.getStreamDecision
+import com.github.damontecres.stashapp.playback.label
 import com.github.damontecres.stashapp.playback.maybeMuteAudio
 import com.github.damontecres.stashapp.playback.switchToTranscode
 import com.github.damontecres.stashapp.proto.PlaybackFinishBehavior
+import com.github.damontecres.stashapp.proto.Resolution
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.compat.detectTvDevice
@@ -192,8 +202,12 @@ class PlaybackViewModel :
         this.markersEnabled = markersEnabled
         this.saveFilters = saveFilters
         this.videoFiltersEnabled = videoFiltersEnabled
+        this.uiConfig = uiConfig
         this.exceptionHandler = LoggingCoroutineExceptionHandler(server, viewModelScope)
         player.addListener(this)
+        if (!player.currentTracks.isEmpty) {
+            onTracksChanged(player.currentTracks)
+        }
         addCloseable { player.removeListener(this@PlaybackViewModel) }
         if (trackActivity) {
             addCloseable("tracking") {
@@ -482,14 +496,22 @@ class PlaybackViewModel :
 
             val captionsByDefault =
                 uiConfig.preferences.interfacePreferences.captionsByDefault
-            if (captionsByDefault && captions.isNotEmpty() && info.value.sceneSubtitlesActivated != state.value.scene?.id) {
+            val activeSceneKey =
+                state.value.mediaItemTag
+                    ?.item
+                    ?.id
+                    ?: state.value.scene?.id
+                    ?: "__active__"
+            if (captionsByDefault && captions.isNotEmpty() && info.value.sceneSubtitlesActivated != activeSceneKey) {
                 // Captions will be empty when transitioning to new media item
                 // Only want to activate subtitles once in case the user turns them off
-                val sceneSubtitlesActivated = state.value.scene?.id
-                val languageCode = Locale.getDefault().language
+                val chosenIndex =
+                    chooseDefaultSubtitleIndex(
+                        captions.map { SubtitleTrackCandidate(it.format.language, it.labels, it.selected) },
+                    )
                 val subtitleIndex =
-                    captions.indexOfFirstOrNull { it.format.language == languageCode }?.let {
-                        Timber.v("Found default subtitle track for $languageCode: $it")
+                    chosenIndex?.let {
+                        Timber.v("Auto-selecting default subtitle track index=$it (${captions[it].format.language})")
                         withContext(Dispatchers.Main) {
                             if (toggleSubtitles(player, null, it)) {
                                 it
@@ -500,7 +522,7 @@ class PlaybackViewModel :
                     }
                 _info.update {
                     it.copy(
-                        sceneSubtitlesActivated = sceneSubtitlesActivated,
+                        sceneSubtitlesActivated = activeSceneKey,
                         subtitleIndex = subtitleIndex,
                     )
                 }
@@ -676,7 +698,9 @@ fun PlaybackPageContent(
             }
         }
 
-    val retryMediaItemIds = remember { mutableSetOf<String>() }
+    val playbackScope = rememberCoroutineScope()
+    val refreshedSceneIds = remember { mutableSetOf<String>() }
+    val transcodeFallbackSceneIds = remember { mutableSetOf<String>() }
 
     val isMarkerPlaylist = playlistPager?.filter?.dataType == DataType.MARKER
 
@@ -723,68 +747,157 @@ fun PlaybackPageContent(
                         currentScene?.item?.id,
                         error.errorCode,
                     )
-                    val showError =
-                        when (error.errorCode) {
-                            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                            PlaybackException.ERROR_CODE_DECODING_FAILED,
-                            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-                            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-                            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
-                            PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
-                            -> {
-                                val current = player.currentMediaItem
-                                val currentPosition = player.currentMediaItemIndex
-                                if (current != null) {
-                                    val tag =
-                                        (current.localConfiguration!!.tag as PlaylistFragment.MediaItemTag)
-                                    val id = tag.item.id
-                                    val isTranscodingOrDirect =
-                                        tag.streamDecision.transcodeDecision == TranscodeDecision.Transcode ||
-                                            tag.streamDecision.transcodeDecision is TranscodeDecision.ForcedTranscode ||
-                                            tag.streamDecision.transcodeDecision is TranscodeDecision.ForcedDirectPlay
-                                    if (id !in retryMediaItemIds && !isTranscodingOrDirect) {
-                                        retryMediaItemIds.add(id)
-                                        val newMediaItem =
-                                            switchToTranscode(
-                                                context,
-                                                current,
-                                                uiConfig.preferences.playbackPreferences,
-                                            )
-                                        val newTag =
-                                            newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag
-                                        Timber.d(
-                                            "Using new transcoding media item: ${newTag.streamDecision}",
-                                        )
-                                        viewModel.changeScene(newTag)
-                                        player.replaceMediaItem(currentPosition, newMediaItem)
-                                        player.prepare()
-                                        if (savedStartPosition != C.TIME_UNSET) {
-                                            player.seekTo(savedStartPosition)
-                                        }
-                                        player.play()
-                                        false
-                                    } else {
-                                        true
-                                    }
-                                } else {
-                                    Timber.w(
-                                        "No current media item, cannot fallback to transcoding",
-                                    )
-                                    true
-                                }
-                            }
-
-                            else -> {
-                                true
-                            }
-                        }
-                    if (showError) {
+                    val current = player.currentMediaItem
+                    val currentIndex = player.currentMediaItemIndex
+                    val resumePos = player.currentPosition.takeIf { it > 0L } ?: savedStartPosition
+                    val tag = current?.localConfiguration?.tag as? PlaylistFragment.MediaItemTag
+                    val showErrorToast: () -> Unit = {
                         Toast
                             .makeText(
                                 context,
                                 "Play error: ${error.localizedMessage}",
                                 Toast.LENGTH_LONG,
                             ).show()
+                    }
+                    val applyRecoveryMediaItem: (MediaItem, Int) -> Unit = { newMediaItem, toastRes ->
+                        val newTag =
+                            newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag
+                        Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
+                        viewModel.changeScene(newTag)
+                        player.replaceMediaItem(currentIndex, newMediaItem)
+                        player.prepare()
+                        if (resumePos != C.TIME_UNSET) {
+                            player.seekTo(resumePos)
+                        }
+                        player.play()
+                    }
+
+                    when (error.errorCode) {
+                        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                        PlaybackException.ERROR_CODE_DECODING_FAILED,
+                        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                        PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                        PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
+                        PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+                        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                        -> {
+                            if (tag != null &&
+                                tag.item.id !in transcodeFallbackSceneIds &&
+                                tag.streamDecision.transcodeDecision == TranscodeDecision.DirectPlay
+                            ) {
+                                transcodeFallbackSceneIds.add(tag.item.id)
+                                val fallbackMaxRes =
+                                    if ((tag.item.videoHeight ?: 0) > 1080) {
+                                        Resolution.RES_1080P
+                                    } else {
+                                        Resolution.UNSPECIFIED
+                                    }
+                                playbackScope.launch {
+                                    val freshScene =
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                QueryEngine(server).getScene(tag.item.id)
+                                            }?.let { Scene.fromFullSceneData(it) }
+                                        } catch (ex: Exception) {
+                                            Timber.w(ex, "Failed to refresh scene %s before transcode fallback", tag.item.id)
+                                            null
+                                        }
+                                    val newMediaItem =
+                                        switchToTranscode(
+                                            context = context,
+                                            current = current,
+                                            prefs = uiConfig.preferences.playbackPreferences,
+                                            freshScene = freshScene,
+                                            maxResolution = fallbackMaxRes,
+                                        )
+                                    if (newMediaItem != null) {
+                                        Timber.d("Using new transcoding media item: ${(newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag).streamDecision}")
+                                        applyRecoveryMediaItem(newMediaItem, R.string.switching_to_transcode)
+                                    } else {
+                                        showErrorToast()
+                                    }
+                                }
+                            } else {
+                                showErrorToast()
+                            }
+                        }
+
+                        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                        PlaybackException.ERROR_CODE_UNSPECIFIED,
+                        -> {
+                            if (tag != null && tag.item.id !in refreshedSceneIds) {
+                                refreshedSceneIds.add(tag.item.id)
+                                playbackScope.launch {
+                                    val freshFullScene =
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                QueryEngine(server).getScene(tag.item.id)
+                                            }
+                                        } catch (ex: Exception) {
+                                            Timber.w(ex, "Failed to reload stale scene %s", tag.item.id)
+                                            null
+                                        }
+                                    if (freshFullScene != null) {
+                                        val isClipped =
+                                            current.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET
+                                        val rawFreshScene = Scene.fromFullSceneData(freshFullScene)
+                                        val freshScene =
+                                            if (isClipped) {
+                                                rawFreshScene.copy(
+                                                    title = tag.item.title,
+                                                    subtitle = tag.item.subtitle,
+                                                )
+                                            } else {
+                                                rawFreshScene
+                                            }
+                                        val prefs = uiConfig.preferences.playbackPreferences
+                                        val retryMode =
+                                            when (val prevDecision = tag.streamDecision.transcodeDecision) {
+                                                is TranscodeDecision.ForcedTranscode -> {
+                                                    PlaybackMode.ForcedTranscode(prevDecision.streamLabel)
+                                                }
+                                                TranscodeDecision.Transcode -> {
+                                                    PlaybackMode.ForcedTranscode(prefs.streamChoice.label)
+                                                }
+                                                else -> PlaybackMode.Choose
+                                            }
+                                        val freshDecision =
+                                            getStreamDecision(
+                                                context = context,
+                                                scene = freshScene,
+                                                mode = retryMode,
+                                                streamChoice = prefs.streamChoice,
+                                                alwaysTranscodeAbove = prefs.transcodeAboveResolution,
+                                                supportedCodecs = CodecSupport.getSupportedCodecs(prefs),
+                                            )
+                                        val newMediaItem =
+                                            buildMediaItem(context, freshDecision, freshScene) {
+                                                setTag(PlaylistFragment.MediaItemTag(freshScene, freshDecision))
+                                                if (isClipped) {
+                                                    setClippingConfiguration(current.clippingConfiguration)
+                                                }
+                                            }
+                                        applyRecoveryMediaItem(newMediaItem, R.string.reloading_scene)
+                                    } else {
+                                        showErrorToast()
+                                    }
+                                }
+                            } else {
+                                showErrorToast()
+                            }
+                        }
+
+                        else -> {
+                            showErrorToast()
+                        }
                     }
                 }
             },

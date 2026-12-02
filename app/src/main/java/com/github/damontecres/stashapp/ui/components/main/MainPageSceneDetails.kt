@@ -15,10 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +32,7 @@ import com.github.damontecres.stashapp.ui.components.Rating100
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.slimScenePreview
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.uiConfigPreview
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.listOfNotNullOrBlank
@@ -55,22 +53,13 @@ fun MainPageSceneDetails(
         Text(
             modifier = Modifier.enableMarquee(true),
             text = scene.titleOrFilename ?: "",
-//                        color = MaterialTheme.colorScheme.onBackground,
             color = MaterialTheme.colorScheme.onBackground,
-            style =
-                MaterialTheme.typography.displayMedium.copy(
-                    shadow =
-                        Shadow(
-                            color = Color.DarkGray,
-                            offset = Offset(5f, 2f),
-                            blurRadius = 2f,
-                        ),
-                ),
+            style = MaterialTheme.typography.displayMedium,
             maxLines = 1,
         )
 
         Column(
-            modifier = Modifier.alpha(0.75f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -90,7 +79,12 @@ fun MainPageSceneDetails(
                 val file = scene.files.firstOrNull()?.videoFile
                 DotSeparatedRow(
                     modifier = Modifier,
-                    textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    textStyle =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFeatureSettings = TABULAR_NUMS,
+                        ),
                     texts =
                         listOfNotNullOrBlank(
                             scene.date,
@@ -104,10 +98,10 @@ fun MainPageSceneDetails(
                 Text(
                     text = scene.details,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
             // Key-Values

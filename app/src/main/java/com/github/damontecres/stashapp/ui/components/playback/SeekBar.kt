@@ -18,7 +18,9 @@ package com.github.damontecres.stashapp.ui.components.playback
  * limitations under the License.
  */
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.util.handleDPadKeyEvents
 
 @Composable
@@ -57,9 +60,11 @@ fun SeekBarImpl(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val color = MaterialTheme.colorScheme.border
+    val tokens = LocalAppDesignTokens.current
+    val color = tokens.progressFill
     val animatedIndicatorHeight by animateDpAsState(
         targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
     )
     var hasSeeked by remember { mutableStateOf(false) }
     var seekProgress by remember { mutableFloatStateOf(progress) }

@@ -40,7 +40,7 @@
     <string name="advanced_settings">Advanced Settings</string>
     <string name="home">Home</string>
 
-    <string name="app_update_url" translatable="false">https://api.github.com/repos/damontecres/StashAppAndroidTV/releases/latest</string>
+    <string name="app_update_url" translatable="false">https://api.github.com/repos/Zambucco/StashAppAndroidTV/releases/latest</string>
 
     <string name="setup_1_title">Server URL</string>
     <string name="setup_1_description">Configure the server URL</string>
@@ -168,7 +168,7 @@
     <string name="movement_sounds_summary">Applies to new UI only</string>
     <string name="up_down_next_previous_pref_title">Use Up/Down for Previous/Next</string>
     <string name="captions_default">Turn captions on by default</string>
-    <string name="captions_default_summary">Whether to turn captions for the device\'s language on by default</string>
+    <string name="captions_default_summary">Automatically turn subtitles on by default (prefers device language, otherwise first available track)</string>
     <string name="enabled_for_scenes_and_markers">Enabled for scene and marker playlists</string>
     <string name="scroll_next_view_all">Scroll to next on View All</string>
     <string name="scroll_next_view_all_summary">Automatically scroll down to the \'next\' results when clicking View All on main page</string>
@@ -249,5 +249,79 @@
     <string name="pref_key_mpv_gpu_next">playback.mpv.gpuNext</string>
     <string name="mpv_gpu_next">MPV: Use gpu-next</string>
     <string name="mpv_settings">MPV Settings</string>
+    <string name="refresh">Refresh</string>
+    <string name="all">All</string>
+    <string name="refreshing">Refreshing…</string>
+    <string name="switching_to_transcode">Switching to transcode…</string>
+    <string name="reloading_scene">Reloading scene metadata…</string>
+    <string name="filter_unwatched">Unwatched</string>
+    <string name="filter_watched">Watched</string>
+    <string name="filter_favourites">Favourites</string>
+    <string name="filter_markers">Markers</string>
+    <string name="mark_watched">Mark Watched</string>
+    <string name="mark_unwatched">Mark Unwatched</string>
+    <string name="clear_resume">Clear Resume</string>
+    <string name="add_favourite">Add to Favourites</string>
+    <string name="remove_favourite">Remove from Favourites</string>
+    <string name="marked_watched">Marked watched</string>
+    <string name="marked_unwatched">Marked unwatched</string>
+    <string name="resume_cleared">Resume cleared</string>
+    <string name="added_to_favourites">Added to Favourites</string>
+    <string name="removed_from_favourites">Removed from Favourites</string>
+    <string name="utilities">Utilities</string>
+    <string name="target_folders">Target Folders</string>
+    <string name="entire_library">Entire Library</string>
+    <string name="browse_folders">Browse Folders…</string>
+    <string name="clear_selection">Clear (Full Library)</string>
+    <string name="select_this_folder">Select This Folder</string>
+    <string name="parent_folder">.. (Parent)</string>
+    <string name="scan_and_generate">Scoped Scan &amp; Generate</string>
+    <string name="run_scan">Run Scan</string>
+    <string name="run_generate">Run Generate</string>
+    <string name="plugin_tasks">Plugin Tasks</string>
+    <string name="option_covers">Covers</string>
+    <string name="option_previews">Previews</string>
+    <string name="option_sprites">Sprites</string>
+    <string name="option_phashes">Phashes</string>
+    <string name="option_markers">Markers</string>
+    <string name="option_thumbnails">Thumbnails</string>
+    <string name="option_rescan">Force Rescan</string>
+    <string name="option_overwrite">Overwrite Existing</string>
+    <string name="read_only_utilities_notice">Read-only mode is enabled. Disable read-only mode to run tasks.</string>
+    <string name="jump_to_marker">Jump to Marker…</string>
+    <string name="markers_count">Markers (%1$d)</string>
+    <string name="remove_performer">Remove Performer</string>
+    <string name="removed_performer">Removed %1$s</string>
+    <string name="delete_performer">Delete Performer</string>
+    <string name="confirm_delete_performer">Delete performer \"%1$s\"?</string>
+    <string name="error_deleting_performer">Error deleting performer</string>
+    <string name="subtitles_available">Subtitles available</string>
+    <string name="card_size_smaller">Size −</string>
+    <string name="card_size_larger">Size +</string>
+    <string name="generate_subtitles">Generate Subtitles (English)</string>
+    <string name="generating_subtitles_started">Generating subtitles for \"%1$s\"…</string>
+    <string name="generating_subtitles_already_running">Subtitles are already generating for this scene</string>
+    <string name="generating_subtitles_done">Subtitles ready for \"%1$s\"</string>
+    <string name="generating_subtitles_failed">Subtitle generation failed: %1$s</string>
+    <string name="delete_gallery">Delete Gallery</string>
+    <string name="confirm_delete_gallery">Delete gallery \"%1$s\"?</string>
+    <string name="delete_keep_files">Delete (Keep Files)</string>
+    <string name="delete_with_files">Delete + Delete Files</string>
+    <string name="error_deleting_gallery">Error deleting gallery</string>
+    <string name="rc_add_tag">Add Tag…</string>
+    <string name="rc_add_performer">Add Performer…</string>
+    <string name="rc_add_gallery">Add to Gallery…</string>
+    <string name="rc_add_scene">Add Scene…</string>
+    <string name="rc_auto_tag">Auto-Tag</string>
+    <string name="rc_auto_tag_started">Auto-Tag started for %1$s</string>
+    <string name="rc_delete_tag">Delete Tag</string>
+    <string name="rc_confirm_delete_tag">Delete tag \"%1$s\"?</string>
+    <string name="rc_error_deleting_tag">Failed to delete tag</string>
+    <string name="rc_set_gallery_cover">Set as Gallery Cover</string>
+    <string name="rc_gallery_cover_updated">Gallery cover updated</string>
+    <string name="rc_set_performer_image">Set as Performer Image</string>
+    <string name="rc_performer_image_updated">Performer image updated for %1$s</string>
+    <string name="rc_added_to_entity">Added %1$s</string>
+    <string name="rc_already_linked">%1$s already linked</string>
 
 </resources>

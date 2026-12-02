@@ -2,6 +2,7 @@ package com.github.damontecres.stashapp.ui.components.scene
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -14,15 +15,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -36,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -51,6 +56,8 @@ import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.Rating100
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.ratingBarHeight
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
 import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
@@ -85,6 +92,8 @@ fun SceneDetailsHeader(
     alwaysStartFromBeginning: Boolean,
     modifier: Modifier = Modifier,
     showRatingBar: Boolean = true,
+    markerCount: Int = 0,
+    markersOnClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -111,24 +120,29 @@ fun SceneDetailsHeader(
                             drawContent()
                             drawRect(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, gradientColor),
-                                    startY = 500f,
+                                    colorStops =
+                                        arrayOf(
+                                            0f to gradientColor.copy(alpha = 0.22f),
+                                            0.42f to gradientColor.copy(alpha = 0.55f),
+                                            0.85f to gradientColor.copy(alpha = 0.94f),
+                                            1f to gradientColor,
+                                        ),
+                                    startY = 0f,
                                 ),
                             )
                             drawRect(
                                 Brush.horizontalGradient(
-                                    colors = listOf(gradientColor, Color.Transparent),
-                                    endX = 400f,
-                                    startX = 100f,
+                                    colorStops =
+                                        arrayOf(
+                                            0f to gradientColor,
+                                            0.38f to gradientColor.copy(alpha = 0.88f),
+                                            0.68f to gradientColor.copy(alpha = 0.48f),
+                                            1f to Color.Transparent,
+                                        ),
+                                    startX = 0f,
+                                    endX = size.width,
                                 ),
                             )
-//                            drawRect(
-//                                Brush.linearGradient(
-//                                    colors = listOf(gradientColor, Color.Transparent),
-//                                    start = Offset(x = 500f, y = 500f),
-//                                    end = Offset(x = 1000f, y = 0f),
-//                                ),
-//                            )
                         },
             )
         }
@@ -146,6 +160,7 @@ fun SceneDetailsHeader(
                 removeLongClicker = removeLongClicker,
                 modifier = Modifier.padding(start = 16.dp),
                 showRatingBar = showRatingBar,
+                markerCount = markerCount,
             )
             // Playback controls
             PlayButtons(
@@ -166,6 +181,8 @@ fun SceneDetailsHeader(
                 showEditButton = showEditButton,
                 sfwMode = uiConfig.sfwMode,
                 modifier = Modifier.padding(vertical = 16.dp),
+                markerCount = markerCount,
+                markersOnClick = markersOnClick,
             )
         }
     }
@@ -184,31 +201,34 @@ fun SceneDetailsHeaderInfo(
     removeLongClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
     showRatingBar: Boolean = true,
+    markerCount: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val tokens = LocalAppDesignTokens.current
+    val textShadow =
+        remember {
+            Shadow(
+                color = Color.Black.copy(alpha = 0.8f),
+                offset = Offset(0f, 2f),
+                blurRadius = 6f,
+            )
+        }
     Column(
         modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // Title
         Text(
             text = scene.titleOrFilename ?: "",
             color = MaterialTheme.colorScheme.onSurface,
-            style =
-                MaterialTheme.typography.displayMedium.copy(
-                    shadow =
-                        Shadow(
-                            color = Color.DarkGray,
-                            offset = Offset(5f, 2f),
-                            blurRadius = 2f,
-                        ),
-                ),
+            style = MaterialTheme.typography.displayMedium.copy(shadow = textShadow),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
 
         Column(
-            modifier = Modifier.alpha(0.75f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // Rating
             if (showRatingBar) {
@@ -225,31 +245,69 @@ fun SceneDetailsHeaderInfo(
             }
             // Quick info
             val file = scene.files.firstOrNull()?.videoFile
-            DotSeparatedRow(
-                modifier = Modifier.padding(top = 6.dp, start = 8.dp),
-                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                texts =
-                    listOfNotNullOrBlank(
-                        scene.date,
-                        file?.let { durationToString(it.duration) },
-                        file?.resolutionName(),
-                    ),
-            )
+            Row(
+                modifier = Modifier.padding(top = 4.dp, start = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DotSeparatedRow(
+                    textStyle =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontFeatureSettings = TABULAR_NUMS,
+                            shadow = textShadow,
+                        ),
+                    texts =
+                        listOfNotNullOrBlank(
+                            scene.date,
+                            file?.let { durationToString(it.duration) },
+                            file?.resolutionName(),
+                        ),
+                )
+                if (markerCount > 0) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Place,
+                            contentDescription = null,
+                            tint = tokens.accent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.markers_count, markerCount),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = TABULAR_NUMS,
+                                    shadow = textShadow,
+                                ),
+                        )
+                    }
+                }
+            }
             // Description
             if (scene.details.isNotNullOrBlank()) {
                 val interactionSource = remember { MutableInteractionSource() }
                 val isFocused = interactionSource.collectIsFocusedAsState().value
+                val descShape = RoundedCornerShape(tokens.buttonCornerRadius)
                 val bgColor =
                     if (isFocused) {
-                        MaterialTheme.colorScheme.onPrimary.copy(alpha = .75f)
+                        tokens.elevatedSurface
                     } else {
-                        Color.Unspecified
+                        tokens.drawerBackground.copy(alpha = 0.45f)
                     }
                 Box(
                     modifier =
                         Modifier
-                            .background(bgColor, shape = RoundedCornerShape(8.dp))
-                            .onFocusChanged {
+                            .background(bgColor, shape = descShape)
+                            .ifElse(
+                                isFocused,
+                                Modifier.border(1.5.dp, tokens.focusBorder, descShape),
+                            ).onFocusChanged {
                                 if (it.isFocused) {
                                     scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
                                 }
@@ -265,7 +323,7 @@ fun SceneDetailsHeaderInfo(
                 ) {
                     Text(
                         text = scene.details,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(shadow = textShadow),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -273,53 +331,66 @@ fun SceneDetailsHeaderInfo(
                     )
                 }
             }
-            // Key-Values
-            Row(
+            // Key-Values in a translucent theme-tinted metadata bar for high legibility
+            val metaBarShape = RoundedCornerShape(tokens.buttonCornerRadius)
+            Box(
                 modifier =
                     Modifier
-                        .padding(top = 8.dp, start = 16.dp)
-                        .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(top = 8.dp, start = 8.dp)
+                        .wrapContentWidth()
+                        .background(
+                            color = tokens.drawerBackground.copy(alpha = 0.82f),
+                            shape = metaBarShape,
+                        ).border(
+                            width = 1.dp,
+                            color = tokens.subtleBorder.copy(alpha = 0.7f),
+                            shape = metaBarShape,
+                        ).padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                if (studio != null) {
-                    TitleValueText(
-                        stringResource(R.string.stashapp_studio),
-                        studio.name,
-                        playSoundOnFocus = uiConfig.playSoundOnFocus,
-                        modifier =
-                            Modifier.onFocusChanged {
-                                if (it.isFocused) {
-                                    scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
-                                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (studio != null) {
+                        TitleValueText(
+                            stringResource(R.string.stashapp_studio),
+                            studio.name,
+                            playSoundOnFocus = uiConfig.playSoundOnFocus,
+                            modifier =
+                                Modifier.onFocusChanged {
+                                    if (it.isFocused) {
+                                        scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                                    }
+                                },
+                            onClick = {
+                                itemOnClick.onClick(studio, null)
                             },
-                        onClick = {
-                            itemOnClick.onClick(studio, null)
-                        },
-                        onLongClick = {
-                            removeLongClicker.longClick(studio, null)
-                        },
-                    )
-                }
-                if (scene.code.isNotNullOrBlank()) {
+                            onLongClick = {
+                                removeLongClicker.longClick(studio, null)
+                            },
+                        )
+                    }
+                    if (scene.code.isNotNullOrBlank()) {
+                        TitleValueText(
+                            stringResource(R.string.stashapp_scene_code),
+                            scene.code,
+                        )
+                    }
+                    if (scene.director.isNotNullOrBlank()) {
+                        TitleValueText(
+                            stringResource(R.string.stashapp_director),
+                            scene.director,
+                        )
+                    }
                     TitleValueText(
-                        stringResource(R.string.stashapp_scene_code),
-                        scene.code,
+                        stringResource(R.string.stashapp_play_count),
+                        (scene.play_count ?: 0).toString(),
                     )
-                }
-                if (scene.director.isNotNullOrBlank()) {
                     TitleValueText(
-                        stringResource(R.string.stashapp_director),
-                        scene.director,
+                        stringResource(R.string.stashapp_play_duration),
+                        durationToString(scene.play_duration ?: 0.0),
                     )
                 }
-                TitleValueText(
-                    stringResource(R.string.stashapp_play_count),
-                    (scene.play_count ?: 0).toString(),
-                )
-                TitleValueText(
-                    stringResource(R.string.stashapp_play_duration),
-                    durationToString(scene.play_duration ?: 0.0),
-                )
             }
         }
     }

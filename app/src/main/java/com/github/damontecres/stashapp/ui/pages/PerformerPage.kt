@@ -3,6 +3,7 @@ package com.github.damontecres.stashapp.ui.pages
 import android.content.res.Configuration
 import android.os.Build
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -69,6 +70,7 @@ import com.github.damontecres.stashapp.ui.GlobalContext
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
+import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.EditItem
@@ -208,6 +210,17 @@ class PerformerDetailsViewModel(
         }
     }
 
+    fun deletePerformer(onDeleted: (Boolean) -> Unit) {
+        loadingState.value = PerformerLoadingState.Loading
+        viewModelScope.launch(exceptionHandler) {
+            val success = mutationEngine.deletePerformer(performerId)
+            onDeleted(success)
+            if (!success) {
+                performer?.let { loadingState.value = PerformerLoadingState.Success(it) }
+            }
+        }
+    }
+
     companion object {
         val SERVER_KEY = object : CreationExtras.Key<StashServer> {}
         val PERFORMER_ID_KEY = object : CreationExtras.Key<String> {}
@@ -256,6 +269,9 @@ fun PerformerPage(
     val studios by viewModel.studios.observeAsState(listOf())
     val favorite by viewModel.favorite.observeAsState(false)
     val rating100 by viewModel.rating100.observeAsState(0)
+    val context = LocalContext.current
+    val navigationManager = LocalGlobalContext.current.navigationManager
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     when (val state = loadingState) {
         PerformerLoadingState.Error -> {
@@ -297,8 +313,39 @@ fun PerformerPage(
                         }
                     }
                 },
+                onDelete = { showDeleteDialog = true },
                 modifier = modifier.fillMaxSize(),
             )
+            if (showDeleteDialog) {
+                DeleteDialog(
+                    onDismissRequest = { showDeleteDialog = false },
+                    dataType = DataType.PERFORMER,
+                    name = state.performer.name,
+                    files = emptyList(),
+                    showFileOptions = false,
+                    onDeleteConfirm = { _, _ ->
+                        showDeleteDialog = false
+                        viewModel.deletePerformer { deleted ->
+                            if (deleted) {
+                                Toast
+                                    .makeText(
+                                        context,
+                                        context.getString(R.string.stashapp_actions_delete) + ": ${state.performer.name}",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                navigationManager.goBack()
+                            } else {
+                                Toast
+                                    .makeText(
+                                        context,
+                                        context.getString(R.string.error_deleting_performer),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                            }
+                        }
+                    },
+                )
+            }
         }
 
         null -> {}
@@ -320,6 +367,7 @@ fun PerformerDetailsPage(
     longClicker: LongClicker<Any>,
     onEdit: (EditItem) -> Unit,
     modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = null,
     onUpdateTitle: ((AnnotatedString) -> Unit)? = null,
 ) {
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
@@ -350,6 +398,7 @@ fun PerformerDetailsPage(
                     longClicker = longClicker,
                     onShowDialog = { dialogParams = it },
                     onEdit = onEdit,
+                    onDelete = onDelete,
                     modifier = Modifier.fillMaxSize(),
                 )
             },
@@ -515,6 +564,7 @@ fun PerformerDetails(
     onShowDialog: (DialogParams) -> Unit,
     onEdit: (EditItem) -> Unit,
     modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     val context = LocalContext.current
@@ -661,6 +711,7 @@ fun PerformerDetails(
         basicItemInfo = BasicItemInfo(perf.id, perf.created_at, perf.updated_at),
         tags = tags,
         onEdit = onEdit,
+        onDelete = onDelete,
         editableTypes = setOf(DataType.TAG),
     ) {
         if (studios.isNotEmpty()) {

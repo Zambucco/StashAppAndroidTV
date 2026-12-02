@@ -70,10 +70,23 @@ class NavDrawerFragment : Fragment(R.layout.compose_frame) {
                                     requireContext(),
                                     preferences.interfacePreferences.themeStyle,
                                     preferences.interfacePreferences.theme,
-                                    isSystemInDarkTheme,
+                                    isSystemInDarkTheme = isSystemInDarkTheme,
                                 ),
                             )
                         }
+                    LaunchedEffect(
+                        preferences.interfacePreferences.themeStyle,
+                        preferences.interfacePreferences.theme,
+                        isSystemInDarkTheme,
+                    ) {
+                        colorScheme =
+                            getTheme(
+                                requireContext(),
+                                preferences.interfacePreferences.themeStyle,
+                                preferences.interfacePreferences.theme,
+                                isSystemInDarkTheme = isSystemInDarkTheme,
+                            )
+                    }
                     AppTheme(colorScheme = colorScheme) {
                         key(server) {
                             val navController = rememberNavController<Destination>(Destination.Main)
@@ -125,19 +138,13 @@ class NavDrawerFragment : Fragment(R.layout.compose_frame) {
                                             onChangeTheme = { name ->
                                                 try {
                                                     colorScheme =
-                                                        chooseColorScheme(
+                                                        getTheme(
+                                                            requireContext(),
                                                             preferences.interfacePreferences.themeStyle,
-                                                            isSystemInDarkTheme,
-                                                            if (name.isNullOrBlank() || name == "default") {
-                                                                defaultColorSchemeSet
-                                                            } else {
-                                                                readThemeJson(
-                                                                    requireContext(),
-                                                                    name,
-                                                                )
-                                                            },
+                                                            name,
+                                                            isSystemInDarkTheme = isSystemInDarkTheme,
                                                         )
-                                                    Log.i(TAG, "Updated theme")
+                                                    Log.i(TAG, "Updated theme to ${name ?: "stashui"}")
                                                 } catch (ex: Exception) {
                                                     Log.e(TAG, "Exception changing theme", ex)
                                                     Toast

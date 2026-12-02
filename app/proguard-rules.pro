@@ -11,3 +11,7 @@
 
 # TODO investigate using smaller scope
 -keep class com.google.common.cache.** { *; }
+
+-keepclassmembers class com.github.damontecres.stashapp.api.type.** {
+  <fields>;
+}

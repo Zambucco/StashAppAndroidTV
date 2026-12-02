@@ -3,6 +3,7 @@ package com.github.damontecres.stashapp.ui.components
 import android.widget.Toast
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -25,6 +26,7 @@ import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 
 @Composable
 fun SwitchWithLabel(
@@ -36,17 +38,23 @@ fun SwitchWithLabel(
     enabled: Boolean = true,
 ) {
     val context = LocalContext.current
+    val tokens = LocalAppDesignTokens.current
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val switchShape = RoundedCornerShape(tokens.buttonCornerRadius)
     Row(
         modifier =
             modifier
-                .clip(shape = RoundedCornerShape(20.dp))
+                .clip(shape = switchShape)
                 .background(
                     if (isFocused) {
-                        MaterialTheme.colorScheme.onSurface
+                        tokens.elevatedSurface
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                        tokens.cardContainer
                     },
+                ).border(
+                    width = if (isFocused) tokens.focusBorderWidth else 1.dp,
+                    color = if (isFocused) tokens.focusBorder else tokens.subtleBorder,
+                    shape = switchShape,
                 ).clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
@@ -61,12 +69,12 @@ fun SwitchWithLabel(
                                 .show()
                         }
                     },
-                ).padding(8.dp),
+                ).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            color = if (isFocused) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (isFocused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
         )
 

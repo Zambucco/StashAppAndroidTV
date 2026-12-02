@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,6 +32,8 @@ import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.MarkerDurationDialog
 import com.github.damontecres.stashapp.ui.pages.DialogParams
+import com.github.damontecres.stashapp.ui.pages.SearchForDialog
+import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashServer
 import dev.olshevski.navigation.reimagined.NavController
 import dev.olshevski.navigation.reimagined.NavHost
@@ -50,7 +54,7 @@ fun ApplicationContent(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var composeUiConfig by remember(server) {
+    var composeUiConfig by remember(server, preferences) {
         mutableStateOf(
             ComposeUiConfig.fromStashServer(
                 preferences,
@@ -102,15 +106,22 @@ fun ApplicationContent(
             }
         }
 
+    var refreshTrigger by remember { mutableIntStateOf(0) }
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
+    var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
     var showMarkerDialog by remember { mutableStateOf<FilterAndPosition?>(null) }
+    val scope = rememberCoroutineScope()
     val longClicker =
-        remember {
+        remember(server) {
             DefaultLongClicker(
                 navigationManager,
                 itemOnClick,
                 server.serverPreferences.alwaysStartFromBeginning,
                 markerPlayAllOnClick = { showMarkerDialog = it },
+                server = server,
+                scope = scope,
+                onSceneMutated = { refreshTrigger++ },
+                onOpenPicker = { rightClickPicker = it },
             ) { dialogParams = it }
         }
 
@@ -123,6 +134,7 @@ fun ApplicationContent(
                     .filter { server.serverPreferences.showMenuItem(it) }
                     .map { DrawerPage.DataTypePage(it) },
             )
+            add(DrawerPage.UtilitiesPage)
             add(DrawerPage.SettingPage)
         }
     val defaultSelection: DrawerPage = DrawerPage.HomePage
@@ -160,6 +172,7 @@ fun ApplicationContent(
                 onSwitchServer = onSwitchServer,
                 modifier = Modifier.fillMaxSize(),
                 onUpdateTitle = null,
+                refreshTrigger = refreshTrigger,
             )
         } else {
             // Highlight on the nav drawer as user navigates around the app
@@ -171,6 +184,10 @@ fun ApplicationContent(
 
                     Destination.Search -> {
                         DrawerPage.SearchPage
+                    }
+
+                    Destination.Utilities -> {
+                        DrawerPage.UtilitiesPage
                     }
 
                     Destination.SettingsPin,
@@ -223,6 +240,10 @@ fun ApplicationContent(
                                 Destination.Search
                             }
 
+                            DrawerPage.UtilitiesPage -> {
+                                Destination.Utilities
+                            }
+
                             DrawerPage.SettingPage -> {
                                 if (composeUiConfig.readOnlyModeDisabled) {
                                     Destination.Settings(
@@ -259,6 +280,8 @@ fun ApplicationContent(
                     onChangeTheme = onChangeTheme,
                     onSwitchServer = onSwitchServer,
                     modifier = Modifier,
+                    refreshTrigger = refreshTrigger,
+                    onRefresh = { refreshTrigger++ },
                 )
             } else {
                 NavScaffold(
@@ -274,6 +297,8 @@ fun ApplicationContent(
                     onChangeTheme = onChangeTheme,
                     onSwitchServer = onSwitchServer,
                     modifier = Modifier,
+                    refreshTrigger = refreshTrigger,
+                    onRefresh = { refreshTrigger++ },
                 )
             }
         }
@@ -286,6 +311,20 @@ fun ApplicationContent(
                 dismissOnClick = true,
                 waitToLoad = true,
                 properties = DialogProperties(),
+            )
+        }
+        rightClickPicker?.let { req ->
+            SearchForDialog(
+                show = true,
+                dataType = req.dataType,
+                dialogTitle = req.title,
+                allowCreate = req.allowCreate,
+                onItemClick = { picked ->
+                    rightClickPicker = null
+                    req.onSelected(picked)
+                },
+                onDismissRequest = { rightClickPicker = null },
+                uiConfig = composeUiConfig,
             )
         }
         if (showMarkerDialog != null) {

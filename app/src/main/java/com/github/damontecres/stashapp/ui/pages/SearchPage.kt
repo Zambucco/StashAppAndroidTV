@@ -1,29 +1,34 @@
 package com.github.damontecres.stashapp.ui.pages
 
+import android.util.Log
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.MutableLiveData
@@ -32,7 +37,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.github.damontecres.stashapp.StashApplication
+import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.type.SortDirectionEnum
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.SortAndDirection
@@ -43,6 +48,8 @@ import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.cards.StashCard
+import com.github.damontecres.stashapp.ui.compat.FilterChipButton
+import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.RowColumn
@@ -51,17 +58,25 @@ import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.OneTimeLaunchedEffect
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.util.FrontPageParser
-import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.QueryEngine
-import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class SearchViewModel : ViewModel() {
-    private lateinit var server: StashServer
+    private var server: StashServer? = null
     private var currentQuery = ""
+    private var currentCategory: DataType? = null
+    private var searchJob: Job? = null
+
+    val selectedCategory = MutableStateFlow<DataType?>(null)
+    val isSearching = MutableStateFlow(false)
 
     val scenes = MutableLiveData<List<Any>>(listOf())
     val groups = MutableLiveData<List<Any>>(listOf())
@@ -93,52 +108,121 @@ class SearchViewModel : ViewModel() {
         search(initialQuery, perPage)
     }
 
+    fun selectCategory(
+        category: DataType?,
+        perPage: Int,
+    ) {
+        selectedCategory.value = category
+        if (currentQuery.isNotBlank()) {
+            search(
+                query = currentQuery,
+                perPage = perPage,
+                category = category,
+                debounceMs = 0L,
+                force = true,
+            )
+        } else if (category != null) {
+            mapping.forEach { (type, liveData) ->
+                if (type != category) {
+                    liveData.postValue(emptyList())
+                }
+            }
+        }
+    }
+
     fun search(
         query: String,
         perPage: Int,
+        category: DataType? = selectedCategory.value,
+        debounceMs: Long = 0L,
+        force: Boolean = false,
     ) {
-        if (query.isNotBlank() && query != this.currentQuery) {
-            this.currentQuery = query
-            val queryEngine = QueryEngine(server)
-            DataType.entries.forEach {
-                val data = mapping[it]!!
-                data.value = listOf()
+        val trimmed = query.trim()
+        searchJob?.cancel()
 
-                val stashFindFilter =
-                    StashFindFilter(
-                        q = query,
-                        sortAndDirection =
-                            SortAndDirection(
-                                SortOption.sortByName(it),
-                                SortDirectionEnum.ASC,
-                            ),
-                    )
-                val findFilter =
-                    stashFindFilter.toFindFilterType(
-                        perPage = perPage,
-                        page = 1,
-                    )
+        if (trimmed.isBlank()) {
+            currentQuery = ""
+            currentCategory = category
+            isSearching.value = false
+            mapping.values.forEach { it.postValue(emptyList()) }
+            return
+        }
 
-                viewModelScope.launch(
-                    LoggingCoroutineExceptionHandler(
-                        server,
-                        viewModelScope,
-                        toastMessage = "Search for ${
-                            StashApplication.getApplication().getString(it.pluralStringId)
-                        } failed",
-                    ),
-                ) {
-                    val results = queryEngine.find(it, findFilter)
-                    if (results.isNotEmpty()) {
-                        data.value = results
+        if (!force && trimmed == currentQuery && category == currentCategory) {
+            return
+        }
+
+        currentQuery = trimmed
+        currentCategory = category
+        val activeServer = this.server ?: return
+        val effectivePerPage = if (category != null) perPage.coerceIn(1, 50) else perPage.coerceIn(1, 20)
+
+        searchJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                if (!isActive) return@launch
+
+                isSearching.value = true
+                mapping.values.forEach { it.postValue(emptyList()) }
+
+                val typesToSearch = if (category != null) listOf(category) else DataType.entries
+                val queryEngine = QueryEngine(activeServer)
+
+                try {
+                    coroutineScope {
+                        typesToSearch.forEach { dataType ->
+                            launch {
+                                val data = mapping[dataType]!!
+                                val stashFindFilter =
+                                    StashFindFilter(
+                                        q = trimmed,
+                                        sortAndDirection =
+                                            SortAndDirection(
+                                                SortOption.sortByName(dataType),
+                                                SortDirectionEnum.ASC,
+                                            ),
+                                    )
+                                val findFilter =
+                                    stashFindFilter.toFindFilterType(
+                                        perPage = effectivePerPage,
+                                        page = 1,
+                                    )
+                                try {
+                                    val results = queryEngine.find(dataType, findFilter)
+                                    if (isActive && results.isNotEmpty()) {
+                                        data.postValue(results)
+                                    }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (ex: Exception) {
+                                    Log.e("SearchViewModel", "Search for $dataType failed", ex)
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    if (currentQuery == trimmed && currentCategory == category) {
+                        isSearching.value = false
                     }
                 }
             }
-        } else if (query != this.currentQuery) {
-            mapping.values.forEach { it.value = listOf() }
-        }
     }
 }
+
+private val SEARCH_CATEGORIES =
+    listOf(
+        null,
+        DataType.PERFORMER,
+        DataType.SCENE,
+        DataType.STUDIO,
+        DataType.TAG,
+        DataType.GROUP,
+        DataType.MARKER,
+        DataType.GALLERY,
+        DataType.IMAGE,
+    )
 
 @Composable
 fun SearchPage(
@@ -151,12 +235,16 @@ fun SearchPage(
     initialQuery: String = "",
     viewModel: SearchViewModel = viewModel(),
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val focusRequester = remember { FocusRequester() }
+    val searchBoxFocusRequester = remember { FocusRequester() }
+    val categoryRowFocusRequester = remember { FocusRequester() }
+    val resultsFocusRequester = remember { FocusRequester() }
 
     var searchQuery by rememberSaveable { mutableStateOf(initialQuery) }
     val perPage = uiConfig.preferences.searchPreferences.maxResults
+    val searchDelay = uiConfig.preferences.searchPreferences.searchDelayMs
+
+    val selectedCategory by viewModel.selectedCategory.collectAsState()
+    val isSearching by viewModel.isSearching.collectAsState()
 
     val scenes by viewModel.scenes.observeAsState(listOf())
     val groups by viewModel.groups.observeAsState(listOf())
@@ -179,84 +267,137 @@ fun SearchPage(
             DataType.GALLERY to galleries,
         )
 
+    val visibleTypes =
+        DataType.entries.filter { dataType ->
+            (selectedCategory == null || selectedCategory == dataType) &&
+                !itemLists[dataType].isNullOrEmpty()
+        }
+    val hasResults = visibleTypes.isNotEmpty()
+
     OneTimeLaunchedEffect {
         viewModel.init(server, initialQuery, perPage)
-//        focusRequester.tryRequestFocus()
-    }
-
-    LaunchedEffect(Unit) {
-        focusRequester.tryRequestFocus()
+        searchBoxFocusRequester.tryRequestFocus()
     }
 
     val listState = rememberLazyListState()
     var focusedIndex by rememberSaveable { mutableStateOf(RowColumn(0, 0)) }
     var focusedRow by rememberSaveable { mutableIntStateOf(-1) }
+    val targetRowIndex = focusedRow.coerceIn(0, (visibleTypes.size - 1).coerceAtLeast(0))
 
-    LazyColumn(
-        state = listState,
-        modifier =
-            modifier
-                .focusGroup()
-                .focusRestorer(focusRequester),
-        contentPadding = PaddingValues(16.dp),
+    Column(
+        modifier = modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        stickyHeader {
-            var job: Job? = null
-            val searchDelay = uiConfig.preferences.searchPreferences.searchDelayMs
-            SearchEditTextBox(
-                modifier = Modifier.ifElse(focusedRow < 0, Modifier.focusRequester(focusRequester)),
-                value = searchQuery,
-                onValueChange = { newQuery ->
-                    searchQuery = newQuery
-                    job?.cancel()
-                    job =
-                        scope.launch(StashCoroutineExceptionHandler()) {
-                            delay(searchDelay)
-                            viewModel.search(searchQuery, perPage)
-                        }
-                },
-                onSearchClick = {
-                    job?.cancel()
-                    viewModel.search(searchQuery, perPage)
-                },
-            )
+        SearchEditTextBox(
+            modifier =
+                Modifier
+                    .focusRequester(searchBoxFocusRequester)
+                    .focusProperties {
+                        down = categoryRowFocusRequester
+                    },
+            value = searchQuery,
+            onValueChange = { newQuery ->
+                searchQuery = newQuery
+                focusedRow = -1
+                viewModel.search(newQuery, perPage, debounceMs = searchDelay)
+            },
+            onSearchClick = {
+                focusedRow = -1
+                viewModel.search(searchQuery, perPage, debounceMs = 0L, force = true)
+            },
+        )
+
+        LazyRow(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .focusGroup()
+                    .focusRestorer(categoryRowFocusRequester),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(SEARCH_CATEGORIES) { category ->
+                val isSelected = selectedCategory == category
+                val label =
+                    if (category == null) {
+                        stringResource(R.string.all)
+                    } else {
+                        stringResource(category.pluralStringId)
+                    }
+                FilterChipButton(
+                    label = label,
+                    selected = isSelected,
+                    onClick = {
+                        focusedRow = -1
+                        viewModel.selectCategory(category, perPage)
+                    },
+                    modifier =
+                        Modifier
+                            .ifElse(isSelected, Modifier.focusRequester(categoryRowFocusRequester))
+                            .focusProperties {
+                                up = searchBoxFocusRequester
+                                if (hasResults) {
+                                    down = resultsFocusRequester
+                                }
+                            },
+                )
+            }
         }
 
-        DataType.entries.forEachIndexed { index, dataType ->
-            val data = itemLists[dataType]!!
-            if (data.isNotEmpty()) {
-                item {
-                    HomePageRow(
-                        uiConfig = uiConfig,
-                        row =
-                            FrontPageParser.FrontPageRow.Success(
-                                name = stringResource(dataType.pluralStringId),
-                                filter =
-                                    FilterArgs(
-                                        dataType = dataType,
-                                        findFilter =
-                                            StashFindFilter(
-                                                q = searchQuery,
-                                                sortAndDirection =
-                                                    SortAndDirection(
-                                                        SortOption.sortByName(dataType),
-                                                        SortDirectionEnum.ASC,
-                                                    ),
-                                            ),
-                                    ),
-                                data = data,
-                            ),
-                        itemOnClick = itemOnClick,
-                        longClicker = longClicker,
-                        onFocus = { idx, item ->
-                            focusedIndex = RowColumn(index, idx)
-//                            focusedItem = item
-                            focusedRow = index
-                        },
-                        rowFocusRequester = if (index == focusedIndex.row) focusRequester else null,
-                        modifier = Modifier,
-                    )
-                }
+        if (isSearching && !hasResults) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgress()
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .focusGroup()
+                    .focusProperties {
+                        up = categoryRowFocusRequester
+                    },
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
+            itemsIndexed(
+                items = visibleTypes,
+                key = { _, dataType -> dataType.name },
+            ) { visibleIndex, dataType ->
+                val data = itemLists[dataType]!!
+                HomePageRow(
+                    uiConfig = uiConfig,
+                    row =
+                        FrontPageParser.FrontPageRow.Success(
+                            name = stringResource(dataType.pluralStringId),
+                            filter =
+                                FilterArgs(
+                                    dataType = dataType,
+                                    findFilter =
+                                        StashFindFilter(
+                                            q = searchQuery.trim(),
+                                            sortAndDirection =
+                                                SortAndDirection(
+                                                    SortOption.sortByName(dataType),
+                                                    SortDirectionEnum.ASC,
+                                                ),
+                                        ),
+                                ),
+                            data = data,
+                        ),
+                    itemOnClick = itemOnClick,
+                    longClicker = longClicker,
+                    onFocus = { idx, _ ->
+                        focusedIndex = RowColumn(visibleIndex, idx)
+                        focusedRow = visibleIndex
+                    },
+                    rowFocusRequester = if (visibleIndex == targetRowIndex) resultsFocusRequester else null,
+                    modifier = Modifier,
+                )
             }
         }
     }

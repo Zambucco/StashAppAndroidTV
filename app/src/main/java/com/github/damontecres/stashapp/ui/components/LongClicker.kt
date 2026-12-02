@@ -1,16 +1,39 @@
 package com.github.damontecres.stashapp.ui.components
 
+import android.content.Context
+import android.util.Log
+import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
+import com.github.damontecres.stashapp.api.fragment.GalleryData
+import com.github.damontecres.stashapp.api.fragment.ImageData
 import com.github.damontecres.stashapp.api.fragment.MarkerData
+import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StashData
+import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.filter.extractTitle
 import com.github.damontecres.stashapp.navigation.Destination
@@ -19,7 +42,26 @@ import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.MAX_PLAYLIST_SIZE
+import com.github.damontecres.stashapp.util.MutationEngine
+import com.github.damontecres.stashapp.util.QueryEngine
+import com.github.damontecres.stashapp.util.RightClickPickerRequest
+import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.appendUniqueId
+import com.github.damontecres.stashapp.util.formatMarkerJumpLabel
+import com.github.damontecres.stashapp.util.isFavourite
+import com.github.damontecres.stashapp.util.isInProgress
+import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.isWatched
+import com.github.damontecres.stashapp.util.launchGenerateSubtitles
+import com.github.damontecres.stashapp.util.readOnlyModeEnabled
 import com.github.damontecres.stashapp.util.resume_position
+import com.github.damontecres.stashapp.util.toLongMilliseconds
+import com.github.damontecres.stashapp.util.toggleSceneFavourite
+import com.github.damontecres.stashapp.views.durationToString
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
@@ -30,13 +72,87 @@ fun interface LongClicker<T> {
     )
 }
 
+internal fun launchSceneQuickAction(
+    context: Context,
+    scope: CoroutineScope,
+    onSceneMutated: (() -> Unit)?,
+    block: suspend () -> String,
+) {
+    scope.launch(Dispatchers.Main) {
+        try {
+            val toastText = withContext(Dispatchers.IO) { block() }
+            Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+            onSceneMutated?.invoke()
+        } catch (ex: Exception) {
+            Log.e("DefaultLongClicker", "Scene quick action failed", ex)
+            Toast
+                .makeText(
+                    context,
+                    ex.localizedMessage ?: context.getString(R.string.failed_update),
+                    Toast.LENGTH_LONG,
+                ).show()
+        }
+    }
+}
+
+private fun extractPickedId(item: StashData): String? =
+    when (item) {
+        is TagData -> item.id
+        is PerformerData -> item.id
+        is GalleryData -> item.id
+        is SlimSceneData -> item.id
+        else -> null
+    }
+
 class DefaultLongClicker(
     private val nav: NavigationManager,
     private val itemOnClick: ItemOnClicker<Any>,
     private val alwaysStartFromBeginning: Boolean,
     private val markerPlayAllOnClick: (FilterAndPosition) -> Unit,
+    private val server: StashServer? = null,
+    private val scope: CoroutineScope? = null,
+    private val onSceneMutated: (() -> Unit)? = null,
+    private val onOpenPicker: ((RightClickPickerRequest) -> Unit)? = null,
     private val onLongClick: (DialogParams) -> Unit,
 ) : LongClicker<Any> {
+    private fun addRelationMenuItem(
+        context: Context,
+        label: String,
+        leadingContent: @androidx.compose.runtime.Composable (BoxScope.() -> Unit),
+        dataType: DataType,
+        pickerTitle: String,
+        allowCreate: Boolean = true,
+        fetchExistingIds: suspend (QueryEngine) -> List<String>,
+        applyUpdatedIds: suspend (MutationEngine, List<String>) -> Unit,
+    ): DialogItem {
+        val activeServer = server!!
+        val activeScope = scope!!
+        return DialogItem(
+            onClick = {
+                onOpenPicker?.invoke(
+                    RightClickPickerRequest(
+                        dataType = dataType,
+                        title = pickerTitle,
+                        allowCreate = allowCreate,
+                    ) { picked ->
+                        val pickedId = extractPickedId(picked) ?: return@RightClickPickerRequest
+                        val pickedLabel = extractTitle(picked) ?: pickedId
+                        launchSceneQuickAction(context, activeScope, onSceneMutated) {
+                            val existing = fetchExistingIds(QueryEngine(activeServer))
+                            if (existing.contains(pickedId)) {
+                                context.getString(R.string.rc_already_linked, pickedLabel)
+                            } else {
+                                applyUpdatedIds(MutationEngine(activeServer), appendUniqueId(existing, pickedId))
+                                context.getString(R.string.rc_added_to_entity, pickedLabel)
+                            }
+                        }
+                    },
+                )
+            },
+            headlineContent = { Text(label) },
+            leadingContent = leadingContent,
+        )
+    }
     override fun longClick(
         item: Any,
         filterAndPosition: FilterAndPosition?,
@@ -153,6 +269,680 @@ class DefaultLongClicker(
                                 )
                             }
                         },
+                    )
+                }
+                if (item is SlimSceneData &&
+                    item.scene_markers.isNotEmpty() &&
+                    server != null &&
+                    scope != null
+                ) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.jump_to_marker),
+                            Icons.Default.Place,
+                        ) {
+                            scope.launch(Dispatchers.Main) {
+                                try {
+                                    val markers =
+                                        withContext(Dispatchers.IO) {
+                                            QueryEngine(server).findMarkersInScene(item.id)
+                                        }
+                                    if (markers.isNotEmpty()) {
+                                        onLongClick.invoke(
+                                            DialogParams(
+                                                fromLongClick = false,
+                                                title = context.getString(R.string.jump_to_marker),
+                                                items =
+                                                    markers.map { marker ->
+                                                        val label =
+                                                            formatMarkerJumpLabel(
+                                                                title = marker.title,
+                                                                primaryTagName = marker.primary_tag.slimTagData.name,
+                                                                timestamp = durationToString(marker.seconds),
+                                                            )
+                                                        DialogItem(label, Icons.Default.Place) {
+                                                            nav.navigate(
+                                                                Destination.Playback(
+                                                                    item.id,
+                                                                    marker.seconds.toLongMilliseconds,
+                                                                    PlaybackMode.Choose,
+                                                                ),
+                                                            )
+                                                        }
+                                                    },
+                                            ),
+                                        )
+                                    }
+                                } catch (ex: Exception) {
+                                    Log.e("DefaultLongClicker", "Failed loading markers for ${item.id}", ex)
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            ex.localizedMessage ?: context.getString(R.string.failed_update),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            }
+                        },
+                    )
+                }
+                if (item is SlimSceneData &&
+                    server != null &&
+                    scope != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.mark_watched),
+                            Icons.Default.Check,
+                        ) {
+                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                MutationEngine(server).markSceneWatched(item.id)
+                                context.getString(R.string.marked_watched)
+                            }
+                        },
+                    )
+                    add(
+                        DialogItem(
+                            context.getString(R.string.mark_unwatched),
+                            Icons.Default.Refresh,
+                        ) {
+                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                MutationEngine(server).markSceneUnwatched(item.id)
+                                context.getString(R.string.marked_unwatched)
+                            }
+                        },
+                    )
+                    if (item.isInProgress) {
+                        add(
+                            DialogItem(
+                                context.getString(R.string.clear_resume),
+                                Icons.Default.Clear,
+                            ) {
+                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                    MutationEngine(server).clearSceneResume(item.id)
+                                    context.getString(R.string.resume_cleared)
+                                }
+                            },
+                        )
+                    }
+                    val favLabel =
+                        if (item.isFavourite) {
+                            context.getString(R.string.remove_favourite)
+                        } else {
+                            context.getString(R.string.add_favourite)
+                        }
+                    val favIcon =
+                        if (item.isFavourite) {
+                            Icons.Default.Favorite
+                        } else {
+                            Icons.Default.FavoriteBorder
+                        }
+                    add(DialogItem(favLabel, favIcon) {
+                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                            val nowFav = toggleSceneFavourite(server, item.id)
+                            context.getString(
+                                if (nowFav) {
+                                    R.string.added_to_favourites
+                                } else {
+                                    R.string.removed_from_favourites
+                                },
+                            )
+                        }
+                    })
+                    add(
+                        DialogItem(
+                            onClick = {
+                                launchGenerateSubtitles(
+                                    context = context,
+                                    server = server,
+                                    sceneId = item.id,
+                                    sceneTitle = extractTitle(item) ?: item.id,
+                                    onSceneMutated = onSceneMutated,
+                                )
+                            },
+                            headlineContent = {
+                                Text(context.getString(R.string.generate_subtitles))
+                            },
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.captions_svgrepo_com),
+                                    contentDescription = context.getString(R.string.generate_subtitles),
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            },
+                        ),
+                    )
+                    if (onOpenPicker != null) {
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_tag),
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_tag),
+                                        contentDescription = context.getString(R.string.rc_add_tag),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                dataType = DataType.TAG,
+                                pickerTitle = "${context.getString(R.string.rc_add_tag)} — $title",
+                                fetchExistingIds = { qe ->
+                                    qe.getScene(item.id)?.tags?.map { it.tagData.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.setTagsOnScene(item.id, ids)
+                                },
+                            ),
+                        )
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_performer),
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = context.getString(R.string.rc_add_performer),
+                                    )
+                                },
+                                dataType = DataType.PERFORMER,
+                                pickerTitle = "${context.getString(R.string.rc_add_performer)} — $title",
+                                fetchExistingIds = { qe ->
+                                    qe.getScene(item.id)?.performers?.map { it.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.setPerformersOnScene(item.id, ids)
+                                },
+                            ),
+                        )
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_gallery),
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_gallery),
+                                        contentDescription = context.getString(R.string.rc_add_gallery),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                dataType = DataType.GALLERY,
+                                pickerTitle = "${context.getString(R.string.rc_add_gallery)} — $title",
+                                allowCreate = false,
+                                fetchExistingIds = { qe ->
+                                    qe.getScene(item.id)?.galleries?.map { it.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.setGalleriesOnScene(item.id, ids)
+                                },
+                            ),
+                        )
+                    }
+                }
+                if (item is PerformerData &&
+                    server != null &&
+                    scope != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    if (onOpenPicker != null) {
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_tag),
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_tag),
+                                        contentDescription = context.getString(R.string.rc_add_tag),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                dataType = DataType.TAG,
+                                pickerTitle = "${context.getString(R.string.rc_add_tag)} — ${item.name}",
+                                fetchExistingIds = { qe ->
+                                    qe.getPerformer(item.id)?.tags?.map { it.slimTagData.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.updatePerformer(performerId = item.id, tagIds = ids)
+                                },
+                            ),
+                        )
+                    }
+                    add(
+                        DialogItem(
+                            context.getString(R.string.rc_auto_tag),
+                            Icons.Default.Build,
+                        ) {
+                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                MutationEngine(server).triggerAutoTag(performerIds = listOf(item.id))
+                                context.getString(R.string.rc_auto_tag_started, item.name)
+                            }
+                        },
+                    )
+                    add(
+                        DialogItem(
+                            onClick = {
+                                onLongClick.invoke(
+                                    DialogParams(
+                                        fromLongClick = false,
+                                        title = context.getString(R.string.confirm_delete_performer, item.name),
+                                        items =
+                                            listOf(
+                                                DialogItem(
+                                                    context.getString(R.string.stashapp_actions_cancel),
+                                                    Icons.Default.Clear,
+                                                ) {},
+                                                DialogItem(
+                                                    onClick = {
+                                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                            val ok = MutationEngine(server).deletePerformer(item.id)
+                                                            if (!ok) {
+                                                                throw IllegalStateException(
+                                                                    context.getString(R.string.error_deleting_performer),
+                                                                )
+                                                            }
+                                                            context.getString(R.string.stashapp_actions_delete) + ": ${item.name}"
+                                                        }
+                                                    },
+                                                    headlineContent = {
+                                                        Text(context.getString(R.string.stashapp_actions_delete))
+                                                    },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = context.getString(R.string.stashapp_actions_delete),
+                                                            tint = Color.Red,
+                                                        )
+                                                    },
+                                                ),
+                                            ),
+                                    ),
+                                )
+                            },
+                            headlineContent = {
+                                Text(context.getString(R.string.delete_performer))
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = context.getString(R.string.delete_performer),
+                                    tint = Color.Red,
+                                )
+                            },
+                        ),
+                    )
+                }
+                if (item is GalleryData &&
+                    server != null &&
+                    scope != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    val galleryName = extractTitle(item) ?: item.id
+                    if (onOpenPicker != null) {
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_tag),
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_tag),
+                                        contentDescription = context.getString(R.string.rc_add_tag),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                dataType = DataType.TAG,
+                                pickerTitle = "${context.getString(R.string.rc_add_tag)} — $galleryName",
+                                fetchExistingIds = { qe ->
+                                    qe.getGallery(item.id)?.tags?.map { it.slimTagData.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.updateGallery(galleryId = item.id, tagIds = ids)
+                                },
+                            ),
+                        )
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_performer),
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = context.getString(R.string.rc_add_performer),
+                                    )
+                                },
+                                dataType = DataType.PERFORMER,
+                                pickerTitle = "${context.getString(R.string.rc_add_performer)} — $galleryName",
+                                fetchExistingIds = { qe ->
+                                    qe.getGallery(item.id)?.performers?.map { it.slimPerformerData.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.updateGallery(galleryId = item.id, performerIds = ids)
+                                },
+                            ),
+                        )
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_scene),
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_scene),
+                                        contentDescription = context.getString(R.string.rc_add_scene),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                dataType = DataType.SCENE,
+                                pickerTitle = "${context.getString(R.string.rc_add_scene)} — $galleryName",
+                                allowCreate = false,
+                                fetchExistingIds = { qe ->
+                                    qe.getGallery(item.id)?.scenes?.map { it.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.updateGallery(galleryId = item.id, sceneIds = ids)
+                                },
+                            ),
+                        )
+                    }
+                    add(
+                        DialogItem(
+                            onClick = {
+                                onLongClick.invoke(
+                                    DialogParams(
+                                        fromLongClick = false,
+                                        title = context.getString(R.string.confirm_delete_gallery, galleryName),
+                                        items =
+                                            listOf(
+                                                DialogItem(
+                                                    context.getString(R.string.stashapp_actions_cancel),
+                                                    Icons.Default.Clear,
+                                                ) {},
+                                                DialogItem(
+                                                    onClick = {
+                                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                            val ok =
+                                                                MutationEngine(server).deleteGallery(
+                                                                    galleryId = item.id,
+                                                                    deleteFiles = false,
+                                                                    deleteGenerated = true,
+                                                                )
+                                                            if (!ok) {
+                                                                throw IllegalStateException(
+                                                                    context.getString(R.string.error_deleting_gallery),
+                                                                )
+                                                            }
+                                                            context.getString(R.string.stashapp_actions_delete) + ": $galleryName"
+                                                        }
+                                                    },
+                                                    headlineContent = {
+                                                        Text(context.getString(R.string.delete_keep_files))
+                                                    },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = context.getString(R.string.delete_keep_files),
+                                                        )
+                                                    },
+                                                ),
+                                                DialogItem(
+                                                    onClick = {
+                                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                            val ok =
+                                                                MutationEngine(server).deleteGallery(
+                                                                    galleryId = item.id,
+                                                                    deleteFiles = true,
+                                                                    deleteGenerated = true,
+                                                                )
+                                                            if (!ok) {
+                                                                throw IllegalStateException(
+                                                                    context.getString(R.string.error_deleting_gallery),
+                                                                )
+                                                            }
+                                                            context.getString(R.string.stashapp_actions_delete) + ": $galleryName"
+                                                        }
+                                                    },
+                                                    headlineContent = {
+                                                        Text(context.getString(R.string.delete_with_files))
+                                                    },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = context.getString(R.string.delete_with_files),
+                                                            tint = Color.Red,
+                                                        )
+                                                    },
+                                                ),
+                                            ),
+                                    ),
+                                )
+                            },
+                            headlineContent = {
+                                Text(context.getString(R.string.delete_gallery))
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = context.getString(R.string.delete_gallery),
+                                    tint = Color.Red,
+                                )
+                            },
+                        ),
+                    )
+                }
+                if (item is ImageData &&
+                    server != null &&
+                    scope != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    val imageName = extractTitle(item) ?: item.id
+                    if (onOpenPicker != null) {
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_tag),
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_tag),
+                                        contentDescription = context.getString(R.string.rc_add_tag),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                dataType = DataType.TAG,
+                                pickerTitle = "${context.getString(R.string.rc_add_tag)} — $imageName",
+                                fetchExistingIds = { qe ->
+                                    qe.getImage(item.id)?.tags?.map { it.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.updateImage(imageId = item.id, tagIds = ids)
+                                },
+                            ),
+                        )
+                        add(
+                            addRelationMenuItem(
+                                context = context,
+                                label = context.getString(R.string.rc_add_performer),
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = context.getString(R.string.rc_add_performer),
+                                    )
+                                },
+                                dataType = DataType.PERFORMER,
+                                pickerTitle = "${context.getString(R.string.rc_add_performer)} — $imageName",
+                                fetchExistingIds = { qe ->
+                                    qe.getImage(item.id)?.performers?.map { it.id } ?: emptyList()
+                                },
+                                applyUpdatedIds = { me, ids ->
+                                    me.updateImage(imageId = item.id, performerIds = ids)
+                                },
+                            ),
+                        )
+                    }
+                    if (item.galleries.isNotEmpty()) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    val galleryIds = item.galleries.map { it.id }
+                                    if (galleryIds.size == 1) {
+                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                            MutationEngine(server).setGalleryCover(galleryIds.first(), item.id)
+                                            context.getString(R.string.rc_gallery_cover_updated)
+                                        }
+                                    } else {
+                                        scope.launch(Dispatchers.Main) {
+                                            try {
+                                                val resolved =
+                                                    withContext(Dispatchers.IO) {
+                                                        QueryEngine(server).getGalleries(galleryIds)
+                                                    }
+                                                onLongClick.invoke(
+                                                    DialogParams(
+                                                        fromLongClick = false,
+                                                        title = context.getString(R.string.rc_set_gallery_cover),
+                                                        items =
+                                                            resolved.map { gallery ->
+                                                                val gName = extractTitle(gallery) ?: gallery.id
+                                                                DialogItem(
+                                                                    onClick = {
+                                                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                                            MutationEngine(server).setGalleryCover(gallery.id, item.id)
+                                                                            context.getString(R.string.rc_gallery_cover_updated)
+                                                                        }
+                                                                    },
+                                                                    headlineContent = { Text(gName) },
+                                                                    leadingContent = {
+                                                                        Icon(
+                                                                            painter = painterResource(R.drawable.default_gallery),
+                                                                            contentDescription = gName,
+                                                                            modifier = Modifier.size(24.dp),
+                                                                        )
+                                                                    },
+                                                                )
+                                                            },
+                                                    ),
+                                                )
+                                            } catch (ex: Exception) {
+                                                Log.e("DefaultLongClicker", "Failed loading galleries", ex)
+                                                Toast
+                                                    .makeText(
+                                                        context,
+                                                        ex.localizedMessage ?: context.getString(R.string.failed_update),
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_set_gallery_cover))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_gallery),
+                                        contentDescription = context.getString(R.string.rc_set_gallery_cover),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                    val imageUrl = item.paths.image
+                    if (onOpenPicker != null && imageUrl.isNotNullOrBlank()) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    onOpenPicker.invoke(
+                                        RightClickPickerRequest(
+                                            dataType = DataType.PERFORMER,
+                                            title = "${context.getString(R.string.rc_set_performer_image)} — $imageName",
+                                            allowCreate = false,
+                                        ) { picked ->
+                                            val performer = picked as? PerformerData ?: return@RightClickPickerRequest
+                                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                MutationEngine(server).setPerformerImageFromUrl(performer.id, imageUrl)
+                                                context.getString(R.string.rc_performer_image_updated, performer.name)
+                                            }
+                                        },
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_set_performer_image))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = context.getString(R.string.rc_set_performer_image),
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                }
+                if (item is TagData &&
+                    server != null &&
+                    scope != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.rc_auto_tag),
+                            Icons.Default.Build,
+                        ) {
+                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                MutationEngine(server).triggerAutoTag(tagIds = listOf(item.id))
+                                context.getString(R.string.rc_auto_tag_started, item.name)
+                            }
+                        },
+                    )
+                    add(
+                        DialogItem(
+                            onClick = {
+                                onLongClick.invoke(
+                                    DialogParams(
+                                        fromLongClick = false,
+                                        title = context.getString(R.string.rc_confirm_delete_tag, item.name),
+                                        items =
+                                            listOf(
+                                                DialogItem(
+                                                    context.getString(R.string.stashapp_actions_cancel),
+                                                    Icons.Default.Clear,
+                                                ) {},
+                                                DialogItem(
+                                                    onClick = {
+                                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                            val ok = MutationEngine(server).deleteTag(item.id)
+                                                            if (!ok) {
+                                                                throw IllegalStateException(
+                                                                    context.getString(R.string.rc_error_deleting_tag),
+                                                                )
+                                                            }
+                                                            context.getString(R.string.stashapp_actions_delete) + ": ${item.name}"
+                                                        }
+                                                    },
+                                                    headlineContent = {
+                                                        Text(context.getString(R.string.stashapp_actions_delete))
+                                                    },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = context.getString(R.string.stashapp_actions_delete),
+                                                            tint = Color.Red,
+                                                        )
+                                                    },
+                                                ),
+                                            ),
+                                    ),
+                                )
+                            },
+                            headlineContent = {
+                                Text(context.getString(R.string.rc_delete_tag))
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = context.getString(R.string.rc_delete_tag),
+                                    tint = Color.Red,
+                                )
+                            },
+                        ),
                     )
                 }
             }

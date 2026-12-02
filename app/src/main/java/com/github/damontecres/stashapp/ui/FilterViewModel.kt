@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 
 class FilterViewModel : ViewModel() {
     private var server: StashServer? = null
+    private var columns: Int = 4
+    private var generation: Long = 0L
     val pager = MutableLiveData<ComposePager<StashData>>()
 
     val currentFilter: FilterArgs? get() = pager.value?.filter
@@ -32,24 +34,42 @@ class FilterViewModel : ViewModel() {
         server: StashServer,
         filterArgs: FilterArgs,
         columns: Int,
+        force: Boolean = false,
     ) {
-        if (pager.value?.filter != filterArgs || server != this.server) {
+        if (force || pager.value?.filter != filterArgs || server != this.server) {
             job?.cancel()
-            Log.d("FilterPageViewModel", "filterArgs=$filterArgs, columns=$columns")
+            Log.d(
+                "FilterPageViewModel",
+                "dataType=${filterArgs.dataType}, name=${filterArgs.name}, q=${filterArgs.findFilter?.q}, hasObjectFilter=${filterArgs.objectFilter != null}, columns=$columns, force=$force",
+            )
             this.server = server
+            this.columns = columns
+            generation++
             val dataSupplierFactory = DataSupplierFactory(server.version)
             val dataSupplier =
                 dataSupplierFactory.create<Query.Data, StashData, Query.Data>(filterArgs)
             val pagingSource =
                 StashPagingSource(QueryEngine(server), dataSupplier) { _, _, item -> item }
             val pager =
-                ComposePager(filterArgs, pagingSource, viewModelScope, pageSize = columns * 10)
+                ComposePager(
+                    filterArgs,
+                    pagingSource,
+                    viewModelScope,
+                    pageSize = columns * 10,
+                    generation = generation,
+                )
             job =
                 viewModelScope.launch(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
                     pager.init()
                     this@FilterViewModel.pager.value = pager
                 }
         }
+    }
+
+    fun refresh() {
+        val currentServer = this.server ?: return
+        val filter = this.currentFilter ?: return
+        setFilter(currentServer, filter, columns, force = true)
     }
 
     suspend fun findLetterPosition(letter: Char): Int {

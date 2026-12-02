@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +40,8 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.Material3AppTheme
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.ThemePreset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,17 +60,25 @@ fun EditTextBox(
     placeholder: @Composable (() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val tokens = LocalAppDesignTokens.current
+    val inputShape =
+        if (tokens.preset == ThemePreset.APPLE_TV) {
+            CircleShape
+        } else {
+            RoundedCornerShape(tokens.buttonCornerRadius)
+        }
     Material3AppTheme {
         // From ButtonDefaults
         val colors =
             TextFieldDefaults.colors(
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                focusedTextColor = MaterialTheme.colorScheme.inverseOnSurface,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = tokens.elevatedSurface,
+                unfocusedContainerColor = tokens.cardContainer,
+                disabledContainerColor = tokens.cardContainer.copy(alpha = 0.4f),
                 errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
-                focusedIndicatorColor = MaterialTheme.colorScheme.border,
+                focusedIndicatorColor = tokens.focusBorder,
+                unfocusedIndicatorColor = tokens.subtleBorder,
                 unfocusedLabelColor = Color.Unspecified,
             )
         CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
@@ -82,8 +93,8 @@ fun EditTextBox(
                 onValueChange = onValueChange,
                 enabled = enabled,
                 readOnly = readOnly,
-                textStyle = MaterialTheme.typography.bodyLarge.merge(MaterialTheme.colorScheme.onPrimaryContainer),
-                cursorBrush = SolidColor(colors.cursorColor),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(tokens.accent),
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
                 interactionSource = interactionSource,
@@ -119,7 +130,7 @@ fun EditTextBox(
                             prefix = null,
                             suffix = null,
                             supportingText = supportingText,
-                            shape = CircleShape,
+                            shape = inputShape,
                             singleLine = true,
                             enabled = enabled,
                             isError = false,
@@ -127,7 +138,7 @@ fun EditTextBox(
                             colors = colors,
                             contentPadding =
                                 PaddingValues(
-                                    horizontal = 8.dp,
+                                    horizontal = 12.dp,
                                     vertical = 10.dp,
                                 ),
                             container = {
@@ -137,9 +148,9 @@ fun EditTextBox(
                                     interactionSource = interactionSource,
                                     modifier = Modifier,
                                     colors = colors,
-                                    shape = CircleShape,
-                                    focusedIndicatorLineThickness = 4.dp,
-                                    unfocusedIndicatorLineThickness = 0.dp,
+                                    shape = inputShape,
+                                    focusedIndicatorLineThickness = tokens.focusBorderWidth,
+                                    unfocusedIndicatorLineThickness = 1.dp,
                                 )
                             },
                         )

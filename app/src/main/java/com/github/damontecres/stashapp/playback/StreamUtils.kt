@@ -76,10 +76,24 @@ fun buildMediaItem(
     if (streamDecision.sceneId != scene.id) {
         throw IllegalArgumentException("Scene IDs do not match: streamSupport.sceneId=${streamDecision.sceneId}, scene.id=${scene.id}")
     }
+    val resolvedTranscodeKey =
+        when (val decision = streamDecision.transcodeDecision) {
+            TranscodeDecision.Transcode -> {
+                resolveTranscodeStreamKey(scene.streams, streamDecision.streamChoice.label)
+            }
+
+            is TranscodeDecision.ForcedTranscode -> {
+                resolveTranscodeStreamKey(scene.streams, decision.streamLabel)
+            }
+
+            TranscodeDecision.DirectPlay, TranscodeDecision.ForcedDirectPlay -> {
+                null
+            }
+        }
     val format =
         when (streamDecision.transcodeDecision) {
             TranscodeDecision.Transcode, is TranscodeDecision.ForcedTranscode -> {
-                streamDecision.streamChoice.label
+                resolvedTranscodeKey ?: streamDecision.streamChoice.label
             }
 
             TranscodeDecision.DirectPlay, TranscodeDecision.ForcedDirectPlay -> {
@@ -88,18 +102,11 @@ fun buildMediaItem(
         }
     val url =
         when (val decision = streamDecision.transcodeDecision) {
-            TranscodeDecision.Transcode -> {
-                scene.streams[format]!!
-            }
-
-            is TranscodeDecision.ForcedTranscode -> {
-                val key = decision.streamLabel
-                if (key in scene.streams) {
-                    scene.streams[key]!!
-                } else {
-                    Log.w(TAG, "Couldn't find $key for scene ${scene.id}")
-                    scene.streams[format]!!
+            TranscodeDecision.Transcode, is TranscodeDecision.ForcedTranscode -> {
+                if (decision is TranscodeDecision.ForcedTranscode && decision.streamLabel !in scene.streams) {
+                    Log.w(TAG, "Couldn't find ${decision.streamLabel} for scene ${scene.id}, resolved=$resolvedTranscodeKey")
                 }
+                resolvedTranscodeKey?.let { scene.streams[it] } ?: scene.streamUrl!!
             }
 
             TranscodeDecision.DirectPlay, TranscodeDecision.ForcedDirectPlay -> {
@@ -108,16 +115,24 @@ fun buildMediaItem(
         }
 
     val mimeType =
-        when (format?.lowercase()) {
+        when {
             // As recommended by https://developer.android.com/media/media3/exoplayer/hls#using-mediaitem
             // Specify the mimetype for HLS & DASH streams
-            "hls" -> MimeTypes.APPLICATION_M3U8
+            format.equals("hls", ignoreCase = true) || format?.lowercase()?.startsWith("hls ") == true -> {
+                MimeTypes.APPLICATION_M3U8
+            }
 
-            "dash" -> MimeTypes.APPLICATION_MPD
+            format.equals("dash", ignoreCase = true) || format?.lowercase()?.startsWith("dash ") == true -> {
+                MimeTypes.APPLICATION_MPD
+            }
 
-            "mp4" -> MimeTypes.APPLICATION_MP4
+            format.equals("mp4", ignoreCase = true) || format?.lowercase()?.startsWith("mp4 ") == true -> {
+                MimeTypes.APPLICATION_MP4
+            }
 
-            else -> null
+            else -> {
+                null
+            }
         }
     val builder =
         MediaItem
@@ -166,14 +181,28 @@ fun getStreamDecision(
         "getStreamDecision: mode=$mode, " +
             "sceneId=${scene.id}, " +
             "videoCodec=${scene.videoCodec}, " +
+            "videoWidth=${scene.videoWidth}, " +
             "videoHeight=${scene.videoHeight}, " +
+            "frameRate=${scene.frameRate}, " +
+            "bitRate=${scene.bitRate}, " +
             "audioCodec=${scene.audioCodec}, " +
             "format=${scene.format}, " +
             "alwaysTranscodeAbove=$alwaysTranscodeAbove",
     )
-    val videoSupported = supportedCodecs.isVideoSupported(scene.videoCodec)
+    val videoSupported =
+        supportedCodecs.isVideoSupported(
+            scene.videoCodec,
+            scene.videoWidth,
+            scene.videoHeight,
+            scene.frameRate,
+            scene.bitRate,
+        )
     val audioSupported = supportedCodecs.isAudioSupported(scene.audioCodec)
     val containerSupported = supportedCodecs.isContainerFormatSupported(scene.format)
+    Log.d(
+        TAG,
+        "getStreamDecision support: videoSupported=$videoSupported, audioSupported=$audioSupported, containerSupported=$containerSupported",
+    )
 
     val alwaysTranscode =
         checkIfAlwaysTranscode(scene.videoHeight, scene.streams, streamChoice, alwaysTranscodeAbove)
@@ -531,23 +560,98 @@ fun findPossibleTranscodeLabels(
         }
 }
 
+fun resolveTranscodeStreamKey(
+    streams: Map<String, String>,
+    preferredLabel: String,
+    maxResolution: Resolution = Resolution.UNSPECIFIED,
+): String? {
+    val transcodeStreams =
+        streams.filterKeys { !it.equals("direct stream", ignoreCase = true) }
+    if (transcodeStreams.isEmpty()) {
+        return null
+    }
+
+    val maxRes =
+        when (maxResolution) {
+            Resolution.RES_2160P -> 2160
+            Resolution.RES_1080P -> 1080
+            Resolution.RES_720P -> 720
+            Resolution.RES_480P -> 480
+            Resolution.RES_240P -> 240
+            Resolution.UNSPECIFIED, Resolution.UNRECOGNIZED -> null
+        }
+
+    if (maxRes != null) {
+        val preferredChoice = streamChoiceFromLabel(preferredLabel)
+        if (preferredChoice != StreamChoice.UNRECOGNIZED) {
+            val resMatch =
+                checkIfAlwaysTranscode(
+                    videoResolution = Int.MAX_VALUE,
+                    streams = transcodeStreams,
+                    streamChoice = preferredChoice,
+                    alwaysTarget = maxResolution,
+                )
+            if (resMatch != null) {
+                return resMatch
+            }
+        }
+        val regex = Regex("\\((\\d+)p?\\)")
+        val fallbackByRes =
+            transcodeStreams.keys
+                .mapNotNull { key ->
+                    regex.find(key)?.groups?.get(1)?.value?.toIntOrNull()?.let { key to it }
+                }.filter { it.second <= maxRes }
+                .sortedByDescending { it.second }
+                .firstOrNull()
+                ?.first
+        if (fallbackByRes != null) {
+            return fallbackByRes
+        }
+    }
+
+    if (!preferredLabel.equals("Disabled", ignoreCase = true) && preferredLabel.isNotBlank()) {
+        transcodeStreams.keys.firstOrNull { it.equals(preferredLabel, ignoreCase = true) }?.let {
+            return it
+        }
+        transcodeStreams.keys
+            .firstOrNull { it.lowercase().startsWith(preferredLabel.lowercase()) }
+            ?.let { return it }
+    }
+
+    val fallbackPrefixes = listOf("hls", "mp4", "dash", "webm")
+    for (prefix in fallbackPrefixes) {
+        transcodeStreams.keys.firstOrNull { it.equals(prefix, ignoreCase = true) }?.let { return it }
+        transcodeStreams.keys.firstOrNull { it.lowercase().startsWith(prefix) }?.let { return it }
+    }
+
+    return transcodeStreams.keys.firstOrNull()
+}
+
 fun switchToTranscode(
     context: Context,
     current: MediaItem,
     prefs: PlaybackPreferences,
-): MediaItem {
-    val currScene = (current.localConfiguration!!.tag as PlaylistFragment.MediaItemTag).item
+    freshScene: Scene? = null,
+    maxResolution: Resolution = Resolution.UNSPECIFIED,
+): MediaItem? {
+    val currScene = freshScene ?: (current.localConfiguration!!.tag as PlaylistFragment.MediaItemTag).item
+    val targetLabel =
+        resolveTranscodeStreamKey(currScene.streams, prefs.streamChoice.label, maxResolution)
+            ?: return null
     val transcodeDecision =
         getStreamDecision(
             context,
             currScene,
-            PlaybackMode.ForcedTranscode(prefs.streamChoice.label),
+            PlaybackMode.ForcedTranscode(targetLabel),
             prefs.streamChoice,
             Resolution.UNSPECIFIED,
             CodecSupport.getSupportedCodecs(prefs),
         )
     return buildMediaItem(context, transcodeDecision, currScene) {
         setTag(PlaylistFragment.MediaItemTag(currScene, transcodeDecision))
+        if (current.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET) {
+            setClippingConfiguration(current.clippingConfiguration)
+        }
     }
 }
 
@@ -609,4 +713,52 @@ fun getTranscodeAboveFromPreferences(context: Context): Resolution {
                 Resolution.UNSPECIFIED.label,
             )
     return resolutionFromLabel(resolution ?: Resolution.UNSPECIFIED.label)
+}
+
+data class SubtitleTrackCandidate(
+    val language: String?,
+    val labels: List<String>,
+    val selected: Boolean = false,
+)
+
+fun chooseDefaultSubtitleIndex(
+    tracks: List<SubtitleTrackCandidate>,
+    locale: Locale = Locale.getDefault(),
+): Int? {
+    if (tracks.isEmpty()) return null
+    val lang2 = locale.language.lowercase(Locale.ROOT)
+    val lang3 =
+        try {
+            locale.isO3Language.lowercase(Locale.ROOT)
+        } catch (_: Exception) {
+            ""
+        }
+    val displayEn = locale.getDisplayLanguage(Locale.ENGLISH).lowercase(Locale.ROOT)
+    val displayLocal = locale.displayLanguage.lowercase(Locale.ROOT)
+
+    val localeMatch =
+        tracks.indexOfFirst { track ->
+            val raw = track.language?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val langMatches =
+                raw.isNotEmpty() &&
+                    raw != "und" &&
+                    (
+                        raw == lang2 ||
+                            (lang3.isNotEmpty() && raw == lang3) ||
+                            (lang2.isNotEmpty() && (raw.startsWith("$lang2-") || raw.startsWith("${lang2}_")))
+                    )
+            val labelMatches =
+                track.labels.any { label ->
+                    val lower = label.lowercase(Locale.ROOT)
+                    (displayEn.isNotEmpty() && lower.contains(displayEn)) ||
+                        (displayLocal.isNotEmpty() && lower.contains(displayLocal))
+                }
+            langMatches || labelMatches
+        }
+    if (localeMatch >= 0) return localeMatch
+
+    val selectedIndex = tracks.indexOfFirst { it.selected }
+    if (selectedIndex >= 0) return selectedIndex
+
+    return 0
 }

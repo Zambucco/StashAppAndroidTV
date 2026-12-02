@@ -53,6 +53,10 @@ mutation CreatePerformer($input: PerformerCreateInput!){
     }
 }
 
+mutation DeletePerformer($input: PerformerDestroyInput!) {
+    performerDestroy(input: $input)
+}
+
 fragment PerformerData on Performer {
     id
     name

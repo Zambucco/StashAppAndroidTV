@@ -294,6 +294,7 @@ fun StashGridTab(
             subToggleEnabled = subToggleEnabled,
             requestFocus = false,
             cardContext = cardContext,
+            onRefresh = { viewModel.refresh() },
         )
     }
 }

@@ -39,6 +39,15 @@ sealed interface DrawerPage : Parcelable {
     }
 
     @Parcelize
+    data object UtilitiesPage : DrawerPage {
+        @IgnoredOnParcel
+        override val iconString = R.string.fa_rotate_right
+
+        @IgnoredOnParcel
+        override val name = R.string.utilities
+    }
+
+    @Parcelize
     data class DataTypePage(
         val dataType: DataType,
     ) : DrawerPage {

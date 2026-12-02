@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
@@ -37,6 +38,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.github.damontecres.stashapp.R
+import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.data.DataType
@@ -68,6 +70,8 @@ fun ItemDetails(
     rating100Click: ((rating100: Int) -> Unit)? = null,
     basicItemInfo: BasicItemInfo? = null,
     tags: List<TagData>? = null,
+    performers: List<PerformerData>? = null,
+    onDelete: (() -> Unit)? = null,
     bodyContent: (LazyListScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -77,7 +81,7 @@ fun ItemDetails(
     var searchForDataType by remember { mutableStateOf<SearchForParams?>(null) }
 
     val removeLongClicker =
-        remember {
+        remember(uiConfig.readOnlyModeDisabled, editableTypes, onEdit) {
             LongClicker<Any> { item, filterAndPosition ->
                 item as StashData
                 val dataType = Destination.getDataType(item)
@@ -179,16 +183,80 @@ fun ItemDetails(
                     if (uiConfig.readOnlyModeDisabled && editableTypes.isNotEmpty()) {
                         EditButton(
                             onClick = {
+                                val baseItems =
+                                    buildEditList(context, editableTypes) {
+                                        searchForDataType = it
+                                    }
+                                val allItems =
+                                    if (DataType.PERFORMER in editableTypes && !performers.isNullOrEmpty()) {
+                                        baseItems +
+                                            DialogItem(
+                                                onClick = {
+                                                    showDialog =
+                                                        DialogParams(
+                                                            fromLongClick = false,
+                                                            title = context.getString(R.string.remove_performer),
+                                                            items =
+                                                                performers.map { perf ->
+                                                                    DialogItem(
+                                                                        onClick = {
+                                                                            onEdit.invoke(
+                                                                                EditItem(
+                                                                                    perf.id,
+                                                                                    DataType.PERFORMER,
+                                                                                    AddRemove.REMOVE,
+                                                                                ),
+                                                                            )
+                                                                        },
+                                                                        headlineContent = { Text(perf.name) },
+                                                                        leadingContent = {
+                                                                            Icon(
+                                                                                imageVector = Icons.Default.Delete,
+                                                                                contentDescription = stringResource(R.string.remove_performer),
+                                                                                tint = Color.Red,
+                                                                            )
+                                                                        },
+                                                                    )
+                                                                },
+                                                        )
+                                                },
+                                                headlineContent = {
+                                                    Text(context.getString(R.string.remove_performer))
+                                                },
+                                                leadingContent = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = stringResource(R.string.remove_performer),
+                                                        tint = Color.Red,
+                                                    )
+                                                },
+                                            )
+                                    } else {
+                                        baseItems
+                                    }
                                 showDialog =
                                     DialogParams(
                                         false,
                                         context.getString(R.string.stashapp_actions_edit),
-                                        buildEditList(context, editableTypes) {
-                                            searchForDataType = it
-                                        },
+                                        allItems,
                                     )
                             },
                         )
+                    }
+                    if (uiConfig.readOnlyModeDisabled && onDelete != null) {
+                        Button(
+                            onClick = onDelete,
+                            colors =
+                                ButtonDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.stashapp_actions_delete),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
                     }
                 }
             }
@@ -215,6 +283,22 @@ fun ItemDetails(
                     ItemsRow(
                         title = titleCount(R.string.stashapp_tags, tags),
                         items = tags,
+                        uiConfig = uiConfig,
+                        itemOnClick = itemOnClick,
+                        longClicker = removeLongClicker,
+                        modifier =
+                            Modifier
+                                .padding(top = 12.dp)
+                                .animateItem(),
+                    )
+                }
+            }
+
+            if (!performers.isNullOrEmpty()) {
+                item {
+                    ItemsRow(
+                        title = titleCount(R.string.stashapp_performers, performers),
+                        items = performers,
                         uiConfig = uiConfig,
                         itemOnClick = itemOnClick,
                         longClicker = removeLongClicker,

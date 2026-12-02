@@ -30,6 +30,7 @@ import com.github.damontecres.stashapp.ui.pages.SettingsPage
 import com.github.damontecres.stashapp.ui.pages.StudioPage
 import com.github.damontecres.stashapp.ui.pages.TagPage
 import com.github.damontecres.stashapp.ui.pages.UpdateAppPage
+import com.github.damontecres.stashapp.ui.pages.UtilitiesPage
 import com.github.damontecres.stashapp.util.StashServer
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -49,6 +50,7 @@ fun DestinationContent(
     onSwitchServer: (StashServer) -> Unit,
     modifier: Modifier = Modifier,
     onUpdateTitle: ((AnnotatedString) -> Unit)? = null,
+    refreshTrigger: Int = 0,
 ) {
     when (destination) {
         is Destination.Pin -> {
@@ -191,6 +193,15 @@ fun DestinationContent(
             )
         }
 
+        Destination.Utilities -> {
+            UtilitiesPage(
+                server = server,
+                uiConfig = composeUiConfig,
+                modifier = modifier,
+                onUpdateTitle = onUpdateTitle,
+            )
+        }
+
         Destination.Main -> {
             MainPage(
                 server = server,
@@ -198,6 +209,7 @@ fun DestinationContent(
                 itemOnClick = itemOnClick,
                 longClicker = longClicker,
                 modifier = modifier,
+                refreshTrigger = refreshTrigger,
             )
         }
 
@@ -212,6 +224,7 @@ fun DestinationContent(
                 uiConfig = composeUiConfig,
                 onUpdateTitle = onUpdateTitle,
                 modifier = modifier,
+                refreshTrigger = refreshTrigger,
             )
         }
 
@@ -256,6 +269,7 @@ fun DestinationContent(
                             )
                         },
                         onUpdateTitle = onUpdateTitle,
+                        refreshTrigger = refreshTrigger,
                     )
                 }
 

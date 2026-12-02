@@ -157,6 +157,9 @@ sealed class Destination(
     data object Debug : Destination(true)
 
     @Serializable
+    data object Utilities : Destination()
+
+    @Serializable
     data object LicenseInfo : Destination(true)
 
     override fun describeContents(): Int = 0

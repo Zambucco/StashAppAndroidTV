@@ -358,7 +358,6 @@ sealed interface SortOption {
                 ScenesCount,
                 ScenesDuration,
                 TagCount,
-                SceneMarkersCount,
                 OCounter,
                 PerformerCount,
             )

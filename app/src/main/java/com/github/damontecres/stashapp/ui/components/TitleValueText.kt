@@ -19,18 +19,19 @@ package com.github.damontecres.stashapp.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
 
@@ -60,14 +63,17 @@ fun TitleValueText(
         modifier = modifier,
     ) {
         Text(
-            modifier = Modifier.alpha(0.8f),
             text = title,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = TABULAR_NUMS,
+                ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -85,6 +91,7 @@ private fun MaybeClickColumn(
 ) {
     if (onClick != null || onLongClick != null) {
         val context = LocalContext.current
+        val tokens = LocalAppDesignTokens.current
         val interactionSource = remember { MutableInteractionSource() }
         val isFocused by interactionSource.collectIsFocusedAsState()
         if (playSoundOnFocus) {
@@ -92,19 +99,25 @@ private fun MaybeClickColumn(
                 if (isFocused) playOnClickSound(context)
             }
         }
+        val focusShape = RoundedCornerShape(tokens.buttonCornerRadius)
         val bgColor =
             if (isFocused) {
-                MaterialTheme.colorScheme.onPrimary.copy(alpha = .75f)
+                tokens.elevatedSurface
             } else {
-                Color.Unspecified
+                Color.Transparent
             }
 
         Column(
             content = content,
             modifier =
                 modifier
-                    .background(bgColor, shape = RoundedCornerShape(4.dp))
-                    .ifElse(isFocused, Modifier.scale(1.1f))
+                    .background(bgColor, shape = focusShape)
+                    .ifElse(
+                        isFocused,
+                        Modifier
+                            .border(1.5.dp, tokens.focusBorder, focusShape)
+                            .scale(1.04f),
+                    ).padding(horizontal = 6.dp, vertical = 3.dp)
                     .combinedClickable(
                         enabled = true,
                         interactionSource = interactionSource,

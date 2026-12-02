@@ -58,6 +58,9 @@ fragment SlimSceneData on Scene {
         sprite
         caption
     }
+    captions {
+        ...Caption
+    }
     scene_markers {
         id
         title

@@ -6,10 +6,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
@@ -35,7 +38,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -47,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -60,9 +61,11 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import androidx.tv.material3.Border
 import androidx.tv.material3.CardBorder
 import androidx.tv.material3.CardColors
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.Glow
 import androidx.tv.material3.CardGlow
 import androidx.tv.material3.CardScale
 import androidx.tv.material3.CardShape
@@ -98,6 +101,8 @@ import com.github.damontecres.stashapp.ui.LocalPlayerContext
 import com.github.damontecres.stashapp.ui.compat.Card
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.enableMarquee
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
 import com.github.damontecres.stashapp.util.CreateNew
 import com.github.damontecres.stashapp.util.asSlimeSceneData
@@ -114,27 +119,34 @@ fun ImageOverlay(
     favorite: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    val context = LocalContext.current
+    val tokens = LocalAppDesignTokens.current
     val showRatings = LocalGlobalContext.current.preferences.interfacePreferences.showRatingOnCards
 
     Box(modifier = modifier.fillMaxSize()) {
         if (showRatings && rating100 != null && rating100 > 0) {
             val ratingText = getRatingAsDecimalString(rating100, ratingsAsStars)
-            val text = context.getString(R.string.stashapp_rating) + ": $ratingText"
-            val ratingColors = context.resources.obtainTypedArray(R.array.rating_colors)
-            val bgColor = ratingColors.getColor(rating100 / 5, android.graphics.Color.WHITE)
-            ratingColors.recycle()
+            val display = if (ratingsAsStars) "★ $ratingText" else ratingText
 
-            Text(
+            Box(
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
+                        .padding(6.dp)
                         .background(
-                            color = Color(bgColor),
-                        ).padding(4.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                text = text,
-            )
+                            color = Color(0xBF0A0A0D),
+                            shape = RoundedCornerShape(6.dp),
+                        ).padding(horizontal = 6.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = display,
+                    color = tokens.ratingStarTint,
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TABULAR_NUMS,
+                        ),
+                )
+            }
         }
         if (favorite) {
             Text(
@@ -142,9 +154,9 @@ fun ImageOverlay(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp),
-                color = colorResource(android.R.color.holo_red_light),
+                color = tokens.favoriteTint,
                 text = stringResource(R.string.fa_heart),
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontFamily = FontAwesome,
             )
         }
@@ -208,7 +220,7 @@ fun IconRowText(
                         painter = painterResource(id = R.drawable.sweat_drops),
                         modifier = Modifier.fillMaxSize(),
                         contentDescription = "",
-                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSecondaryContainer),
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
                     )
                 },
         )
@@ -216,7 +228,8 @@ fun IconRowText(
         annotatedString,
         inlineContent = inlineContentMap,
         textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
         maxLines = 1,
         modifier =
             modifier
@@ -246,15 +259,34 @@ fun RootCard(
     imageOverlay: @Composable AnimatedVisibilityScope.() -> Unit = {},
     subtitle: @Composable (focused: Boolean) -> Unit = {},
     description: @Composable BoxScope.(focused: Boolean) -> Unit = {},
-    shape: CardShape = CardDefaults.shape(),
-    colors: CardColors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    scale: CardScale = CardDefaults.scale(),
-    border: CardBorder = CardDefaults.border(),
-    glow: CardGlow = CardDefaults.glow(),
+    footerBadges: (@Composable () -> Unit)? = null,
+    shape: CardShape? = null,
+    colors: CardColors? = null,
+    scale: CardScale? = null,
+    border: CardBorder? = null,
+    glow: CardGlow? = null,
     contentPadding: PaddingValues = PaddingValues(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     extraImageUrls: List<String> = listOf(),
 ) {
+    val tokens = LocalAppDesignTokens.current
+    val resolvedCornerShape = RoundedCornerShape(tokens.cardCornerRadius)
+    val resolvedShape = shape ?: CardDefaults.shape(shape = resolvedCornerShape)
+    val resolvedColors =
+        colors ?: CardDefaults.colors(containerColor = tokens.cardContainer)
+    val resolvedScale =
+        scale ?: CardDefaults.scale(focusedScale = tokens.focusScale)
+    val resolvedBorder =
+        border
+            ?: CardDefaults.border(
+                border = Border(BorderStroke(1.dp, tokens.cardBorderUnfocused), shape = resolvedCornerShape),
+                focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = resolvedCornerShape),
+            )
+    val resolvedGlow =
+        glow
+            ?: CardDefaults.glow(
+                focusedGlow = Glow(elevationColor = tokens.focusGlow, elevation = tokens.focusGlowElevation),
+            )
     val context = LocalContext.current
     val videoDelay = uiConfig.preferences.interfacePreferences.cardPreviewDelayMs
 
@@ -289,7 +321,7 @@ fun RootCard(
 
     val height =
         (imageHeight * (1 + (5f - uiConfig.cardSettings.columns) / uiConfig.cardSettings.columns))
-            .coerceAtMost(224.dp) // Prevent tall cards from being excessively tall
+            .coerceAtMost(280.dp) // Prevent tall cards from being excessively tall
     val width =
         imageWidth * (1 + (5f - uiConfig.cardSettings.columns) / uiConfig.cardSettings.columns)
 
@@ -312,11 +344,11 @@ fun RootCard(
                 .padding(0.dp)
                 .width(width),
         interactionSource = interactionSource,
-        shape = shape,
-        colors = colors,
-        scale = scale,
-        border = border,
-        glow = glow,
+        shape = resolvedShape,
+        colors = resolvedColors,
+        scale = resolvedScale,
+        border = resolvedBorder,
+        glow = resolvedGlow,
     ) {
         // Image/Video
         Box(
@@ -418,12 +450,20 @@ fun RootCard(
                 imageOverlay.invoke(this)
             }
         }
-        Column(modifier = Modifier.padding(6.dp)) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             // Title
-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+            ProvideTextStyle(
+                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            ) {
                 Text(
                     text = title,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     modifier =
                         Modifier
@@ -433,21 +473,29 @@ fun RootCard(
             // Subtitle
             ProvideTextStyle(
                 MaterialTheme.typography.bodySmall.copy(
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
             ) {
-                Box(Modifier.graphicsLayer { alpha = 0.6f }) { subtitle.invoke(focusedAfterDelay) }
+                Box(
+                    Modifier
+                        .fillMaxWidth(),
+                ) { subtitle.invoke(focusedAfterDelay) }
+            }
+            // Footer Badges (at full opacity so status/rating/CC icons stay crisp)
+            if (footerBadges != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                ) { footerBadges.invoke() }
             }
             // Description
             ProvideTextStyle(
                 MaterialTheme.typography.bodySmall
-                    .copy(color = MaterialTheme.colorScheme.onSecondaryContainer),
+                    .copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
             ) {
                 Box(
-                    Modifier
-                        .graphicsLayer {
-                            alpha = 0.8f
-                        }.fillMaxWidth(),
+                    Modifier.fillMaxWidth(),
                 ) { description.invoke(this, focusedAfterDelay) }
             }
         }

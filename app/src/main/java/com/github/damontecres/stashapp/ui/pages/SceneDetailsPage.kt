@@ -5,21 +5,28 @@ import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +36,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -86,6 +94,7 @@ import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.MarkerDurationDialog
 import com.github.damontecres.stashapp.ui.components.RowColumn
+import com.github.damontecres.stashapp.ui.components.launchSceneQuickAction
 import com.github.damontecres.stashapp.ui.components.scene.SceneDescriptionDialog
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsFooter
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsHeader
@@ -94,13 +103,23 @@ import com.github.damontecres.stashapp.ui.components.scene.SceneLoadingState
 import com.github.damontecres.stashapp.ui.components.scene.sceneDetailsBody
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
+import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.asString
 import com.github.damontecres.stashapp.util.fakeMarker
+import com.github.damontecres.stashapp.util.formatMarkerJumpLabel
+import com.github.damontecres.stashapp.util.isFavourite
+import com.github.damontecres.stashapp.util.isInProgress
+import com.github.damontecres.stashapp.util.isSceneInProgress
+import com.github.damontecres.stashapp.util.isWatched
+import com.github.damontecres.stashapp.util.launchGenerateSubtitles
 import com.github.damontecres.stashapp.util.resume_position
 import com.github.damontecres.stashapp.util.titleOrFilename
+import com.github.damontecres.stashapp.util.toLongMilliseconds
 import com.github.damontecres.stashapp.util.toSeconds
+import com.github.damontecres.stashapp.util.toggleSceneFavourite
 import com.github.damontecres.stashapp.views.durationToString
+import kotlinx.coroutines.CoroutineScope
 
 @Composable
 fun SceneDetailsPage(
@@ -112,6 +131,7 @@ fun SceneDetailsPage(
     uiConfig: ComposeUiConfig,
     modifier: Modifier = Modifier,
     onUpdateTitle: ((AnnotatedString) -> Unit)? = null,
+    refreshTrigger: Int = 0,
 ) {
     val viewModel =
         ViewModelProvider.create(
@@ -140,6 +160,11 @@ fun SceneDetailsPage(
 
     LaunchedEffect(Unit) {
         viewModel.init()
+    }
+    LaunchedEffect(refreshTrigger) {
+        if (refreshTrigger > 0) {
+            viewModel.init()
+        }
     }
 
     when (val state = loadingState) {
@@ -217,6 +242,7 @@ fun SceneDetailsPage(
                         }
                     }
                 },
+                onRefresh = { viewModel.init() },
                 modifier = modifier.animateContentSize(),
             )
         }
@@ -259,13 +285,16 @@ fun SceneDetails(
     onRatingChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     showRatingBar: Boolean = true,
+    onRefresh: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val navigationManager = LocalGlobalContext.current.navigationManager
+    val scope = rememberCoroutineScope()
 
     var showDialog by remember { mutableStateOf<DialogParams?>(null) }
     var showDetailsDialog by remember { mutableStateOf(false) }
     var searchForDataType by remember { mutableStateOf<SearchForParams?>(null) }
+    var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -324,12 +353,16 @@ fun SceneDetails(
     }
     val focusManager = LocalFocusManager.current
     val defaultLongClicker =
-        remember {
+        remember(server) {
             DefaultLongClicker(
                 navigationManager,
                 itemOnClick,
                 server.serverPreferences.alwaysStartFromBeginning,
                 markerPlayAllOnClick = { },
+                server = server,
+                scope = scope,
+                onSceneMutated = onRefresh,
+                onOpenPicker = { rightClickPicker = it },
             ) { showDialog = it }
         }
     val removeLongClicker =
@@ -419,6 +452,40 @@ fun SceneDetails(
             }
         }
     val listState = rememberLazyListState()
+    val openMarkerJumpPicker = {
+        showDialog =
+            DialogParams(
+                title = context.getString(R.string.jump_to_marker),
+                fromLongClick = false,
+                items =
+                    markers
+                        .sortedBy { it.seconds }
+                        .map { marker ->
+                            val label =
+                                formatMarkerJumpLabel(
+                                    title = marker.title,
+                                    primaryTagName = marker.primary_tag.slimTagData.name,
+                                    timestamp = durationToString(marker.seconds),
+                                )
+                            DialogItem(
+                                headlineContent = { Text(text = label) },
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Default.Place,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFCA28),
+                                    )
+                                },
+                                onClick = {
+                                    playOnClick(
+                                        marker.seconds.toLongMilliseconds,
+                                        PlaybackMode.Choose,
+                                    )
+                                },
+                            )
+                        },
+            )
+    }
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 135.dp),
@@ -507,18 +574,12 @@ fun SceneDetails(
                                     ) {
                                         searchForDataType = SearchForParams(DataType.GALLERY)
                                     },
-                                ) +
-                                    buildList {
-                                        if (uiConfig.preferences.advancedPreferences.experimentalFeaturesEnabled) {
-                                            add(
-                                                DialogItem(
-                                                    context.getString(R.string.stashapp_actions_delete),
-                                                    Icons.Default.Delete,
-                                                    Color.Red,
-                                                ) { showDeleteDialog = true },
-                                            )
-                                        }
-                                    },
+                                    DialogItem(
+                                        context.getString(R.string.stashapp_actions_delete),
+                                        Icons.Default.Delete,
+                                        Color.Red,
+                                    ) { showDeleteDialog = true },
+                                ),
                         )
                 },
                 moreOnClick = {
@@ -537,9 +598,15 @@ fun SceneDetails(
                                     showDurationDialog = { showMarkerDurationDialog = true },
                                     detailsOnClick = { showDetailsDialog = true },
                                     streamChoice = uiConfig.preferences.playbackPreferences.streamChoice,
+                                    readOnlyModeDisabled = uiConfig.readOnlyModeDisabled,
+                                    scope = scope,
+                                    onSceneMutated = onRefresh,
+                                    jumpToMarkerOnClick = openMarkerJumpPicker,
                                 ),
                         )
                 },
+                markerCount = markers.size,
+                markersOnClick = openMarkerJumpPicker,
                 detailsOnClick = { showDetailsDialog = true },
                 oCounterOnClick = { oCountAction.invoke(MutationEngine::incrementOCounter) },
                 oCounterOnLongClick = {
@@ -619,6 +686,20 @@ fun SceneDetails(
         dismissOnClick = false,
         uiConfig = uiConfig,
     )
+    rightClickPicker?.let { req ->
+        SearchForDialog(
+            show = true,
+            dataType = req.dataType,
+            dialogTitle = req.title,
+            allowCreate = req.allowCreate,
+            onItemClick = { picked ->
+                rightClickPicker = null
+                req.onSelected(picked)
+            },
+            onDismissRequest = { rightClickPicker = null },
+            uiConfig = uiConfig,
+        )
+    }
     LaunchedEffect(Unit) {
         if (savedFocusPosition != null) {
             focusPosition = savedFocusPosition
@@ -659,6 +740,10 @@ fun moreOptionsItems(
     playOnClick: (position: Long, mode: PlaybackMode) -> Unit,
     showDurationDialog: () -> Unit,
     detailsOnClick: () -> Unit,
+    readOnlyModeDisabled: Boolean = false,
+    scope: CoroutineScope? = null,
+    onSceneMutated: (() -> Unit)? = null,
+    jumpToMarkerOnClick: (() -> Unit)? = null,
 ): List<DialogItem> =
     buildList {
         add(
@@ -700,7 +785,103 @@ fun moreOptionsItems(
                 )
             },
         )
+        if (readOnlyModeDisabled && scope != null) {
+            add(
+                DialogItem(
+                    context.getString(R.string.mark_watched),
+                    Icons.Default.Check,
+                ) {
+                    launchSceneQuickAction(context, scope, onSceneMutated) {
+                        MutationEngine(server).markSceneWatched(scene.id)
+                        context.getString(R.string.marked_watched)
+                    }
+                },
+            )
+            add(
+                DialogItem(
+                    context.getString(R.string.mark_unwatched),
+                    Icons.Default.Refresh,
+                ) {
+                    launchSceneQuickAction(context, scope, onSceneMutated) {
+                        MutationEngine(server).markSceneUnwatched(scene.id)
+                        context.getString(R.string.marked_unwatched)
+                    }
+                },
+            )
+            if (isSceneInProgress(scene.resume_time)) {
+                add(
+                    DialogItem(
+                        context.getString(R.string.clear_resume),
+                        Icons.Default.Clear,
+                    ) {
+                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                            MutationEngine(server).clearSceneResume(scene.id)
+                            context.getString(R.string.resume_cleared)
+                        }
+                    },
+                )
+            }
+            val favLabel =
+                if (scene.isFavourite) {
+                    context.getString(R.string.remove_favourite)
+                } else {
+                    context.getString(R.string.add_favourite)
+                }
+            val favIcon =
+                if (scene.isFavourite) {
+                    Icons.Default.Favorite
+                } else {
+                    Icons.Default.FavoriteBorder
+                }
+            add(
+                DialogItem(favLabel, favIcon) {
+                    launchSceneQuickAction(context, scope, onSceneMutated) {
+                        val nowFav = toggleSceneFavourite(server, scene.id)
+                        context.getString(
+                            if (nowFav) {
+                                R.string.added_to_favourites
+                            } else {
+                                R.string.removed_from_favourites
+                            },
+                        )
+                    }
+                },
+            )
+            add(
+                DialogItem(
+                    onClick = {
+                        launchGenerateSubtitles(
+                            context = context,
+                            server = server,
+                            sceneId = scene.id,
+                            sceneTitle = scene.titleOrFilename ?: scene.id,
+                            onSceneMutated = onSceneMutated,
+                        )
+                    },
+                    headlineContent = {
+                        Text(context.getString(R.string.generate_subtitles))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.captions_svgrepo_com),
+                            contentDescription = context.getString(R.string.generate_subtitles),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                ),
+            )
+        }
         if (markers.isNotEmpty()) {
+            if (jumpToMarkerOnClick != null) {
+                add(
+                    DialogItem(
+                        context.getString(R.string.jump_to_marker),
+                        Icons.Default.Place,
+                    ) {
+                        jumpToMarkerOnClick()
+                    },
+                )
+            }
             add(
                 DialogItem(
                     context.getString(R.string.play_all_markers),

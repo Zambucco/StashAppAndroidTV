@@ -39,6 +39,53 @@ class UpdateChecker {
         private const val ASSET_NAME = "StashAppAndroidTV.apk"
         private const val DEBUG_ASSET_NAME = "StashAppAndroidTV-debug.apk"
         private const val RELEASE_ASSET_NAME = "StashAppAndroidTV-release.apk"
+        private const val SIDE_BY_SIDE_ASSET_NAME = "StashAppAndroidTV-sideBySide.apk"
+        private val KNOWN_ABIS = listOf("armeabi-v7a", "arm64-v8a", "x86_64", "x86")
+
+        internal fun selectReleaseAssetUrl(
+            assets: List<ReleaseAsset>,
+            supportedAbis: List<String>,
+            isSideBySidePackage: Boolean,
+            preferRelease: Boolean,
+        ): String? {
+            val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+            if (apkAssets.isEmpty()) return null
+
+            fun hasAbi(name: String, abi: String): Boolean =
+                name.contains("-$abi.", ignoreCase = true) || name.contains("-$abi-", ignoreCase = true)
+
+            fun isUniversal(name: String): Boolean = KNOWN_ABIS.none { hasAbi(name, it) }
+
+            fun firstMatchingAbi(candidates: List<ReleaseAsset>): String? {
+                for (abi in supportedAbis) {
+                    candidates.firstOrNull { hasAbi(it.name, abi) }?.let { return it.downloadUrl }
+                }
+                return null
+            }
+
+            if (isSideBySidePackage) {
+                val sideBySide = apkAssets.filter { it.name.contains("sidebyside", ignoreCase = true) }
+                firstMatchingAbi(sideBySide)?.let { return it }
+                sideBySide.firstOrNull { isUniversal(it.name) }?.let { return it.downloadUrl }
+
+                val debugAssets = apkAssets.filter { it.name.contains("debug", ignoreCase = true) }
+                firstMatchingAbi(debugAssets)?.let { return it }
+                apkAssets.firstOrNull { it.name.equals(SIDE_BY_SIDE_ASSET_NAME, ignoreCase = true) }?.let { return it.downloadUrl }
+                apkAssets.firstOrNull { it.name.equals(DEBUG_ASSET_NAME, ignoreCase = true) }?.let { return it.downloadUrl }
+                return apkAssets.firstOrNull { it.name.equals(ASSET_NAME, ignoreCase = true) }?.downloadUrl
+            }
+
+            val nonSideBySide = apkAssets.filterNot { it.name.contains("sidebyside", ignoreCase = true) }
+            val preferredTag = if (preferRelease) "release" else "debug"
+            val preferredAssets = nonSideBySide.filter { it.name.contains(preferredTag, ignoreCase = true) }
+            firstMatchingAbi(preferredAssets)?.let { return it }
+
+            val exactPreferredName = if (preferRelease) RELEASE_ASSET_NAME else DEBUG_ASSET_NAME
+            nonSideBySide.firstOrNull { it.name.equals(exactPreferredName, ignoreCase = true) }?.let { return it.downloadUrl }
+            nonSideBySide.firstOrNull { it.name.equals(ASSET_NAME, ignoreCase = true) }?.let { return it.downloadUrl }
+            firstMatchingAbi(nonSideBySide)?.let { return it }
+            return nonSideBySide.firstOrNull { isUniversal(it.name) }?.downloadUrl
+        }
 
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
@@ -107,15 +154,11 @@ class UpdateChecker {
             updateUrl: String,
         ): Release? {
             return withContext(Dispatchers.IO) {
-                val preferredAsset =
-                    if (PreferenceManager
-                            .getDefaultSharedPreferences(context)
-                            .getBoolean("updatePreferRelease", true)
-                    ) {
-                        RELEASE_ASSET_NAME
-                    } else {
-                        DEBUG_ASSET_NAME
-                    }
+                val preferRelease =
+                    PreferenceManager
+                        .getDefaultSharedPreferences(context)
+                        .getBoolean("updatePreferRelease", true)
+                val isSideBySidePackage = context.packageName.endsWith(".debug")
 
                 val client = StashClient.okHttpClient
                 val request =
@@ -128,20 +171,30 @@ class UpdateChecker {
                     if (it.isSuccessful && it.body != null) {
                         val result = Json.parseToJsonElement(it.body!!.string())
                         val name = result.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-                        val version = Version.tryFromString(name)
+                        val tagName = result.jsonObject["tag_name"]?.jsonPrimitive?.contentOrNull
+                        val version = Version.tryFromString(name) ?: Version.tryFromString(tagName)
                         val publishedAt = result.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
                         val body = result.jsonObject["body"]?.jsonPrimitive?.contentOrNull
-                        val downloadUrl =
+                        val assets =
                             result.jsonObject["assets"]
                                 ?.jsonArray
-                                ?.firstOrNull { asset ->
-                                    val assetName =
-                                        asset.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-                                    assetName == ASSET_NAME || assetName == preferredAsset
-                                }?.jsonObject
-                                ?.get("browser_download_url")
-                                ?.jsonPrimitive
-                                ?.contentOrNull
+                                ?.mapNotNull { asset ->
+                                    val assetObj = asset.jsonObject
+                                    val assetName = assetObj["name"]?.jsonPrimitive?.contentOrNull
+                                    val assetUrl = assetObj["browser_download_url"]?.jsonPrimitive?.contentOrNull
+                                    if (!assetName.isNullOrBlank() && !assetUrl.isNullOrBlank()) {
+                                        ReleaseAsset(assetName, assetUrl)
+                                    } else {
+                                        null
+                                    }
+                                }.orEmpty()
+                        val downloadUrl =
+                            selectReleaseAssetUrl(
+                                assets = assets,
+                                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                                isSideBySidePackage = isSideBySidePackage,
+                                preferRelease = preferRelease,
+                            )
                         if (version != null) {
                             val notes =
                                 if (body.isNotNullOrBlank()) {
@@ -155,7 +208,7 @@ class UpdateChecker {
                                 }
                             return@use Release(version, downloadUrl, publishedAt, body, notes)
                         } else {
-                            Log.w(TAG, "Update version parsing failed. name=$name")
+                            Log.w(TAG, "Update version parsing failed. name=$name, tag=$tagName")
                         }
                     } else {
                         Log.w(TAG, "Update check failed: ${it.message}")
@@ -341,4 +394,9 @@ data class Release(
     val publishedAt: String?,
     val body: String?,
     val notes: List<String>,
+)
+
+data class ReleaseAsset(
+    val name: String,
+    val downloadUrl: String,
 )

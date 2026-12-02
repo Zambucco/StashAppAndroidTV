@@ -1,5 +1,6 @@
 package com.github.damontecres.stashapp.util
 
+import android.util.Base64
 import android.util.Log
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.ApolloResponse
@@ -10,21 +11,29 @@ import com.github.damontecres.stashapp.api.CreateMarkerMutation
 import com.github.damontecres.stashapp.api.CreatePerformerMutation
 import com.github.damontecres.stashapp.api.CreateStudioMutation
 import com.github.damontecres.stashapp.api.CreateTagMutation
+import com.github.damontecres.stashapp.api.DeleteGalleryMutation
 import com.github.damontecres.stashapp.api.DeleteMarkerMutation
+import com.github.damontecres.stashapp.api.DeletePerformerMutation
 import com.github.damontecres.stashapp.api.DeleteSceneMutation
+import com.github.damontecres.stashapp.api.DeleteTagMutation
 import com.github.damontecres.stashapp.api.ImageDecrementOMutation
 import com.github.damontecres.stashapp.api.ImageIncrementOMutation
 import com.github.damontecres.stashapp.api.ImageResetOMutation
 import com.github.damontecres.stashapp.api.InstallPackagesMutation
+import com.github.damontecres.stashapp.api.MetadataAutoTagMutation
 import com.github.damontecres.stashapp.api.MetadataGenerateMutation
 import com.github.damontecres.stashapp.api.MetadataScanMutation
+import com.github.damontecres.stashapp.api.RunPluginTaskMutation
 import com.github.damontecres.stashapp.api.SaveFilterMutation
 import com.github.damontecres.stashapp.api.SceneAddOMutation
 import com.github.damontecres.stashapp.api.SceneAddPlayCountMutation
 import com.github.damontecres.stashapp.api.SceneDeleteOMutation
+import com.github.damontecres.stashapp.api.SceneResetActivityMutation
 import com.github.damontecres.stashapp.api.SceneResetOMutation
+import com.github.damontecres.stashapp.api.SceneResetPlayCountMutation
 import com.github.damontecres.stashapp.api.SceneSaveActivityMutation
 import com.github.damontecres.stashapp.api.SceneUpdateMutation
+import com.github.damontecres.stashapp.api.SetGalleryCoverMutation
 import com.github.damontecres.stashapp.api.UpdateGalleryMutation
 import com.github.damontecres.stashapp.api.UpdateGroupMutation
 import com.github.damontecres.stashapp.api.UpdateImageMutation
@@ -39,6 +48,9 @@ import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.SavedFilter
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
+import com.github.damontecres.stashapp.api.type.AutoTagMetadataInput
+import com.github.damontecres.stashapp.api.type.GalleryDestroyInput
+import com.github.damontecres.stashapp.api.type.GallerySetCoverInput
 import com.github.damontecres.stashapp.api.type.GalleryUpdateInput
 import com.github.damontecres.stashapp.api.type.GenerateMetadataInput
 import com.github.damontecres.stashapp.api.type.GroupCreateInput
@@ -47,6 +59,7 @@ import com.github.damontecres.stashapp.api.type.ImageUpdateInput
 import com.github.damontecres.stashapp.api.type.PackageSpecInput
 import com.github.damontecres.stashapp.api.type.PackageType
 import com.github.damontecres.stashapp.api.type.PerformerCreateInput
+import com.github.damontecres.stashapp.api.type.PerformerDestroyInput
 import com.github.damontecres.stashapp.api.type.PerformerUpdateInput
 import com.github.damontecres.stashapp.api.type.SaveFilterInput
 import com.github.damontecres.stashapp.api.type.ScanMetadataInput
@@ -58,10 +71,12 @@ import com.github.damontecres.stashapp.api.type.SceneUpdateInput
 import com.github.damontecres.stashapp.api.type.StudioCreateInput
 import com.github.damontecres.stashapp.api.type.StudioUpdateInput
 import com.github.damontecres.stashapp.api.type.TagCreateInput
+import com.github.damontecres.stashapp.api.type.TagDestroyInput
 import com.github.damontecres.stashapp.api.type.TagUpdateInput
 import com.github.damontecres.stashapp.data.OCounter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -137,6 +152,41 @@ class MutationEngine(
         return result.data!!.sceneAddPlay.count
     }
 
+    suspend fun resetSceneActivity(
+        sceneId: String,
+        resetResume: Boolean = true,
+        resetDuration: Boolean = false,
+    ): Boolean {
+        Log.v(TAG, "resetSceneActivity on $sceneId (resetResume=$resetResume, resetDuration=$resetDuration)")
+        val mutation =
+            SceneResetActivityMutation(
+                scene_id = sceneId,
+                reset_resume = resetResume,
+                reset_duration = resetDuration,
+            )
+        return executeMutation(mutation, true).data?.sceneResetActivity == true
+    }
+
+    suspend fun resetPlayCount(sceneId: String): Int {
+        Log.v(TAG, "resetPlayCount on $sceneId")
+        val mutation = SceneResetPlayCountMutation(scene_id = sceneId)
+        return executeMutation(mutation, true).data?.sceneResetPlayCount ?: 0
+    }
+
+    suspend fun markSceneWatched(sceneId: String) {
+        incrementPlayCount(sceneId)
+        resetSceneActivity(sceneId, resetResume = true, resetDuration = false)
+    }
+
+    suspend fun markSceneUnwatched(sceneId: String) {
+        resetPlayCount(sceneId)
+        resetSceneActivity(sceneId, resetResume = true, resetDuration = true)
+    }
+
+    suspend fun clearSceneResume(sceneId: String) {
+        resetSceneActivity(sceneId, resetResume = true, resetDuration = false)
+    }
+
     private fun getServerBoolean(
         preferenceKey: String,
         defValue: Boolean = false,
@@ -187,6 +237,36 @@ class MutationEngine(
                 ),
             )
         return executeMutation(mutation).data!!.metadataGenerate
+    }
+
+    suspend fun triggerScopedScan(
+        paths: List<String>,
+        options: ScanOptions,
+    ): String {
+        val mutation = MetadataScanMutation(buildScanMetadataInput(paths, options))
+        return executeMutation(mutation).data!!.metadataScan
+    }
+
+    suspend fun triggerScopedGenerate(
+        paths: List<String>,
+        options: GenerateOptions,
+    ): String {
+        val mutation = MetadataGenerateMutation(buildGenerateMetadataInput(paths, options))
+        return executeMutation(mutation).data!!.metadataGenerate
+    }
+
+    suspend fun runPluginTask(
+        pluginId: String,
+        taskName: String,
+        argsMap: Map<String, Any?>? = null,
+    ): String {
+        val mutation =
+            RunPluginTaskMutation(
+                plugin_id = pluginId,
+                task_name = taskName,
+                args_map = argsMap,
+            )
+        return executeMutation(mutation).data!!.runPluginTask
     }
 
     suspend fun setTagsOnScene(
@@ -470,6 +550,15 @@ class MutationEngine(
         return result.data?.performerCreate?.performerData
     }
 
+    suspend fun deletePerformer(performerId: String): Boolean {
+        Log.v(TAG, "deletePerformer: performerId=$performerId")
+        val mutation =
+            DeletePerformerMutation(
+                input = PerformerDestroyInput(id = performerId),
+            )
+        return executeMutation(mutation).data?.performerDestroy == true
+    }
+
     suspend fun createGroup(input: GroupCreateInput): GroupData {
         val mutation = CreateGroupMutation(input)
         val result = executeMutation(mutation)
@@ -497,6 +586,7 @@ class MutationEngine(
         tagIds: List<String>? = null,
         performerIds: List<String>? = null,
         studioId: String? = null,
+        sceneIds: List<String>? = null,
     ): GalleryData? {
         val mutation =
             UpdateGalleryMutation(
@@ -506,10 +596,112 @@ class MutationEngine(
                     tag_ids = Optional.presentIfNotNull(tagIds),
                     performer_ids = Optional.presentIfNotNull(performerIds),
                     studio_id = Optional.presentIfNotNull(studioId),
+                    scene_ids = Optional.presentIfNotNull(sceneIds),
                 ),
             )
         val result = executeMutation(mutation)
         return result.data?.galleryUpdate?.galleryData
+    }
+
+    suspend fun setGalleryCover(
+        galleryId: String,
+        coverImageId: String,
+    ): Boolean {
+        Log.v(TAG, "setGalleryCover: galleryId=$galleryId, coverImageId=$coverImageId")
+        val mutation =
+            SetGalleryCoverMutation(
+                input =
+                    GallerySetCoverInput(
+                        gallery_id = galleryId,
+                        cover_image_id = coverImageId,
+                    ),
+            )
+        return executeMutation(mutation).data?.setGalleryCover == true
+    }
+
+    suspend fun deleteTag(tagId: String): Boolean {
+        Log.v(TAG, "deleteTag: tagId=$tagId")
+        val mutation =
+            DeleteTagMutation(
+                input = TagDestroyInput(id = tagId),
+            )
+        return executeMutation(mutation).data?.tagDestroy == true
+    }
+
+    suspend fun triggerAutoTag(
+        performerIds: List<String>? = null,
+        tagIds: List<String>? = null,
+        studioIds: List<String>? = null,
+    ): String {
+        Log.v(TAG, "triggerAutoTag: performers=$performerIds, tags=$tagIds, studios=$studioIds")
+        val mutation =
+            MetadataAutoTagMutation(
+                input =
+                    AutoTagMetadataInput(
+                        performers = Optional.presentIfNotNull(performerIds),
+                        tags = Optional.presentIfNotNull(tagIds),
+                        studios = Optional.presentIfNotNull(studioIds),
+                    ),
+            )
+        return executeMutation(mutation).data!!.metadataAutoTag
+    }
+
+    suspend fun setPerformerImageFromUrl(
+        performerId: String,
+        imageUrl: String,
+    ): PerformerData? {
+        val imagePayload =
+            withContext(Dispatchers.IO) {
+                try {
+                    val client = server?.okHttpClient ?: StashClient.okHttpClient
+                    val request = Request.Builder().url(imageUrl).get().build()
+                    client.newCall(request).execute().use { resp ->
+                        val body = resp.body
+                        if (resp.isSuccessful && body != null) {
+                            val bytes = body.bytes()
+                            if (bytes.isNotEmpty()) {
+                                val mime = resp.header("Content-Type")?.substringBefore(';')?.ifBlank { null } ?: "image/jpeg"
+                                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                "data:$mime;base64,$encoded"
+                            } else {
+                                imageUrl
+                            }
+                        } else {
+                            imageUrl
+                        }
+                    }
+                } catch (ex: Exception) {
+                    Log.w(TAG, "Falling back to direct URL for performer image $performerId", ex)
+                    imageUrl
+                }
+            }
+        return updatePerformer(
+            PerformerUpdateInput(
+                id = performerId,
+                image = Optional.present(imagePayload),
+            ),
+        )
+    }
+
+    suspend fun deleteGallery(
+        galleryId: String,
+        deleteFiles: Boolean,
+        deleteGenerated: Boolean,
+    ): Boolean {
+        Log.v(
+            TAG,
+            "deleteGallery: galleryId=$galleryId, deleteFiles=$deleteFiles, deleteGenerated=$deleteGenerated",
+        )
+        val mutation =
+            DeleteGalleryMutation(
+                input =
+                    GalleryDestroyInput(
+                        ids = listOf(galleryId),
+                        delete_file = Optional.present(deleteFiles),
+                        delete_generated = Optional.present(deleteGenerated),
+                    ),
+            )
+        return executeMutation(mutation).data?.galleryDestroy == true
     }
 
     suspend fun installPackage(

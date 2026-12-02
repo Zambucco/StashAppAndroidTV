@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.compat.ListItem
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -158,16 +160,16 @@ fun DialogPopup(
             onDismissRequest = onDismissRequest,
             properties = properties,
         ) {
-            val elevatedContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+            val tokens = LocalAppDesignTokens.current
+            val dialogShape = RoundedCornerShape(tokens.dialogCornerRadius)
             LazyColumn(
                 modifier =
                     Modifier
-//                        .widthIn(min = 520.dp, max = 300.dp)
-//                        .dialogFocusable()
                         .graphicsLayer {
                             this.clip = true
-                            this.shape = RoundedCornerShape(28.0.dp)
-                        }.drawBehind { drawRect(color = elevatedContainerColor) }
+                            this.shape = dialogShape
+                        }.drawBehind { drawRect(color = tokens.elevatedSurface) }
+                        .border(1.dp, tokens.subtleBorder, dialogShape)
                         .padding(PaddingValues(24.dp))
                         .onKeyEvent { event ->
                             val code = event.nativeKeyEvent.keyCode
@@ -244,6 +246,8 @@ fun ScrollableDialog(
                 usePlatformDefaultWidth = false,
             ),
     ) {
+        val tokens = LocalAppDesignTokens.current
+        val dialogShape = RoundedCornerShape(tokens.dialogCornerRadius)
         LazyColumn(
             state = columnState,
             contentPadding = PaddingValues(16.dp),
@@ -255,9 +259,10 @@ fun ScrollableDialog(
                     .height(380.dp)
                     .focusable()
                     .background(
-                        MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(8.dp),
-                    ).onKeyEvent {
+                        tokens.elevatedSurface,
+                        shape = dialogShape,
+                    ).border(1.dp, tokens.subtleBorder, dialogShape)
+                    .onKeyEvent {
                         if (it.type == KeyEventType.KeyUp) {
                             return@onKeyEvent false
                         }
@@ -318,14 +323,16 @@ fun BasicDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
+        val tokens = LocalAppDesignTokens.current
+        val dialogShape = RoundedCornerShape(tokens.dialogCornerRadius)
         Box(
             modifier =
                 Modifier
-                    .shadow(elevation = elevation, shape = RoundedCornerShape(8.dp))
+                    .shadow(elevation = elevation, shape = dialogShape)
                     .background(
-                        MaterialTheme.colorScheme.surfaceColorAtElevation(elevation),
-                        shape = RoundedCornerShape(8.dp),
-                    ),
+                        tokens.elevatedSurface,
+                        shape = dialogShape,
+                    ).border(1.dp, tokens.subtleBorder, dialogShape),
         ) {
             content()
         }

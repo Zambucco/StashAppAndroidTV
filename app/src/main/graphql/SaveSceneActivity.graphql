@@ -26,3 +26,11 @@ mutation SceneAddPlayCount($scene_id: ID!, $times: [Timestamp!]) {
         history
     }
 }
+
+mutation SceneResetActivity($scene_id: ID!, $reset_resume: Boolean, $reset_duration: Boolean) {
+    sceneResetActivity(id: $scene_id, reset_resume: $reset_resume, reset_duration: $reset_duration)
+}
+
+mutation SceneResetPlayCount($scene_id: ID!) {
+    sceneResetPlayCount(id: $scene_id)
+}

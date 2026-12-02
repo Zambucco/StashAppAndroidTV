@@ -95,7 +95,10 @@ import com.github.damontecres.stashapp.util.launchDefault
 import com.github.damontecres.stashapp.util.launchIO
 import com.github.damontecres.stashapp.views.formatBytes
 import com.github.damontecres.stashapp.views.formatNumber
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -103,6 +106,8 @@ private const val TAG = "MainPage"
 
 class MainPageViewModel : ViewModel() {
     private lateinit var server: StashServer
+    private var loadJob: Job? = null
+    private var statsJob: Job? = null
 
     val frontPageRows = mutableStateListOf<FrontPageParser.FrontPageRow.Success>()
 
@@ -113,37 +118,57 @@ class MainPageViewModel : ViewModel() {
         context: Context,
         server: StashServer,
         prefs: StashPreferences,
+        force: Boolean = false,
     ) {
+        if (!force && this::server.isInitialized && this.server == server && frontPageRows.isNotEmpty()) {
+            return
+        }
         this.server = server
-        viewModelScope.launchDefault(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
-            val queryEngine = QueryEngine(server)
-            val filterParser = FilterParser(server.version)
-            val frontPageContent =
-                server.serverPreferences.uiConfiguration?.getCaseInsensitive("frontPageContent") as List<Map<String, *>>?
-            if (frontPageContent != null) {
-                Log.d(TAG, "${frontPageContent.size} front page rows")
-                val frontPageParser =
-                    FrontPageParser(
-                        context,
-                        queryEngine,
-                        filterParser,
-                        prefs.searchPreferences.maxResults,
-                    )
-                val jobs = frontPageParser.parse(frontPageContent)
+        loadJob?.cancel()
+        if (force) {
+            frontPageRows.clear()
+        }
+        loadJob =
+            viewModelScope.launchDefault(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
+                val queryEngine = QueryEngine(server)
+                val filterParser = FilterParser(server.version)
+                val frontPageContent =
+                    server.serverPreferences.uiConfiguration?.getCaseInsensitive("frontPageContent") as List<Map<String, *>>?
+                if (frontPageContent != null) {
+                    Log.d(TAG, "${frontPageContent.size} front page rows")
+                    val frontPageParser =
+                        FrontPageParser(
+                            context,
+                            queryEngine,
+                            filterParser,
+                            prefs.searchPreferences.maxResults,
+                        )
+                    val jobs = frontPageParser.parse(frontPageContent)
 
-                jobs.forEach { job ->
-                    try {
-                        job.await().let { row ->
-                            if (row is FrontPageParser.FrontPageRow.Success) {
-                                frontPageRows.add(row)
+                    jobs.forEach { job ->
+                        try {
+                            job.await().let { row ->
+                                if (row is FrontPageParser.FrontPageRow.Success) {
+                                    withContext(Dispatchers.Main) {
+                                        frontPageRows.add(row)
+                                    }
+                                }
                             }
+                        } catch (ex: Exception) {
+                            Log.e(TAG, "Error fetching row data", ex)
                         }
-                    } catch (ex: Exception) {
-                        Log.e(TAG, "Error fetching row data", ex)
                     }
                 }
             }
-        }
+    }
+
+    fun refresh(
+        context: Context,
+        server: StashServer,
+        prefs: StashPreferences,
+    ) {
+        init(context, server, prefs, force = true)
+        updateStatistics()
     }
 
     fun checkForUpdate(
@@ -166,10 +191,12 @@ class MainPageViewModel : ViewModel() {
     }
 
     fun updateStatistics() {
-        viewModelScope.launch(StashCoroutineExceptionHandler()) {
-            val queryEngine = QueryEngine(server)
-            _serverStats.value = queryEngine.executeQuery(StatisticsQuery()).data?.stats
-        }
+        statsJob?.cancel()
+        statsJob =
+            viewModelScope.launch(StashCoroutineExceptionHandler()) {
+                val queryEngine = QueryEngine(server)
+                _serverStats.value = queryEngine.executeQuery(StatisticsQuery()).data?.stats
+            }
     }
 }
 
@@ -180,11 +207,17 @@ fun MainPage(
     itemOnClick: ItemOnClicker<Any>,
     longClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
+    refreshTrigger: Int = 0,
     viewModel: MainPageViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     OneTimeLaunchedEffect {
         viewModel.init(context, server, uiConfig.preferences)
+    }
+    LaunchedEffect(refreshTrigger) {
+        if (refreshTrigger > 0) {
+            viewModel.refresh(context, server, uiConfig.preferences)
+        }
     }
 
     val frontPageRows = viewModel.frontPageRows // .observeAsState(listOf())
@@ -270,12 +303,13 @@ fun HomePage(
                             .transitionFactory(CrossFadeFactory(250.milliseconds))
                             .build(),
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.Crop,
                     alignment = Alignment.TopEnd,
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
-                            .fillMaxHeight(.85f)
+                            .fillMaxWidth(0.72f)
+                            .fillMaxHeight(0.82f)
                             .drawWithContent {
                                 drawContent()
                                 drawRect(
@@ -283,7 +317,8 @@ fun HomePage(
                                         colorStops =
                                             arrayOf(
                                                 0f to Color.Transparent,
-                                                .9f to gradientColor,
+                                                0.55f to gradientColor.copy(alpha = 0.55f),
+                                                0.95f to gradientColor,
                                             ),
                                         startY = 0f,
                                     ),
@@ -292,23 +327,14 @@ fun HomePage(
                                     Brush.horizontalGradient(
                                         colorStops =
                                             arrayOf(
-                                                0f to Color.Transparent,
-                                                .8f to gradientColor,
+                                                0f to gradientColor,
+                                                0.28f to gradientColor.copy(alpha = 0.72f),
+                                                0.68f to Color.Transparent,
                                             ),
-                                        startX = size.width * .33f,
-                                        endX = 0f,
+                                        startX = 0f,
+                                        endX = size.width,
                                     ),
                                 )
-//                                drawLine(
-//                                    color = Color.Red,
-//                                    start = Offset(x = 0f, y = size.height * .5f),
-//                                    end = Offset(x = size.width, y = size.height),
-//                                )
-//                                drawLine(
-//                                    color = Color.Red,
-//                                    start = Offset.Zero,
-//                                    end = Offset(x = size.width, y = size.height),
-//                                )
                             },
                 )
             }
@@ -317,7 +343,7 @@ fun HomePage(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             focusedItem?.let { item ->
                 MainPageHeader(

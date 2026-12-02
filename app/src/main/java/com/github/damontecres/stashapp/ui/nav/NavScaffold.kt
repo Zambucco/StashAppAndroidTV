@@ -9,7 +9,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,6 +61,8 @@ fun NavScaffold(
     onChangeTheme: (String?) -> Unit,
     onSwitchServer: (StashServer) -> Unit,
     modifier: Modifier = Modifier,
+    refreshTrigger: Int = 0,
+    onRefresh: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf<AnnotatedString?>(null) }
@@ -140,6 +144,15 @@ fun NavScaffold(
                     }
                 },
                 actions = {
+                    if (onRefresh != null) {
+                        IconButton(onClick = onRefresh) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
                     IconButton(onClick = {
                         navigationManager.navigate(
                             Destination.ManageServers(false),
@@ -193,6 +206,7 @@ fun NavScaffold(
                     Modifier
                         .fillMaxSize(),
                 onUpdateTitle = { title = it },
+                refreshTrigger = refreshTrigger,
             )
         }
     }
@@ -216,24 +230,35 @@ fun NavDropdownMenu(
             DropdownMenuItem(
                 text = { Text(stringResource(page.name)) },
                 leadingIcon = {
-                    if (page !is DrawerPage.SettingPage) {
-                        val color =
-                            if (selectedScreen == page) {
-                                MaterialTheme.colorScheme.border
-                            } else {
-                                Color.Unspecified
-                            }
-                        Text(
-                            text = stringResource(page.iconString),
-                            fontFamily = FontAwesome,
-                            fontSize = 24.sp,
-                            color = color,
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(id = R.drawable.vector_settings),
-                            contentDescription = null,
-                        )
+                    when (page) {
+                        is DrawerPage.SettingPage -> {
+                            Icon(
+                                painter = painterResource(id = R.drawable.vector_settings),
+                                contentDescription = null,
+                            )
+                        }
+
+                        is DrawerPage.UtilitiesPage -> {
+                            Icon(
+                                imageVector = Icons.Default.Build,
+                                contentDescription = null,
+                            )
+                        }
+
+                        else -> {
+                            val color =
+                                if (selectedScreen == page) {
+                                    MaterialTheme.colorScheme.border
+                                } else {
+                                    Color.Unspecified
+                                }
+                            Text(
+                                text = stringResource(page.iconString),
+                                fontFamily = FontAwesome,
+                                fontSize = 24.sp,
+                                color = color,
+                            )
+                        }
                     }
                 },
                 onClick = { onClick.invoke(page) },

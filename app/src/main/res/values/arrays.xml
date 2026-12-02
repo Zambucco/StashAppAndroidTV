@@ -15,27 +15,33 @@
         <item>@string/playback_finished_return</item>
     </string-array>
 
+    <string name="card_size_tiny">Tiny</string>
     <string name="card_size_extra_small">Extra small</string>
     <string name="card_size_small">Small</string>
     <string name="card_size_medium">Medium</string>
     <string name="card_size_large">Large</string>
     <string name="card_size_extra_large">Extra Large</string>
+    <string name="card_size_jumbo">Jumbo</string>
 
     <string-array name="card_sizes" translatable="false">
+        <item>@string/card_size_tiny</item>
         <item>@string/card_size_extra_small</item>
         <item>@string/card_size_small</item>
         <item>@string/card_size_medium</item>
         <item>@string/card_size_large</item>
         <item>@string/card_size_extra_large</item>
+        <item>@string/card_size_jumbo</item>
     </string-array>
 
     <string name="card_size_default" translatable="false">5</string>
     <string-array name="card_size_cols" translatable="false">
+        <item>8</item>
         <item>7</item>
         <item>6</item>
         <item>5</item>
         <item>4</item>
         <item>3</item>
+        <item>2</item>
     </string-array>
 
     <string-array name="video_codecs" translatable="false">

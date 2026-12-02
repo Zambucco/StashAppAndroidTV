@@ -2,8 +2,10 @@ package com.github.damontecres.stashapp.ui.components
 
 import android.content.res.Configuration
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +22,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -73,14 +77,23 @@ import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
 import com.github.damontecres.stashapp.ui.components.playback.isBackwardButton
 import com.github.damontecres.stashapp.ui.components.playback.isForwardButton
 import com.github.damontecres.stashapp.ui.isPlayKeyUp
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.getPlayDestinationForItem
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.util.AlphabetSearchUtils
+import com.github.damontecres.stashapp.util.CARD_SIZE_COLUMNS
 import com.github.damontecres.stashapp.util.ComposePager
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.canMakeCardsLarger
+import com.github.damontecres.stashapp.util.canMakeCardsSmaller
 import com.github.damontecres.stashapp.util.defaultCardWidth
+import com.github.damontecres.stashapp.util.preferences
+import com.github.damontecres.stashapp.util.stepCardSize
+import com.github.damontecres.stashapp.util.updateInterfacePreferences
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,6 +134,8 @@ fun StashGridControls(
     subToggleChecked: Boolean = false,
     subToggleEnabled: Boolean = true,
     cardContext: ((index: Int, item: StashData) -> CardContext)? = null,
+    onRefresh: (() -> Unit)? = null,
+    topHeader: (@Composable (downFocusRequester: FocusRequester) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -151,9 +166,12 @@ fun StashGridControls(
 //        }
 //    }
     var showMarkerDialog by rememberSaveable { mutableStateOf(false) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
+    val searchDelay = uiConfig.preferences.searchPreferences.searchDelayMs
 
     Column(modifier = modifier) {
         if (showTopRow) {
+            topHeader?.invoke(rowFocusRequester)
             ProvideTextStyle(MaterialTheme.typography.titleMedium) {
                 LazyRow(
                     modifier =
@@ -258,8 +276,81 @@ fun StashGridControls(
                         }
                     }
 
-                    var job: Job? = null
-                    val searchDelay = uiConfig.preferences.searchPreferences.searchDelayMs
+                    if (onRefresh != null) {
+                        item {
+                            Button(
+                                onClick = onRefresh,
+                                modifier = Modifier.focusProperties { down = gridFocusRequester },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = stringResource(R.string.refresh),
+                                )
+                                Text(
+                                    text = stringResource(R.string.refresh),
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    val currentCols = uiConfig.cardSettings.columns
+                    item {
+                        Button(
+                            enabled = canMakeCardsSmaller(currentCols),
+                            onClick = {
+                                val nextCols = stepCardSize(currentCols, larger = false)
+                                val sizeIdx = CARD_SIZE_COLUMNS.indexOf(nextCols)
+                                val sizeLabel =
+                                    context.resources
+                                        .getStringArray(R.array.card_sizes)
+                                        .getOrNull(sizeIdx) ?: "$nextCols cols"
+                                Toast
+                                    .makeText(
+                                        context,
+                                        "${context.getString(R.string.card_size_title)}: $sizeLabel",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                scope.launch(Dispatchers.IO) {
+                                    context.preferences.updateData { prefs ->
+                                        prefs.updateInterfacePreferences { cardSize = nextCols }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.focusProperties { down = gridFocusRequester },
+                        ) {
+                            Text(text = stringResource(R.string.card_size_smaller))
+                        }
+                    }
+
+                    item {
+                        Button(
+                            enabled = canMakeCardsLarger(currentCols),
+                            onClick = {
+                                val nextCols = stepCardSize(currentCols, larger = true)
+                                val sizeIdx = CARD_SIZE_COLUMNS.indexOf(nextCols)
+                                val sizeLabel =
+                                    context.resources
+                                        .getStringArray(R.array.card_sizes)
+                                        .getOrNull(sizeIdx) ?: "$nextCols cols"
+                                Toast
+                                    .makeText(
+                                        context,
+                                        "${context.getString(R.string.card_size_title)}: $sizeLabel",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                scope.launch(Dispatchers.IO) {
+                                    context.preferences.updateData { prefs ->
+                                        prefs.updateInterfacePreferences { cardSize = nextCols }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.focusProperties { down = gridFocusRequester },
+                        ) {
+                            Text(text = stringResource(R.string.card_size_larger))
+                        }
+                    }
+
                     item {
                         SearchEditTextBox(
                             modifier =
@@ -268,18 +359,18 @@ fun StashGridControls(
                             onValueChange = { newQuery ->
                                 shouldRequestFocus = false
                                 searchQuery = newQuery
-                                job?.cancel()
-                                job =
+                                searchJob?.cancel()
+                                searchJob =
                                     scope.launch {
                                         delay(searchDelay)
-                                        if ((filterArgs.findFilter?.q ?: "") != searchQuery) {
-                                            updateFilter(filterArgs.withQuery(searchQuery))
+                                        if ((filterArgs.findFilter?.q ?: "") != newQuery) {
+                                            updateFilter(filterArgs.withQuery(newQuery))
                                         }
                                     }
                             },
                             onSearchClick = {
                                 shouldRequestFocus = true
-                                job?.cancel()
+                                searchJob?.cancel()
                                 if ((filterArgs.findFilter?.q ?: "") != searchQuery) {
                                     updateFilter(filterArgs.withQuery(searchQuery))
                                 }
@@ -352,7 +443,7 @@ fun StashGrid(
             uiConfig.cardSettings.columns * (ScenePresenter.CARD_WIDTH.toDouble() / pager.filter.dataType.defaultCardWidth) +
                 // TODO better sizing
                 if (isNotTvDevice && orientation == Configuration.ORIENTATION_LANDSCAPE) 1 else 0
-        ).toInt()
+        ).toInt().coerceAtLeast(1)
 
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -439,7 +530,7 @@ fun StashGrid(
     val showFooter = uiConfig.preferences.interfacePreferences.showPositionFooter
     val useJumpRemoteButtons = uiConfig.preferences.interfacePreferences.pageWithRemoteButtons
     val jump2 =
-        remember {
+        remember(columns, pager.size) {
             if (pager.size >= 25_000) {
                 columns * 2000
             } else if (pager.size >= 7_000) {
@@ -451,7 +542,7 @@ fun StashGrid(
             }
         }
     val jump1 =
-        remember {
+        remember(columns, pager.size) {
             if (pager.size >= 25_000) {
                 columns * 500
             } else if (pager.size >= 7_000) {
@@ -662,11 +753,15 @@ fun StashGrid(
             }
             if (showFooter) {
                 // Footer
+                val tokens = LocalAppDesignTokens.current
+                val pillShape = RoundedCornerShape(999.dp)
                 Box(
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .background(AppColors.TransparentBlack50),
+                            .padding(bottom = 10.dp)
+                            .background(androidx.compose.ui.graphics.Color(0xCC0D0E12), pillShape)
+                            .border(1.dp, tokens.subtleBorder, pillShape),
                 ) {
                     val index =
                         if (focusedIndex >= 0) {
@@ -675,8 +770,12 @@ fun StashGrid(
                             max(savedFocusedIndex, focusedIndexOnExit) + 1
                         }
                     Text(
-                        modifier = Modifier.padding(4.dp),
-                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = androidx.compose.ui.graphics.Color.White,
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = TABULAR_NUMS,
+                            ),
                         text = "$index / ${pager.size}",
                     )
                 }

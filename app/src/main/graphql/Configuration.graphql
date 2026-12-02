@@ -72,6 +72,10 @@ mutation MetadataGenerate($input: GenerateMetadataInput!){
     metadataGenerate(input: $input)
 }
 
+mutation MetadataAutoTag($input: AutoTagMetadataInput!) {
+    metadataAutoTag(input: $input)
+}
+
 mutation InstallPackages($type: PackageType!, $packages: [PackageSpecInput!]!) {
     installPackages(type: $type, packages: $packages)
 }
@@ -79,5 +83,36 @@ mutation InstallPackages($type: PackageType!, $packages: [PackageSpecInput!]!) {
 query FindJob($input: FindJobInput!) {
     findJob(input: $input) {
         ...StashJob
+    }
+}
+
+query ListDirectory($path: String) {
+    directory(path: $path) {
+        path
+        parent
+        directories
+    }
+}
+
+query LibraryPaths {
+    configuration {
+        general {
+            stashes {
+                path
+                excludeVideo
+                excludeImage
+            }
+        }
+    }
+}
+
+query PluginTasks {
+    pluginTasks {
+        name
+        description
+        plugin {
+            id
+            name
+        }
     }
 }

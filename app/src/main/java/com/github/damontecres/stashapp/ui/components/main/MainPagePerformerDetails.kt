@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +24,8 @@ import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.components.DotSeparatedRow
 import com.github.damontecres.stashapp.ui.components.Rating100
 import com.github.damontecres.stashapp.ui.components.TitleValueText
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.listOfNotNullOrBlank
 import com.github.damontecres.stashapp.util.yearsBetween
@@ -42,6 +40,7 @@ fun MainPagePerformerDetails(
     uiConfig: ComposeUiConfig,
     modifier: Modifier = Modifier,
 ) {
+    val tokens = LocalAppDesignTokens.current
     Column(
         modifier = modifier,
     ) {
@@ -54,31 +53,22 @@ fun MainPagePerformerDetails(
                 modifier = Modifier,
                 text = perf.name,
                 color = MaterialTheme.colorScheme.onBackground,
-                style =
-                    MaterialTheme.typography.displayMedium.copy(
-                        shadow =
-                            Shadow(
-                                color = Color.DarkGray,
-                                offset = Offset(5f, 2f),
-                                blurRadius = 2f,
-                            ),
-                    ),
+                style = MaterialTheme.typography.displayMedium,
                 maxLines = 1,
             )
             if (perf.disambiguation.isNotNullOrBlank()) {
                 Text(
                     modifier = Modifier,
                     text = "(${perf.disambiguation})",
-                    color = Color.DarkGray,
-                    style =
-                        MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.displaySmall,
                     maxLines = 1,
                 )
             }
         }
 
         Column(
-            modifier = Modifier.alpha(0.75f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // Rating
             Row(
@@ -87,7 +77,7 @@ fun MainPagePerformerDetails(
             ) {
                 Text(
                     text = stringResource(R.string.fa_heart),
-                    color = if (perf.favorite) Color.Red else Color.LightGray,
+                    color = if (perf.favorite) tokens.favoriteTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     fontFamily = FontAwesome,
                 )
                 Rating100(
@@ -120,7 +110,12 @@ fun MainPagePerformerDetails(
                 }
             DotSeparatedRow(
                 modifier = Modifier.padding(top = 4.dp),
-                textStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                textStyle =
+                    MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFeatureSettings = TABULAR_NUMS,
+                    ),
                 texts =
                     listOfNotNullOrBlank(
                         ageString,
@@ -133,7 +128,7 @@ fun MainPagePerformerDetails(
                 Text(
                     text = perf.details,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 4.dp),

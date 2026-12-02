@@ -46,11 +46,14 @@ import com.github.damontecres.stashapp.ui.components.playback.PlaybackPageConten
 import com.github.damontecres.stashapp.ui.util.OneTimeLaunchedEffect
 import com.github.damontecres.stashapp.util.AlphabetSearchUtils
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
+import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.SkipParams
 import com.github.damontecres.stashapp.util.StashServer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -65,7 +68,7 @@ fun PlaybackPage(
     modifier: Modifier = Modifier,
     viewModel: PlaybackPageViewModel = viewModel(),
 ) {
-    OneTimeLaunchedEffect { viewModel.init(server, sceneId) }
+    LaunchedEffect(server, sceneId) { viewModel.init(server, sceneId) }
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
 
@@ -102,7 +105,7 @@ fun PlaybackPage(
             }
         val playbackScene = state.scene
         val decision =
-            remember {
+            remember(playbackScene, playbackMode) {
                 getStreamDecision(
                     context,
                     playbackScene,
@@ -113,7 +116,7 @@ fun PlaybackPage(
                 )
             }
         val media =
-            remember {
+            remember(decision, playbackScene) {
                 buildMediaItem(context, decision, playbackScene) {
                     setTag(PlaylistFragment.MediaItemTag(playbackScene, decision))
                 }
@@ -205,6 +208,18 @@ fun PlaylistPlaybackPage(
                 buildList {
                     for (i in 0..<(it.size).coerceAtMost(MAX_PLAYLIST_SIZE)) {
                         it.getBlocking(i)?.let { item ->
+                            val preloadedScene =
+                                if (i == startIndex && filterArgs.dataType == DataType.SCENE && item is VideoSceneData) {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            QueryEngine(server).getScene(item.id)
+                                        }?.let { fullScene -> Scene.fromFullSceneData(fullScene) }
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
                             add(
                                 convertToMediaItem(
                                     context,
@@ -212,6 +227,7 @@ fun PlaylistPlaybackPage(
                                     filterArgs.dataType,
                                     clipDuration,
                                     item,
+                                    preloadedScene = preloadedScene,
                                 ),
                             )
                         }
@@ -322,10 +338,10 @@ private fun convertToMediaItem(
     dataType: DataType,
     clipDuration: Duration,
     item: StashData,
+    preloadedScene: Scene? = null,
 ): MediaItem {
     if (dataType == DataType.SCENE) {
-        item as VideoSceneData
-        val scene = Scene.fromVideoSceneData(item)
+        val scene = preloadedScene ?: Scene.fromVideoSceneData(item as VideoSceneData)
         val decision =
             getStreamDecision(
                 context,

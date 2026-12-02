@@ -30,3 +30,7 @@ mutation UpdateTag($input: TagUpdateInput!){
         ...TagData
     }
 }
+
+mutation DeleteTag($input: TagDestroyInput!) {
+    tagDestroy(input: $input)
+}

@@ -25,6 +25,7 @@ class PlaybackPageViewModel : ViewModel() {
     ) {
         this.server = server
         this.sceneId = sceneId
+        state.value = null
         Log.d("PlaybackViewModel", "scene=$sceneId")
         viewModelScope.launch(
             LoggingCoroutineExceptionHandler(

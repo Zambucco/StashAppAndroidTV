@@ -30,6 +30,9 @@ import com.github.damontecres.stashapp.api.GetSceneQuery
 import com.github.damontecres.stashapp.api.GetStudioQuery
 import com.github.damontecres.stashapp.api.GetTagQuery
 import com.github.damontecres.stashapp.api.GetVideoSceneQuery
+import com.github.damontecres.stashapp.api.LibraryPathsQuery
+import com.github.damontecres.stashapp.api.ListDirectoryQuery
+import com.github.damontecres.stashapp.api.PluginTasksQuery
 import com.github.damontecres.stashapp.api.fragment.ExtraImageData
 import com.github.damontecres.stashapp.api.fragment.FullMarkerData
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
@@ -458,6 +461,21 @@ class QueryEngine(
     suspend fun getServerConfiguration(): ConfigurationQuery.Data {
         val query = ConfigurationQuery()
         return executeQuery(query).data!!
+    }
+
+    suspend fun listDirectory(path: String?): ListDirectoryQuery.Directory {
+        val query = ListDirectoryQuery(path = path)
+        return executeQuery(query).data!!.directory
+    }
+
+    suspend fun getLibraryPaths(): List<LibraryPathsQuery.Stash> {
+        val query = LibraryPathsQuery()
+        return executeQuery(query).data?.configuration?.general?.stashes.orEmpty()
+    }
+
+    suspend fun getPluginTasks(): List<PluginTasksQuery.PluginTask> {
+        val query = PluginTasksQuery()
+        return executeQuery(query).data?.pluginTasks.orEmpty()
     }
 
     suspend fun getJob(jobId: String): StashJob? {

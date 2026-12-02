@@ -74,6 +74,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import okhttp3.Cache
 import java.io.File
 import java.io.IOException
+import java.lang.reflect.Modifier
 import java.net.ConnectException
 import java.net.UnknownHostException
 import java.time.LocalDate
@@ -87,8 +88,6 @@ import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.contract
 import kotlin.math.roundToInt
 import kotlin.random.Random
-import kotlin.reflect.KProperty1
-import kotlin.reflect.full.declaredMemberProperties
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
@@ -493,6 +492,7 @@ val FullSceneData.asSlimeSceneData: SlimSceneData
                     sprite = this.paths.sprite,
                     caption = this.paths.caption,
                 ),
+            captions = this.captions?.map { SlimSceneData.Caption("", it.caption) },
             scene_markers = this.scene_markers.map { SlimSceneData.Scene_marker(it.id, it.title) },
             galleries = this.galleries.map { SlimSceneData.Gallery(it.id, it.title) },
             studio =
@@ -1127,54 +1127,67 @@ fun addExtraGridLongClicks(
  */
 fun StashDataFilter.toReadableString(newlines: Boolean = false): String =
     buildString {
-        append(this@toReadableString::class.simpleName)
+        append(this@toReadableString.javaClass.simpleName)
         append("(")
         val params =
-            this@toReadableString::class
-                .declaredMemberProperties
-                .mapNotNull { param ->
-                    val obj =
-                        (param as KProperty1<StashDataFilter, *>).get(this@toReadableString) as Optional<*>
-                    val value = obj.getOrNull()
+            this@toReadableString.javaClass.declaredFields
+                .asSequence()
+                .filter { !Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+                .mapNotNull { field ->
+                    val raw =
+                        try {
+                            field.isAccessible = true
+                            field.get(this@toReadableString)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    val value = if (raw is Optional<*>) raw.getOrNull() else raw
                     val str =
                         if (value != null) {
                             if (value is StashDataFilter) {
                                 val str = value.toReadableString()
-                                "${param.name}=$str"
-                            } else if (value::class.simpleName?.endsWith("CriterionInput") == true) {
-                                "${param.name}=${value.toReadableString()}"
+                                "${field.name}=$str"
+                            } else if (value.javaClass.simpleName.endsWith("CriterionInput")) {
+                                "${field.name}=${value.toReadableString()}"
                             } else {
-                                "${param.name}=$value"
+                                "${field.name}=$value"
                             }
                         } else {
                             null
                         }
                     if (newlines && str != null) "\t$str" else str
-                }
+                }.toList()
         if (newlines && params.isNotEmpty()) append("\n")
         append(params.joinNotNullOrBlank(if (newlines) ",\n" else ", "))
         if (newlines && params.isNotEmpty()) append("\n")
         append(")")
     }.replace(Optional.absent().toString(), "Absent")
 
-fun Any.toReadableString(newlines: Boolean = false) =
+fun Any.toReadableString(newlines: Boolean = false): String =
     buildString {
-        append(this@toReadableString::class.simpleName)
+        append(this@toReadableString.javaClass.simpleName)
         append("(")
         val params =
-            this@toReadableString::class
-                .declaredMemberProperties
-                .map { param ->
-                    param as KProperty1<Any, *>
-                    val value = param.get(this@toReadableString)
+            this@toReadableString.javaClass.declaredFields
+                .asSequence()
+                .filter { !Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+                .map { field ->
+                    val value =
+                        try {
+                            field.isAccessible = true
+                            field.get(this@toReadableString)
+                        } catch (_: Exception) {
+                            null
+                        }
                     if (value is Optional<*>) {
-                        "${param.name}=${value.getOrNull()}"
+                        "${field.name}=${value.getOrNull()}"
                     } else if (value is StashDataFilter) {
-                        "${param.name}=${value.toReadableString(newlines)}"
+                        "${field.name}=${value.toReadableString(newlines)}"
                     } else {
-                        "${param.name}=$value"
+                        "${field.name}=$value"
                     }
-                }.joinNotNullOrBlank(", ")
+                }.toList()
+                .joinNotNullOrBlank(", ")
         append(params)
         append(")")
     }

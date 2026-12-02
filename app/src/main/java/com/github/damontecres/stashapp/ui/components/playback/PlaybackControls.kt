@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -72,6 +74,8 @@ import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.ListItem
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.PlaybackOCountButton
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import kotlinx.coroutines.delay
@@ -285,16 +289,16 @@ fun SeekBar(
         ) {
             Text(
                 text = (position / 1000).seconds.toString(),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_NUMS),
                 modifier =
                     Modifier
                         .padding(8.dp),
             )
             Text(
                 text = "-" + ((player.duration - position) / 1000).seconds.toString(),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_NUMS),
                 modifier =
                     Modifier
                         .padding(8.dp),
@@ -567,17 +571,22 @@ fun PlaybackButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val selectedColor = MaterialTheme.colorScheme.border
+    val tokens = LocalAppDesignTokens.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Button(
         enabled = enabled,
         onClick = onClick,
         shape = ButtonDefaults.shape(CircleShape),
         colors =
             ButtonDefaults.colors(
-                containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
+                containerColor = Color(0x66000000),
+                contentColor = Color.White,
+                focusedContainerColor = tokens.accent,
+                focusedContentColor = tokens.onAccent,
             ),
         contentPadding = PaddingValues(buttonPadding),
+        interactionSource = interactionSource,
         modifier =
             modifier
                 .padding(buttonPadding)
@@ -588,7 +597,7 @@ fun PlaybackButton(
             modifier = Modifier.fillMaxSize(),
             painter = painterResource(iconRes),
             contentDescription = "",
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = if (focused) tokens.onAccent else Color.White,
         )
     }
 }
@@ -601,17 +610,22 @@ fun PlaybackFaButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val selectedColor = MaterialTheme.colorScheme.border
+    val tokens = LocalAppDesignTokens.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Button(
         enabled = enabled,
         onClick = onClick,
         shape = ButtonDefaults.shape(CircleShape),
         colors =
             ButtonDefaults.colors(
-                containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
+                containerColor = Color(0x66000000),
+                contentColor = Color.White,
+                focusedContainerColor = tokens.accent,
+                focusedContentColor = tokens.onAccent,
             ),
         contentPadding = PaddingValues(buttonPadding),
+        interactionSource = interactionSource,
         modifier =
             modifier
                 .padding(buttonPadding)
@@ -624,7 +638,7 @@ fun PlaybackFaButton(
             Text(
                 text = stringResource(iconRes),
                 fontFamily = FontAwesome,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (focused) tokens.onAccent else Color.White,
                 fontSize = 22.sp,
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -651,12 +665,16 @@ private fun BottomDialog(
             window.setDimAmount(0f) // Remove dimmed background of ongoing playback
         }
 
+        val tokens = LocalAppDesignTokens.current
+        val dialogShape = RoundedCornerShape(tokens.dialogCornerRadius)
         Box(
             modifier =
                 Modifier
                     .wrapContentSize()
                     .padding(8.dp)
-                    .background(Color.DarkGray),
+                    .background(tokens.elevatedSurface, dialogShape)
+                    .border(1.dp, tokens.subtleBorder, dialogShape)
+                    .padding(vertical = 6.dp),
         ) {
             Column(
                 modifier =

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 import com.github.damontecres.stashapp.ui.components.EditButton
 import com.github.damontecres.stashapp.ui.components.OCounterButton
 
@@ -51,6 +53,8 @@ fun PlayButtons(
     alwaysStartFromBeginning: Boolean,
     showEditButton: Boolean,
     modifier: Modifier = Modifier,
+    markerCount: Int = 0,
+    markersOnClick: (() -> Unit)? = null,
 ) {
     val firstFocus = remember { FocusRequester() }
     LazyRow(
@@ -74,6 +78,7 @@ fun PlayButtons(
                         .onFocusChanged(buttonOnFocusChanged)
                         .focusRequester(firstFocus)
                         .focusRequester(focusRequester),
+                    isPrimary = true,
                 )
             }
             item {
@@ -100,7 +105,30 @@ fun PlayButtons(
                         .onFocusChanged(buttonOnFocusChanged)
                         .focusRequester(firstFocus)
                         .focusRequester(focusRequester),
+                    isPrimary = true,
                 )
+            }
+        }
+        // Jump to Marker
+        if (markerCount > 0 && markersOnClick != null) {
+            item {
+                Button(
+                    onClick = markersOnClick,
+                    modifier =
+                        Modifier
+                            .onFocusChanged(buttonOnFocusChanged),
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Place,
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = stringResource(R.string.markers_count, markerCount),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
             }
         }
         // O-Counter
@@ -158,21 +186,40 @@ fun PlayButton(
     mode: PlaybackMode,
     playOnClick: (position: Long, mode: PlaybackMode) -> Unit,
     modifier: Modifier = Modifier,
+    isPrimary: Boolean = false,
 ) {
-    Button(
-        onClick = { playOnClick.invoke(resume, mode) },
-        modifier = modifier,
-        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-        )
-        Spacer(Modifier.size(8.dp))
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.titleSmall,
-        )
+    if (isPrimary) {
+        PrimaryActionButton(
+            onClick = { playOnClick.invoke(resume, mode) },
+            modifier = modifier,
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+    } else {
+        Button(
+            onClick = { playOnClick.invoke(resume, mode) },
+            modifier = modifier,
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
     }
 }
 

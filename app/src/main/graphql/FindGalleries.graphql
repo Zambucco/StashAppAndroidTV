@@ -78,3 +78,11 @@ mutation UpdateGallery($input: GalleryUpdateInput!) {
         ...GalleryData
     }
 }
+
+mutation DeleteGallery($input: GalleryDestroyInput!) {
+    galleryDestroy(input: $input)
+}
+
+mutation SetGalleryCover($input: GallerySetCoverInput!) {
+    setGalleryCover(input: $input)
+}

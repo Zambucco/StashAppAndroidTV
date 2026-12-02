@@ -124,6 +124,12 @@ configure<ApplicationExtension> {
                 signingConfig = signingConfigs.getByName("ci")
             }
         }
+        create("sideBySide") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     splits {
         abi {

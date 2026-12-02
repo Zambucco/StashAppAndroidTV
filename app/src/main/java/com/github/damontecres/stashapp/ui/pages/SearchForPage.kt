@@ -62,9 +62,11 @@ import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -199,24 +201,33 @@ fun SearchForPage(
             }
         }
 
-    var job: Job? = null
+    var searchJob by remember { mutableStateOf<Job?>(null) }
 
     fun search(query: String) {
-        job?.cancel()
-        if (query.isNotNullOrBlank()) {
-            job =
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isNotBlank()) {
+            searchJob =
                 scope.launch(LoggingCoroutineExceptionHandler(server, scope)) {
                     delay(searchDelay)
+                    if (!isActive) return@launch
                     results = SearchState.Pending
                     Log.v(TAG, "Starting search")
                     val items =
-                        queryEngine.find(
-                            dataType,
-                            FindFilterType(
-                                q = Optional.present(query),
-                                per_page = Optional.present(perPage),
-                            ),
-                        )
+                        try {
+                            withContext(Dispatchers.IO) {
+                                queryEngine.find(
+                                    dataType,
+                                    FindFilterType(
+                                        q = Optional.present(trimmed),
+                                        per_page = Optional.present(perPage),
+                                    ),
+                                )
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        }
+                    if (!isActive) return@launch
                     results =
                         if (items.isEmpty()) {
                             SearchState.NoResults
@@ -226,12 +237,12 @@ fun SearchForPage(
                                     uiConfig.readOnlyModeDisabled &&
                                     SearchForFragment.allowCreate(
                                         dataType,
-                                        query,
+                                        trimmed,
                                         items,
                                     )
                                 ) {
                                     val mutableItems = (items as List<Any>).toMutableList()
-                                    mutableItems.add(CreateNew(dataType, query))
+                                    mutableItems.add(CreateNew(dataType, trimmed))
                                     mutableItems
                                 } else {
                                     items

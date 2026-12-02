@@ -169,6 +169,7 @@ val slimScenePreview =
                 sprite = null,
                 caption = null,
             ),
+        captions = listOf(),
         scene_markers = listOf(),
         galleries = listOf(),
         studio = null,

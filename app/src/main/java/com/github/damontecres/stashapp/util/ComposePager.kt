@@ -20,6 +20,7 @@ class ComposePager<T : StashData>(
     private val scope: CoroutineScope,
     private val pageSize: Int = 25,
     cacheSize: Long = 8,
+    val generation: Long = 0L,
 ) : AbstractList<T?>() {
     private var items by mutableStateOf(ItemList<T>(0, pageSize, mapOf()))
     private var totalCount by mutableIntStateOf(-1)
@@ -32,6 +33,14 @@ class ComposePager<T : StashData>(
 
     suspend fun init() {
         totalCount = source.getCount()
+    }
+
+    suspend fun refresh() {
+        mutex.withLock {
+            cachedPages.invalidateAll()
+            totalCount = source.getCount()
+            items = ItemList(totalCount, pageSize, emptyMap())
+        }
     }
 
     override operator fun get(index: Int): T? {
@@ -83,6 +92,7 @@ class ComposePager<T : StashData>(
 
         if (filter != other.filter) return false
         if (pageSize != other.pageSize) return false
+        if (generation != other.generation) return false
 
         return true
     }
@@ -90,6 +100,7 @@ class ComposePager<T : StashData>(
     override fun hashCode(): Int {
         var result = filter.hashCode()
         result = 31 * result + pageSize
+        result = 31 * result + generation.hashCode()
         return result
     }
 

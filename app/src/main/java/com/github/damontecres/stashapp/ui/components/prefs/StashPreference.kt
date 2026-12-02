@@ -21,6 +21,8 @@ import com.github.damontecres.stashapp.proto.StashPreferences
 import com.github.damontecres.stashapp.proto.StreamChoice
 import com.github.damontecres.stashapp.proto.TabType
 import com.github.damontecres.stashapp.proto.ThemeStyle
+import com.github.damontecres.stashapp.util.CARD_SIZE_COLUMNS
+import com.github.damontecres.stashapp.util.DEFAULT_CARD_SIZE_COLUMNS
 import com.github.damontecres.stashapp.util.StashDreamService
 import com.github.damontecres.stashapp.util.cacheDurationPrefToDuration
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
@@ -129,10 +131,13 @@ sealed interface StashPreference<T> {
             StashChoicePreference<Int>(
                 title = R.string.card_size_title,
                 prefKey = R.string.pref_key_card_size,
-                defaultValue = 5,
+                defaultValue = DEFAULT_CARD_SIZE_COLUMNS,
                 displayValues = R.array.card_sizes,
-                indexToValue = { listOf(7, 6, 5, 4, 3)[it] },
-                valueToIndex = { listOf(7, 6, 5, 4, 3).indexOf(it) },
+                indexToValue = { CARD_SIZE_COLUMNS[it] },
+                valueToIndex = {
+                    CARD_SIZE_COLUMNS.indexOf(it).takeIf { idx -> idx >= 0 }
+                        ?: CARD_SIZE_COLUMNS.indexOf(DEFAULT_CARD_SIZE_COLUMNS)
+                },
                 getter = { it.interfacePreferences.cardSize },
                 setter = { prefs, value ->
                     prefs.updateInterfacePreferences { cardSize = value }
@@ -1223,7 +1228,7 @@ sealed interface StashPreference<T> {
             StashStringPreference(
                 title = R.string.update_url,
                 prefKey = R.string.pref_key_update_url,
-                defaultValue = "https://api.github.com/repos/damontecres/StashAppAndroidTV/releases/latest",
+                defaultValue = "https://api.github.com/repos/Zambucco/StashAppAndroidTV/releases/latest",
                 getter = { it.updatePreferences.updateUrl },
                 setter = { prefs, value ->
                     prefs.updateUpdatePreferences { updateUrl = value }
