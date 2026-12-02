@@ -74,6 +74,7 @@ import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.UpdateChecker
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.preferences
+import com.github.damontecres.stashapp.util.updateInterfacePreferences
 import com.mikepenz.markdown.m3.Markdown
 import kotlinx.coroutines.launch
 
@@ -93,6 +94,7 @@ val basicPreferences =
                 StashPreference.ReadOnlyMode,
                 StashPreference.CardSize,
                 StashPreference.PlayVideoPreviews,
+                StashPreference.SidebarTabs,
                 StashPreference.MoreUiSettings,
             ),
         ),
@@ -154,7 +156,7 @@ val uiPreferences =
         ),
         PreferenceGroup(
             R.string.show_hide_tabs,
-            StashPreference.TabPrefs,
+            listOf(StashPreference.SidebarTabs) + StashPreference.TabPrefs,
         ),
     )
 
@@ -317,6 +319,7 @@ fun PreferencesContent(
 
     var showScreensaverFilterDialog by remember { mutableStateOf(false) }
     var showChangelogDialog by remember { mutableStateOf(false) }
+    var showSidebarTabsDialog by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
         visible = visible,
@@ -413,6 +416,24 @@ fun PreferencesContent(
                                         }
                                     },
                                     summary = installedVersion.toString(),
+                                    interactionSource = interactionSource,
+                                    modifier =
+                                        Modifier
+                                            .ifElse(
+                                                groupIndex == focusedIndex.first && prefIndex == focusedIndex.second,
+                                                Modifier.focusRequester(focusRequester),
+                                            ),
+                                )
+                            }
+
+                            StashPreference.SidebarTabs -> {
+                                ClickPreference(
+                                    title = stringResource(R.string.sidebar_tabs),
+                                    summary = stringResource(R.string.sidebar_tabs_summary),
+                                    onClick = {
+                                        if (movementSounds) playOnClickSound(context)
+                                        showSidebarTabsDialog = true
+                                    },
                                     interactionSource = interactionSource,
                                     modifier =
                                         Modifier
@@ -606,6 +627,26 @@ fun PreferencesContent(
         if (showChangelogDialog) {
             ChangelogDialog(
                 onDismissRequest = { showChangelogDialog = false },
+            )
+        }
+        if (showSidebarTabsDialog) {
+            SidebarTabsDialog(
+                savedKeys = preferences.interfacePreferences.sidebarTabsList,
+                customized = preferences.interfacePreferences.sidebarTabsCustomized,
+                onSave = { newKeys ->
+                    scope.launch(StashCoroutineExceptionHandler()) {
+                        preferences =
+                            context.preferences.updateData { prefs ->
+                                prefs.updateInterfacePreferences {
+                                    clearSidebarTabs()
+                                    addAllSidebarTabs(newKeys)
+                                    sidebarTabsCustomized = true
+                                }
+                            }
+                        showSidebarTabsDialog = false
+                    }
+                },
+                onDismissRequest = { showSidebarTabsDialog = false },
             )
         }
     }

@@ -316,6 +316,13 @@ sealed interface StashPreference<T> {
                 getter = { },
                 setter = { prefs, _ -> prefs },
             )
+        val SidebarTabs =
+            StashClickablePreference(
+                title = R.string.sidebar_tabs,
+                summary = R.string.sidebar_tabs_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
 
         val SendLogs =
             StashClickablePreference(

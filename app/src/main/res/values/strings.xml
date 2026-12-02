@@ -336,5 +336,13 @@
     <string name="changelog">Changelog</string>
     <string name="changelog_summary">View release notes</string>
     <string name="close">Close</string>
+    <string name="sidebar_tabs">Sidebar Tabs</string>
+    <string name="sidebar_tabs_summary">Reorder or show/hide sidebar navigation tabs</string>
+    <string name="sidebar_tab_shown">Shown</string>
+    <string name="sidebar_tab_hidden">Hidden</string>
+    <string name="sidebar_tab_required">Always</string>
+    <string name="sidebar_tab_move_up">Move up</string>
+    <string name="sidebar_tab_move_down">Move down</string>
+    <string name="reset_defaults">Reset</string>
 
 </resources>

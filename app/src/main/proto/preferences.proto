@@ -44,6 +44,9 @@ message InterfacePreferences {
   bool page_with_remote_buttons = 21;
 
   bool dpad_skip_indicator = 22;
+
+  repeated string sidebar_tabs = 23;
+  bool sidebar_tabs_customized = 24;
 }
 
 enum TabType {

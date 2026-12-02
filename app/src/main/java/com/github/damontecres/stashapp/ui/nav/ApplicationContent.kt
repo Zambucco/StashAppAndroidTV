@@ -126,16 +126,12 @@ fun ApplicationContent(
         }
 
     val pages =
-        buildList {
-            add(DrawerPage.SearchPage)
-            add(DrawerPage.HomePage)
-            addAll(
-                DataType.entries
-                    .filter { server.serverPreferences.showMenuItem(it) }
-                    .map { DrawerPage.DataTypePage(it) },
+        remember(preferences.interfacePreferences, server.serverPreferences) {
+            resolveSidebarDrawerPages(
+                savedKeys = preferences.interfacePreferences.sidebarTabsList,
+                customized = preferences.interfacePreferences.sidebarTabsCustomized,
+                showDataType = { server.serverPreferences.showMenuItem(it) },
             )
-            add(DrawerPage.UtilitiesPage)
-            add(DrawerPage.SettingPage)
         }
     val defaultSelection: DrawerPage = DrawerPage.HomePage
     var selectedScreen by rememberSaveable { mutableStateOf<DrawerPage?>(defaultSelection) }

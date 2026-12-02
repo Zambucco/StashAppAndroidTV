@@ -18,6 +18,7 @@ import com.github.damontecres.stashapp.proto.StreamChoice
 import com.github.damontecres.stashapp.proto.TabPreferences
 import com.github.damontecres.stashapp.proto.UpdatePreferences
 import com.github.damontecres.stashapp.ui.components.prefs.StashPreference
+import com.github.damontecres.stashapp.ui.nav.DEFAULT_SIDEBAR_TABS
 import com.google.protobuf.InvalidProtocolBufferException
 import java.io.InputStream
 import java.io.OutputStream
@@ -56,6 +57,8 @@ object StashPreferencesSerializer : Serializer<StashPreferences> {
                             videoPreviewAudio = StashPreference.PlayCardAudio.defaultValue
                             pageWithRemoteButtons = StashPreference.PageRemoteButtons.defaultValue
                             dpadSkipIndicator = StashPreference.DPadSkipIndicator.defaultValue
+                            addAllSidebarTabs(DEFAULT_SIDEBAR_TABS.map { it.key })
+                            sidebarTabsCustomized = false
                             tabPreferences =
                                 TabPreferences
                                     .newBuilder()

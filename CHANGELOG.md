@@ -3,6 +3,14 @@
 All notable changes to **Stashoid** are documented in this file.
 New releases automatically publish matching sections to GitHub Releases and bundle this changelog inside the app under **Preferences → About → Changelog**.
 
+## [1.0.2] - 2026-12-02
+
+### Added
+- **Sidebar Tabs Editor**: Added **Sidebar Tabs** in Settings (Basic Interface and Show/Hide Tabs) to reorder sidebar navigation tabs and toggle which tabs appear.
+
+### Changed
+- **Default Sidebar Layout**: Ordered default sidebar tabs as **Search, Home, Scenes, Galleries, Performers, Studios, Tags, Groups, Utilities, Settings**, hiding **Images** by default (can be re-enabled anytime in Settings).
+
 ## [1.0.1] - 2026-12-02
 
 ### Changed

@@ -90,8 +90,9 @@ fun NavDrawer(
 
     // If the page is not currently visible, scroll the list so that it is
     LaunchedEffect(selectedScreen) {
-        if (visiblePages[selectedScreen] == false) {
-            listState.animateScrollToItem(pages.indexOf(selectedScreen))
+        val selectedIndex = pages.indexOf(selectedScreen)
+        if (selectedIndex >= 0 && visiblePages[selectedScreen] == false) {
+            listState.animateScrollToItem(selectedIndex)
         }
     }
 
@@ -131,7 +132,7 @@ fun NavDrawer(
                         .focusProperties {
                             onExit = {
                                 val selectedIndex = pages.indexOf(selectedScreen)
-                                if (selectedIndex !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
+                                if (selectedIndex >= 0 && selectedIndex !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
                                     scope.launch(StashCoroutineExceptionHandler()) {
                                         listState.animateScrollToItem(selectedIndex)
                                     }
