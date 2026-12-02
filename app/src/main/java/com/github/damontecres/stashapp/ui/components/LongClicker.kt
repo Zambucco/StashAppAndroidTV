@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -29,11 +30,13 @@ import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.api.fragment.GalleryData
+import com.github.damontecres.stashapp.api.fragment.GroupData
 import com.github.damontecres.stashapp.api.fragment.ImageData
 import com.github.damontecres.stashapp.api.fragment.MarkerData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StashData
+import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.filter.extractTitle
@@ -268,6 +271,8 @@ private fun extractPickedId(item: StashData): String? =
         is PerformerData -> item.id
         is GalleryData -> item.id
         is SlimSceneData -> item.id
+        is GroupData -> item.id
+        is StudioData -> item.id
         else -> null
     }
 
@@ -645,6 +650,159 @@ class DefaultLongClicker(
                             ),
                         )
                     }
+                    add(
+                        DialogItem(
+                            context.getString(R.string.rc_edit_scene),
+                            Icons.Default.Edit,
+                        ) {
+                            onLongClick.invoke(
+                                DialogParams(
+                                    fromLongClick = false,
+                                    title = "${context.getString(R.string.rc_edit_scene)} — $title",
+                                    items =
+                                        buildList {
+                                            if (onOpenPicker != null) {
+                                                add(
+                                                    DialogItem(
+                                                        onClick = {
+                                                            onOpenPicker.invoke(
+                                                                RightClickPickerRequest(
+                                                                    dataType = DataType.STUDIO,
+                                                                    title = "${context.getString(R.string.set_studio)} — $title",
+                                                                    allowCreate = true,
+                                                                ) { picked ->
+                                                                    val studio = picked as? StudioData ?: return@RightClickPickerRequest
+                                                                    launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                                        MutationEngine(server).setStudioOnScene(item.id, studio.id)
+                                                                        context.getString(R.string.rc_studio_updated, studio.name)
+                                                                    }
+                                                                },
+                                                            )
+                                                        },
+                                                        headlineContent = {
+                                                            Text(context.getString(R.string.set_studio))
+                                                        },
+                                                        leadingContent = {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.default_studio),
+                                                                contentDescription = context.getString(R.string.set_studio),
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        },
+                                                    ),
+                                                )
+                                                add(
+                                                    addRelationMenuItem(
+                                                        context = context,
+                                                        label = context.getString(R.string.add_group),
+                                                        leadingContent = {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.default_group),
+                                                                contentDescription = context.getString(R.string.add_group),
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        },
+                                                        dataType = DataType.GROUP,
+                                                        pickerTitle = "${context.getString(R.string.add_group)} — $title",
+                                                        fetchExistingIds = { qe ->
+                                                            qe.getScene(item.id)?.groups?.map { it.group.groupData.id }
+                                                                ?: emptyList()
+                                                        },
+                                                        applyUpdatedIds = { me, ids ->
+                                                            me.setGroupsOnScene(item.id, ids)
+                                                        },
+                                                    ),
+                                                )
+                                            }
+                                            add(
+                                                DialogItem(
+                                                    onClick = {
+                                                        onLongClick.invoke(
+                                                            DialogParams(
+                                                                fromLongClick = false,
+                                                                title = context.getString(R.string.confirm_delete_scene, title),
+                                                                items =
+                                                                    listOf(
+                                                                        DialogItem(
+                                                                            context.getString(R.string.stashapp_actions_cancel),
+                                                                            Icons.Default.Clear,
+                                                                        ) {},
+                                                                        DialogItem(
+                                                                            onClick = {
+                                                                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                                                    val ok =
+                                                                                        MutationEngine(server).deleteScene(
+                                                                                            sceneId = item.id,
+                                                                                            deleteFiles = false,
+                                                                                            deleteGenerated = true,
+                                                                                        )
+                                                                                    if (!ok) {
+                                                                                        throw IllegalStateException(
+                                                                                            context.getString(R.string.error_deleting_scene),
+                                                                                        )
+                                                                                    }
+                                                                                    context.getString(R.string.stashapp_actions_delete) + ": $title"
+                                                                                }
+                                                                            },
+                                                                            headlineContent = {
+                                                                                Text(context.getString(R.string.delete_keep_files))
+                                                                            },
+                                                                            leadingContent = {
+                                                                                Icon(
+                                                                                    imageVector = Icons.Default.Delete,
+                                                                                    contentDescription = context.getString(R.string.delete_keep_files),
+                                                                                )
+                                                                            },
+                                                                        ),
+                                                                        DialogItem(
+                                                                            onClick = {
+                                                                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                                                    val ok =
+                                                                                        MutationEngine(server).deleteScene(
+                                                                                            sceneId = item.id,
+                                                                                            deleteFiles = true,
+                                                                                            deleteGenerated = true,
+                                                                                        )
+                                                                                    if (!ok) {
+                                                                                        throw IllegalStateException(
+                                                                                            context.getString(R.string.error_deleting_scene),
+                                                                                        )
+                                                                                    }
+                                                                                    context.getString(R.string.stashapp_actions_delete) + ": $title"
+                                                                                }
+                                                                            },
+                                                                            headlineContent = {
+                                                                                Text(context.getString(R.string.delete_with_files))
+                                                                            },
+                                                                            leadingContent = {
+                                                                                Icon(
+                                                                                    imageVector = Icons.Default.Delete,
+                                                                                    contentDescription = context.getString(R.string.delete_with_files),
+                                                                                    tint = Color.Red,
+                                                                                )
+                                                                            },
+                                                                        ),
+                                                                    ),
+                                                            ),
+                                                        )
+                                                    },
+                                                    headlineContent = {
+                                                        Text(context.getString(R.string.delete_scene))
+                                                    },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = context.getString(R.string.delete_scene),
+                                                            tint = Color.Red,
+                                                        )
+                                                    },
+                                                ),
+                                            )
+                                        },
+                                ),
+                            )
+                        },
+                    )
                 }
                 if (item is PerformerData &&
                     server != null &&

@@ -326,5 +326,10 @@
     <string name="rc_choose_gallery">Choose Another Gallery…</string>
     <string name="rc_added_to_entity">Added %1$s</string>
     <string name="rc_already_linked">%1$s already linked</string>
+    <string name="rc_edit_scene">Edit Scene…</string>
+    <string name="rc_studio_updated">Studio set to %1$s</string>
+    <string name="delete_scene">Delete Scene</string>
+    <string name="confirm_delete_scene">Delete scene \"%1$s\"?</string>
+    <string name="error_deleting_scene">Error deleting scene</string>
 
 </resources>
