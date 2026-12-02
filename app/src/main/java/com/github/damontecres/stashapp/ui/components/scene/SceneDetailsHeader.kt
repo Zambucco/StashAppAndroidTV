@@ -102,7 +102,6 @@ fun SceneDetailsHeader(
         modifier =
             modifier
                 .fillMaxWidth()
-//                .fillMaxHeight(.33f)
                 .height(460.dp)
                 .bringIntoViewRequester(bringIntoViewRequester),
     ) {
@@ -112,7 +111,7 @@ fun SceneDetailsHeader(
                 model = scene.paths.screenshot,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.TopEnd,
+                alignment = Alignment.TopCenter,
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -122,9 +121,10 @@ fun SceneDetailsHeader(
                                 Brush.verticalGradient(
                                     colorStops =
                                         arrayOf(
-                                            0f to gradientColor.copy(alpha = 0.22f),
-                                            0.42f to gradientColor.copy(alpha = 0.55f),
-                                            0.85f to gradientColor.copy(alpha = 0.94f),
+                                            0f to Color.Transparent,
+                                            0.48f to Color.Transparent,
+                                            0.68f to gradientColor.copy(alpha = 0.62f),
+                                            0.88f to gradientColor.copy(alpha = 0.94f),
                                             1f to gradientColor,
                                         ),
                                     startY = 0f,
@@ -134,10 +134,8 @@ fun SceneDetailsHeader(
                                 Brush.horizontalGradient(
                                     colorStops =
                                         arrayOf(
-                                            0f to gradientColor,
-                                            0.38f to gradientColor.copy(alpha = 0.88f),
-                                            0.68f to gradientColor.copy(alpha = 0.48f),
-                                            1f to Color.Transparent,
+                                            0f to gradientColor.copy(alpha = 0.35f),
+                                            0.22f to Color.Transparent,
                                         ),
                                     startX = 0f,
                                     endX = size.width,
@@ -146,8 +144,14 @@ fun SceneDetailsHeader(
                         },
             )
         }
-        Column(modifier = Modifier.ifElse(isTvDevice, Modifier.fillMaxWidth(0.8f))) {
-            if (isTvDevice) Spacer(modifier = Modifier.height(60.dp))
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 24.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             SceneDetailsHeaderInfo(
                 scene = scene,
                 studio = studio,
@@ -158,32 +162,72 @@ fun SceneDetailsHeader(
                 onRatingChange = onRatingChange,
                 bringIntoViewRequester = bringIntoViewRequester,
                 removeLongClicker = removeLongClicker,
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 showRatingBar = showRatingBar,
                 markerCount = markerCount,
+                showMetadataBar = !isTvDevice,
+                compactLayout = isTvDevice,
             )
-            // Playback controls
-            PlayButtons(
-                resumePosition = scene.resume_position ?: 0,
-                oCount = oCount,
-                playOnClick = playOnClick,
-                editOnClick = editOnClick,
-                moreOnClick = moreOnClick,
-                oCounterOnClick = oCounterOnClick,
-                oCounterOnLongClick = oCounterOnLongClick,
-                focusRequester = focusRequester,
-                buttonOnFocusChanged = {
-                    if (it.isFocused) {
-                        scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
-                    }
-                },
-                alwaysStartFromBeginning = alwaysStartFromBeginning,
-                showEditButton = showEditButton,
-                sfwMode = uiConfig.sfwMode,
-                modifier = Modifier.padding(vertical = 16.dp),
-                markerCount = markerCount,
-                markersOnClick = markersOnClick,
-            )
+            // Playback controls (+ Metadata bar alongside on TV)
+            if (isTvDevice) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayButtons(
+                        resumePosition = scene.resume_position ?: 0,
+                        oCount = oCount,
+                        playOnClick = playOnClick,
+                        editOnClick = editOnClick,
+                        moreOnClick = moreOnClick,
+                        oCounterOnClick = oCounterOnClick,
+                        oCounterOnLongClick = oCounterOnLongClick,
+                        focusRequester = focusRequester,
+                        buttonOnFocusChanged = {
+                            if (it.isFocused) {
+                                scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                            }
+                        },
+                        alwaysStartFromBeginning = alwaysStartFromBeginning,
+                        showEditButton = showEditButton,
+                        sfwMode = uiConfig.sfwMode,
+                        modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp),
+                        markerCount = markerCount,
+                        markersOnClick = markersOnClick,
+                    )
+                    SceneMetadataBar(
+                        scene = scene,
+                        studio = studio,
+                        uiConfig = uiConfig,
+                        itemOnClick = itemOnClick,
+                        bringIntoViewRequester = bringIntoViewRequester,
+                        removeLongClicker = removeLongClicker,
+                    )
+                }
+            } else {
+                PlayButtons(
+                    resumePosition = scene.resume_position ?: 0,
+                    oCount = oCount,
+                    playOnClick = playOnClick,
+                    editOnClick = editOnClick,
+                    moreOnClick = moreOnClick,
+                    oCounterOnClick = oCounterOnClick,
+                    oCounterOnLongClick = oCounterOnLongClick,
+                    focusRequester = focusRequester,
+                    buttonOnFocusChanged = {
+                        if (it.isFocused) {
+                            scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                        }
+                    },
+                    alwaysStartFromBeginning = alwaysStartFromBeginning,
+                    showEditButton = showEditButton,
+                    sfwMode = uiConfig.sfwMode,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    markerCount = markerCount,
+                    markersOnClick = markersOnClick,
+                )
+            }
         }
     }
 }
@@ -202,196 +246,298 @@ fun SceneDetailsHeaderInfo(
     modifier: Modifier = Modifier,
     showRatingBar: Boolean = true,
     markerCount: Int = 0,
+    showMetadataBar: Boolean = true,
+    compactLayout: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val tokens = LocalAppDesignTokens.current
     val textShadow =
         remember {
             Shadow(
-                color = Color.Black.copy(alpha = 0.8f),
+                color = Color.Black.copy(alpha = 0.85f),
                 offset = Offset(0f, 2f),
                 blurRadius = 6f,
             )
         }
+    val file = scene.files.firstOrNull()?.videoFile
+
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compactLayout) 4.dp else 6.dp),
     ) {
         // Title
         Text(
             text = scene.titleOrFilename ?: "",
             color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.displayMedium.copy(shadow = textShadow),
-            maxLines = 2,
+            style =
+                (if (compactLayout) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium)
+                    .copy(shadow = textShadow),
+            maxLines = if (compactLayout) 1 else 2,
             overflow = TextOverflow.Ellipsis,
         )
 
-        Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            // Rating
-            if (showRatingBar) {
-                Rating100(
-                    rating100 = rating100,
-                    uiConfig = uiConfig,
-                    onRatingChange = onRatingChange,
-                    enabled = true,
-                    modifier =
-                        Modifier
-                            .height(ratingBarHeight)
-                            .padding(start = 12.dp),
-                )
-            }
-            // Quick info
-            val file = scene.files.firstOrNull()?.videoFile
+        if (compactLayout) {
             Row(
-                modifier = Modifier.padding(top = 4.dp, start = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DotSeparatedRow(
-                    textStyle =
-                        MaterialTheme.typography.titleMedium.copy(
+                if (showRatingBar) {
+                    Rating100(
+                        rating100 = rating100,
+                        uiConfig = uiConfig,
+                        onRatingChange = onRatingChange,
+                        enabled = true,
+                        modifier = Modifier.height(ratingBarHeight),
+                    )
+                }
+                SceneQuickInfoRow(
+                    date = scene.date,
+                    duration = file?.let { durationToString(it.duration) },
+                    resolution = file?.resolutionName(),
+                    markerCount = markerCount,
+                    textShadow = textShadow,
+                    accentColor = tokens.accent,
+                )
+                val detailsText = scene.details
+                if (!detailsText.isNullOrBlank()) {
+                    SceneDescriptionChip(
+                        details = detailsText,
+                        uiConfig = uiConfig,
+                        detailsOnClick = detailsOnClick,
+                        bringIntoViewRequester = bringIntoViewRequester,
+                        textShadow = textShadow,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (showRatingBar) {
+                    Rating100(
+                        rating100 = rating100,
+                        uiConfig = uiConfig,
+                        onRatingChange = onRatingChange,
+                        enabled = true,
+                        modifier =
+                            Modifier
+                                .height(ratingBarHeight)
+                                .padding(start = 12.dp),
+                    )
+                }
+                SceneQuickInfoRow(
+                    date = scene.date,
+                    duration = file?.let { durationToString(it.duration) },
+                    resolution = file?.resolutionName(),
+                    markerCount = markerCount,
+                    textShadow = textShadow,
+                    accentColor = tokens.accent,
+                    modifier = Modifier.padding(top = 4.dp, start = 8.dp),
+                )
+                val detailsText = scene.details
+                if (!detailsText.isNullOrBlank()) {
+                    SceneDescriptionChip(
+                        details = detailsText,
+                        uiConfig = uiConfig,
+                        detailsOnClick = detailsOnClick,
+                        bringIntoViewRequester = bringIntoViewRequester,
+                        textShadow = textShadow,
+                        maxLines = 3,
+                    )
+                }
+            }
+        }
+
+        if (showMetadataBar) {
+            SceneMetadataBar(
+                scene = scene,
+                studio = studio,
+                uiConfig = uiConfig,
+                itemOnClick = itemOnClick,
+                bringIntoViewRequester = bringIntoViewRequester,
+                removeLongClicker = removeLongClicker,
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SceneQuickInfoRow(
+    date: String?,
+    duration: String?,
+    resolution: CharSequence?,
+    markerCount: Int,
+    textShadow: Shadow,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DotSeparatedRow(
+            textStyle =
+                MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFeatureSettings = TABULAR_NUMS,
+                    shadow = textShadow,
+                ),
+            texts = listOfNotNullOrBlank(date, duration, resolution),
+        )
+        if (markerCount > 0) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Place,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = stringResource(R.string.markers_count, markerCount),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
                             fontFeatureSettings = TABULAR_NUMS,
                             shadow = textShadow,
                         ),
-                    texts =
-                        listOfNotNullOrBlank(
-                            scene.date,
-                            file?.let { durationToString(it.duration) },
-                            file?.resolutionName(),
-                        ),
                 )
-                if (markerCount > 0) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Place,
-                            contentDescription = null,
-                            tint = tokens.accent,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.markers_count, markerCount),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style =
-                                MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFeatureSettings = TABULAR_NUMS,
-                                    shadow = textShadow,
-                                ),
-                        )
-                    }
-                }
             }
-            // Description
-            if (scene.details.isNotNullOrBlank()) {
-                val interactionSource = remember { MutableInteractionSource() }
-                val isFocused = interactionSource.collectIsFocusedAsState().value
-                val descShape = RoundedCornerShape(tokens.buttonCornerRadius)
-                val bgColor =
-                    if (isFocused) {
-                        tokens.elevatedSurface
-                    } else {
-                        tokens.drawerBackground.copy(alpha = 0.45f)
+        }
+    }
+}
+
+@Composable
+private fun SceneDescriptionChip(
+    details: String,
+    uiConfig: ComposeUiConfig,
+    detailsOnClick: () -> Unit,
+    bringIntoViewRequester: BringIntoViewRequester,
+    textShadow: Shadow,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tokens = LocalAppDesignTokens.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused = interactionSource.collectIsFocusedAsState().value
+    val descShape = RoundedCornerShape(tokens.buttonCornerRadius)
+    val bgColor =
+        if (isFocused) {
+            tokens.elevatedSurface
+        } else {
+            tokens.drawerBackground.copy(alpha = 0.50f)
+        }
+    Box(
+        modifier =
+            modifier
+                .background(bgColor, shape = descShape)
+                .ifElse(
+                    isFocused,
+                    Modifier.border(1.5.dp, tokens.focusBorder, descShape),
+                ).onFocusChanged {
+                    if (it.isFocused) {
+                        scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
                     }
-                Box(
+                }.playSoundOnFocus(uiConfig.playSoundOnFocus)
+                .clickable(
+                    enabled = true,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                ) {
+                    if (uiConfig.playSoundOnFocus) playOnClickSound(context)
+                    detailsOnClick.invoke()
+                },
+    ) {
+        Text(
+            text = details,
+            style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun SceneMetadataBar(
+    scene: FullSceneData,
+    studio: StudioData?,
+    uiConfig: ComposeUiConfig,
+    itemOnClick: ItemOnClicker<Any>,
+    bringIntoViewRequester: BringIntoViewRequester,
+    removeLongClicker: LongClicker<Any>,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val tokens = LocalAppDesignTokens.current
+    val metaBarShape = RoundedCornerShape(tokens.buttonCornerRadius)
+    Box(
+        modifier =
+            modifier
+                .wrapContentWidth()
+                .background(
+                    color = tokens.drawerBackground.copy(alpha = 0.84f),
+                    shape = metaBarShape,
+                ).border(
+                    width = 1.dp,
+                    color = tokens.subtleBorder.copy(alpha = 0.7f),
+                    shape = metaBarShape,
+                ).padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (studio != null) {
+                TitleValueText(
+                    stringResource(R.string.stashapp_studio),
+                    studio.name,
+                    playSoundOnFocus = uiConfig.playSoundOnFocus,
                     modifier =
-                        Modifier
-                            .background(bgColor, shape = descShape)
-                            .ifElse(
-                                isFocused,
-                                Modifier.border(1.5.dp, tokens.focusBorder, descShape),
-                            ).onFocusChanged {
-                                if (it.isFocused) {
-                                    scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
-                                }
-                            }.playSoundOnFocus(uiConfig.playSoundOnFocus)
-                            .clickable(
-                                enabled = true,
-                                interactionSource = interactionSource,
-                                indication = LocalIndication.current,
-                            ) {
-                                if (uiConfig.playSoundOnFocus) playOnClickSound(context)
-                                detailsOnClick.invoke()
-                            },
-                ) {
-                    Text(
-                        text = scene.details,
-                        style = MaterialTheme.typography.bodyLarge.copy(shadow = textShadow),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(8.dp),
-                    )
-                }
+                        Modifier.onFocusChanged {
+                            if (it.isFocused) {
+                                scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                            }
+                        },
+                    onClick = {
+                        itemOnClick.onClick(studio, null)
+                    },
+                    onLongClick = {
+                        removeLongClicker.longClick(studio, null)
+                    },
+                )
             }
-            // Key-Values in a translucent theme-tinted metadata bar for high legibility
-            val metaBarShape = RoundedCornerShape(tokens.buttonCornerRadius)
-            Box(
-                modifier =
-                    Modifier
-                        .padding(top = 8.dp, start = 8.dp)
-                        .wrapContentWidth()
-                        .background(
-                            color = tokens.drawerBackground.copy(alpha = 0.82f),
-                            shape = metaBarShape,
-                        ).border(
-                            width = 1.dp,
-                            color = tokens.subtleBorder.copy(alpha = 0.7f),
-                            shape = metaBarShape,
-                        ).padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (studio != null) {
-                        TitleValueText(
-                            stringResource(R.string.stashapp_studio),
-                            studio.name,
-                            playSoundOnFocus = uiConfig.playSoundOnFocus,
-                            modifier =
-                                Modifier.onFocusChanged {
-                                    if (it.isFocused) {
-                                        scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
-                                    }
-                                },
-                            onClick = {
-                                itemOnClick.onClick(studio, null)
-                            },
-                            onLongClick = {
-                                removeLongClicker.longClick(studio, null)
-                            },
-                        )
-                    }
-                    if (scene.code.isNotNullOrBlank()) {
-                        TitleValueText(
-                            stringResource(R.string.stashapp_scene_code),
-                            scene.code,
-                        )
-                    }
-                    if (scene.director.isNotNullOrBlank()) {
-                        TitleValueText(
-                            stringResource(R.string.stashapp_director),
-                            scene.director,
-                        )
-                    }
-                    TitleValueText(
-                        stringResource(R.string.stashapp_play_count),
-                        (scene.play_count ?: 0).toString(),
-                    )
-                    TitleValueText(
-                        stringResource(R.string.stashapp_play_duration),
-                        durationToString(scene.play_duration ?: 0.0),
-                    )
-                }
+            if (scene.code.isNotNullOrBlank()) {
+                TitleValueText(
+                    stringResource(R.string.stashapp_scene_code),
+                    scene.code,
+                )
             }
+            if (scene.director.isNotNullOrBlank()) {
+                TitleValueText(
+                    stringResource(R.string.stashapp_director),
+                    scene.director,
+                )
+            }
+            TitleValueText(
+                stringResource(R.string.stashapp_play_count),
+                (scene.play_count ?: 0).toString(),
+            )
+            TitleValueText(
+                stringResource(R.string.stashapp_play_duration),
+                durationToString(scene.play_duration ?: 0.0),
+            )
         }
     }
 }
