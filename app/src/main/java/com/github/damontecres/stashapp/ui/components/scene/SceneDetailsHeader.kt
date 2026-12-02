@@ -250,6 +250,7 @@ fun SceneDetailsHeaderInfo(
     compactLayout: Boolean = false,
 ) {
     val tokens = LocalAppDesignTokens.current
+    val scope = rememberCoroutineScope()
     val textShadow =
         remember {
             Shadow(
@@ -264,32 +265,44 @@ fun SceneDetailsHeaderInfo(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(if (compactLayout) 4.dp else 6.dp),
     ) {
-        // Title
-        Text(
-            text = scene.titleOrFilename ?: "",
-            color = MaterialTheme.colorScheme.onSurface,
-            style =
-                (if (compactLayout) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium)
-                    .copy(shadow = textShadow),
-            maxLines = if (compactLayout) 1 else 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-
         if (compactLayout) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = scene.titleOrFilename ?: "",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.displaySmall.copy(shadow = textShadow),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 if (showRatingBar) {
                     Rating100(
                         rating100 = rating100,
                         uiConfig = uiConfig,
                         onRatingChange = onRatingChange,
                         enabled = true,
-                        modifier = Modifier.height(ratingBarHeight),
+                        modifier =
+                            Modifier
+                                .height(ratingBarHeight)
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        scope.launch(StashCoroutineExceptionHandler()) {
+                                            bringIntoViewRequester.bringIntoView()
+                                        }
+                                    }
+                                },
                     )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 SceneQuickInfoRow(
                     date = scene.date,
                     duration = file?.let { durationToString(it.duration) },
@@ -312,6 +325,14 @@ fun SceneDetailsHeaderInfo(
                 }
             }
         } else {
+            // Title
+            Text(
+                text = scene.titleOrFilename ?: "",
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.displayMedium.copy(shadow = textShadow),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
