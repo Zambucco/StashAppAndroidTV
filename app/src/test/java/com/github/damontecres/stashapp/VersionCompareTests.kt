@@ -77,6 +77,19 @@ class VersionCompareTests {
     fun testStashoidVersionCompatibility() {
         val v100 = Version.fromString("1.0.0")
         Assert.assertTrue(v100.isGreaterThan(Version.fromString("0.9.1-22-g4916873e")))
-        Assert.assertTrue(Version.isServerSupportedByAppVersion(Version.V0_30_0, v100))
+        Assert.assertTrue(Version.isServerSupportedByAppVersion(Version.V0_31_0, v100))
+        Assert.assertTrue(Version.isServerSupportedByAppVersion(Version.fromString("v0.31.1"), v100))
+        Assert.assertFalse(Version.isServerSupportedByAppVersion(Version.V0_30_0, v100))
+        Assert.assertFalse(Version.isServerSupportedByAppVersion(Version.fromString("v0.30.1"), v100))
+    }
+
+    @Test
+    fun testMinimumStashVersion() {
+        Assert.assertEquals(Version.V0_31_0, Version.MINIMUM_STASH_VERSION)
+        Assert.assertTrue(Version.isStashVersionSupported(Version.fromString("v0.31.0")))
+        Assert.assertTrue(Version.isStashVersionSupported(Version.fromString("v0.31.1")))
+        Assert.assertTrue(Version.isStashVersionSupported(Version.fromString("v0.31.1-5-gabcdef12")))
+        Assert.assertFalse(Version.isStashVersionSupported(Version.fromString("v0.30.1")))
+        Assert.assertFalse(Version.isStashVersionSupported(null))
     }
 }

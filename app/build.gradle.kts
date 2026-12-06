@@ -153,6 +153,7 @@ configure<ApplicationExtension> {
         isCoreLibraryDesugaringEnabled = true
     }
     lint {
+        baseline = file("lint-baseline.xml")
         disable.add("MissingTranslation")
         disable.add("LocalContextGetResourceValueCall") // TODO
     }

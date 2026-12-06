@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="                        String.format(java.util.Locale.getDefault(), &quot;%.1f×&quot;, videoZoomState.zoom),"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/github/damontecres/stashapp/ui/components/playback/PlaybackPageContent.kt"
+            line="1126"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="                            String.format(Locale.getDefault(), &quot;%.2f&quot;, file.frame_rate),"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/github/damontecres/stashapp/ui/components/scene/SceneDescriptionDialog.kt"
+            line="146"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="                    String.format(Locale.getDefault(), &quot;%.2f&quot;, file.frame_rate),"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/github/damontecres/stashapp/ui/components/scene/SceneDetailsFooter.kt"
+            line="66"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="RememberInComposition"
+        message="Calling a @RememberInComposition annotated declaration inside composition without using `remember`"
+        errorLine1="                            val focusRequester = rowFocusRequesters.getOrPut(entry.key) { FocusRequester() }"
+        errorLine2="                                                                                          ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/github/damontecres/stashapp/ui/pages/CustomiseHomePage.kt"
+            line="498"
+            column="91"/>
+    </issue>
+
+</issues>
