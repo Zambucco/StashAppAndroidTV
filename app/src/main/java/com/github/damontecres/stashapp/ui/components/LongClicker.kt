@@ -93,6 +93,17 @@ fun interface LongClicker<T> {
         item: T,
         filterAndPosition: FilterAndPosition?,
     )
+
+    /**
+     * Same as [longClick], but the caller can prepend context-specific actions (e.g. the slideshow's
+     * "Chapters…" entry) to the top of the action dialog. Implementations that don't build a dialog
+     * ignore [extraTopItems].
+     */
+    fun longClick(
+        item: T,
+        filterAndPosition: FilterAndPosition?,
+        extraTopItems: List<DialogItem>,
+    ) = longClick(item, filterAndPosition)
 }
 
 /**
@@ -496,12 +507,19 @@ class DefaultLongClicker(
     override fun longClick(
         item: Any,
         filterAndPosition: FilterAndPosition?,
+    ) = longClick(item, filterAndPosition, emptyList())
+
+    override fun longClick(
+        item: Any,
+        filterAndPosition: FilterAndPosition?,
+        extraTopItems: List<DialogItem>,
     ) {
         item as StashData
         val context = StashApplication.getApplication()
         val title = extractTitle(item) ?: ""
         val items =
             buildList {
+                addAll(extraTopItems)
                 if (item is MarkerData) {
                     add(
                         DialogItem(

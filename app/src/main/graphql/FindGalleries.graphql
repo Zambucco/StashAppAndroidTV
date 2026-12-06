@@ -36,6 +36,17 @@ query FindGalleryTags($id: ID!) {
     }
 }
 
+query GetGalleryChapters($id: ID!) {
+    findGallery(id: $id) {
+        id
+        chapters {
+            id
+            title
+            image_index
+        }
+    }
+}
+
 fragment GalleryData on Gallery {
     id
     title

@@ -548,5 +548,8 @@
     <string name="group_cover_hint_front">Front cover</string>
     <string name="scene_history_plays">Plays (%1$d)</string>
     <string name="scene_history_o_count">O-count (%1$d)</string>
+    <string name="gallery_chapters">Chapters</string>
+    <string name="gallery_chapters_count">Chapters (%1$d)</string>
+    <string name="gallery_chapters_menu">Chapters…</string>
 
 </resources>

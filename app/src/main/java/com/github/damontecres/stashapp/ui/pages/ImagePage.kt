@@ -6,6 +6,8 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -17,12 +19,18 @@ import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,6 +68,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.SubcomposeAsyncImage
@@ -76,6 +86,8 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.AppColors
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
+import com.github.damontecres.stashapp.ui.components.DialogItem
+import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.image.DRAG_THROTTLE_DELAY
@@ -87,14 +99,19 @@ import com.github.damontecres.stashapp.ui.components.image.SlideshowControls
 import com.github.damontecres.stashapp.ui.components.playback.isDirectionalDpad
 import com.github.damontecres.stashapp.ui.components.playback.isDpad
 import com.github.damontecres.stashapp.ui.components.playback.isEnterKey
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.currentChapterIndex
 import com.github.damontecres.stashapp.util.findActivity
+import com.github.damontecres.stashapp.util.formatChapterLabel
+import com.github.damontecres.stashapp.util.formatChapterOsd
 import com.github.damontecres.stashapp.util.isImageClip
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.keepScreenOn
 import com.github.damontecres.stashapp.util.maxFileSize
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 private const val TAG = "ImagePage"
@@ -152,6 +169,16 @@ fun ImagePage(
     var panX by rememberSaveable { mutableFloatStateOf(0f) }
     var panY by rememberSaveable { mutableFloatStateOf(0f) }
     val galleryId by viewModel.galleryId.observeAsState(null)
+    val chapters by viewModel.chapters.observeAsState(listOf())
+    var showChaptersDialog by remember { mutableStateOf(false) }
+    var chapterOsd by remember { mutableStateOf<String?>(null) }
+    var chapterOsdKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(chapterOsdKey) {
+        if (chapterOsd != null) {
+            delay(CHAPTER_OSD_DURATION_MS)
+            chapterOsd = null
+        }
+    }
 
     val slideshowControls =
         object : SlideshowControls {
@@ -306,7 +333,29 @@ fun ImagePage(
     val openImageContextMenu: () -> Unit = {
         imageState?.let { img ->
             viewModel.pauseSlideshow()
-            longClicker.longClick(img, null)
+            if (chapters.isNotEmpty()) {
+                longClicker.longClick(
+                    img,
+                    null,
+                    listOf(
+                        DialogItem(
+                            text = context.getString(R.string.gallery_chapters_menu),
+                            icon = Icons.AutoMirrored.Filled.List,
+                        ) {
+                            showChaptersDialog = true
+                        },
+                    ),
+                )
+            } else {
+                longClicker.longClick(img, null)
+            }
+        }
+    }
+
+    fun showChapterOsd(listIndex: Int) {
+        chapters.getOrNull(listIndex)?.let {
+            chapterOsd = formatChapterOsd(it, listIndex, chapters.size)
+            chapterOsdKey++
         }
     }
 
@@ -410,7 +459,17 @@ fun ImagePage(
                         }
                     }
                     if (it.type != KeyEventType.KeyUp) {
-                        result = false
+                        // Swallow the KeyDown of chapter keys that are handled on KeyUp below
+                        result = !isOverlayShowing && !isZoomed && chapters.isNotEmpty() &&
+                            chapterKeyDirection(it.key) != null
+                    } else if (!isOverlayShowing && !isZoomed && chapters.isNotEmpty() &&
+                        chapterKeyDirection(it.key) != null
+                    ) {
+                        val forward = chapterKeyDirection(it.key)!!
+                        val target = viewModel.jumpChapter(forward)
+                        // At the first/last chapter, show where we are instead
+                        showChapterOsd(target ?: currentChapterIndex(position, chapters).coerceAtLeast(0))
+                        result = true
                     } else if (!isOverlayShowing && it.key == Key.Menu) {
                         openImageContextMenu()
                         result = true
@@ -692,5 +751,73 @@ fun ImagePage(
                 )
             }
         }
+        // Chapter jump OSD: informational only, never focusable, inside the overscan-safe area
+        AnimatedVisibility(
+            visible = chapterOsd != null && !showOverlay,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = SafeArea.vertical + 8.dp, start = SafeArea.horizontal, end = SafeArea.horizontal),
+        ) {
+            Text(
+                text = chapterOsd ?: "",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                modifier =
+                    Modifier
+                        .background(AppColors.TransparentBlack50, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+    if (showChaptersDialog && chapters.isNotEmpty()) {
+        val currentIndex = currentChapterIndex(position, chapters)
+        DialogPopup(
+            showDialog = true,
+            title = stringResource(R.string.gallery_chapters),
+            dialogItems =
+                chapters.mapIndexed { index, chapter ->
+                    DialogItem(
+                        headlineContent = { Text(formatChapterLabel(chapter)) },
+                        trailingContent =
+                            if (index == currentIndex) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        onClick = {
+                            viewModel.goToChapter(index)
+                            showChapterOsd(index)
+                        },
+                    )
+                },
+            onDismissRequest = {
+                showChaptersDialog = false
+                // R1: the slideshow keeps the key focus after the list closes
+                focusRequester.tryRequestFocus()
+            },
+            waitToLoad = false,
+            initialFocusIndex = currentIndex.coerceAtLeast(0),
+        )
     }
 }
+
+private const val CHAPTER_OSD_DURATION_MS = 2000L
+
+/**
+ * Slideshow chapter keys: true = next chapter, false = previous chapter, null = not a chapter key.
+ * Matches the player's marker keys (Channel/Page Down = forward) plus Media Next/Previous.
+ */
+internal fun chapterKeyDirection(key: Key): Boolean? =
+    when (key) {
+        Key.ChannelDown, Key.PageDown, Key.MediaNext -> true
+        Key.ChannelUp, Key.PageUp, Key.MediaPrevious -> false
+        else -> null
+    }

@@ -23,6 +23,7 @@ import com.github.damontecres.stashapp.api.FindSlimImagesQuery
 import com.github.damontecres.stashapp.api.FindStudiosQuery
 import com.github.damontecres.stashapp.api.FindTagsQuery
 import com.github.damontecres.stashapp.api.GetExtraImageQuery
+import com.github.damontecres.stashapp.api.GetGalleryChaptersQuery
 import com.github.damontecres.stashapp.api.GetGalleryQuery
 import com.github.damontecres.stashapp.api.GetMarkerQuery
 import com.github.damontecres.stashapp.api.GetPerformerQuery
@@ -421,6 +422,20 @@ class QueryEngine(
     suspend fun getGallery(galleryId: String): GalleryData? {
         val query = client.query(GetGalleryQuery(id = galleryId))
         return executeQuery(query).data?.findGallery?.galleryData
+    }
+
+    /**
+     * Fetch a gallery's chapters (image_index is 1-based), sorted by image index
+     */
+    suspend fun getGalleryChapters(galleryId: String): List<GalleryChapter> {
+        val query = client.query(GetGalleryChaptersQuery(id = galleryId))
+        return executeQuery(query)
+            .data
+            ?.findGallery
+            ?.chapters
+            .orEmpty()
+            .map { GalleryChapter(it.id, it.title, it.image_index) }
+            .sortedChapters()
     }
 
     /**

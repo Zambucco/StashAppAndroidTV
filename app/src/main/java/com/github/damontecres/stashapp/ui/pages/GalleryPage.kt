@@ -2,8 +2,14 @@ package com.github.damontecres.stashapp.ui.pages
 
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
@@ -17,7 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -25,6 +36,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.R
@@ -43,6 +55,7 @@ import com.github.damontecres.stashapp.suppliers.DataSupplierOverride
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
 import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.DialogItem
@@ -63,13 +76,18 @@ import com.github.damontecres.stashapp.ui.showAddPerf
 import com.github.damontecres.stashapp.ui.showAddTag
 import com.github.damontecres.stashapp.ui.showSetStudio
 import com.github.damontecres.stashapp.ui.titleCount
+import com.github.damontecres.stashapp.ui.tryRequestFocus
+import com.github.damontecres.stashapp.util.GalleryChapter
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PageFilterKey
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.chapterToPagerIndex
+import com.github.damontecres.stashapp.util.formatChapterLabel
 import com.github.damontecres.stashapp.util.formatPerformerNames
+import com.github.damontecres.stashapp.util.galleryChapterSlideshowFilter
 import com.github.damontecres.stashapp.util.getUiTabs
 import com.github.damontecres.stashapp.util.name
 import com.github.damontecres.stashapp.util.showSetRatingToast
@@ -94,6 +112,7 @@ fun GalleryPage(
     var performers by remember { mutableStateOf<List<PerformerData>>(listOf()) }
     // Remember separately so we don't have refresh the whole page
     var rating100 by remember { mutableIntStateOf(0) }
+    var chapters by remember { mutableStateOf<List<GalleryChapter>>(listOf()) }
     LaunchedEffect(id) {
         try {
             val queryEngine = QueryEngine(server)
@@ -115,6 +134,17 @@ fun GalleryPage(
             Log.e(TAG, "No gallery found with ID $id", ex)
             Toast.makeText(context, "No gallery found with ID $id", Toast.LENGTH_LONG).show()
         }
+    }
+    LaunchedEffect(id) {
+        // Lazy, separate query so GalleryData (used in grids) stays small. Runs in parallel with the
+        // gallery query so the row exists early enough for focus restoration after Back.
+        chapters =
+            try {
+                QueryEngine(server).getGalleryChapters(id)
+            } catch (ex: QueryEngine.QueryException) {
+                Log.w(TAG, "Error fetching chapters for gallery $id", ex)
+                listOf()
+            }
     }
 
     val scope = rememberCoroutineScope()
@@ -245,6 +275,16 @@ fun GalleryPage(
                         longClicker = longClicker,
                         onEdit = handleEdit,
                         onDelete = { showDeleteDialog = true },
+                        chapters = chapters,
+                        onChapterClick = { chapter ->
+                            navigationManager.navigate(
+                                Destination.Slideshow(
+                                    filterArgs = galleryChapterSlideshowFilter(gallery.id),
+                                    position = chapterToPagerIndex(chapter.imageIndex, gallery.image_count),
+                                    automatic = false,
+                                ),
+                            )
+                        },
                     )
                 },
                 createTab(
@@ -401,6 +441,8 @@ fun GalleryDetails(
     modifier: Modifier = Modifier,
     performers: List<PerformerData> = emptyList(),
     onDelete: (() -> Unit)? = null,
+    chapters: List<GalleryChapter> = emptyList(),
+    onChapterClick: (GalleryChapter) -> Unit = {},
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     val context = LocalContext.current
@@ -476,5 +518,80 @@ fun GalleryDetails(
         editableTypes = setOf(DataType.TAG, DataType.PERFORMER, DataType.STUDIO),
         onDelete = onDelete,
         customFields = gallery.custom_fields,
+        bodyContent =
+            if (chapters.isNotEmpty()) {
+                {
+                    item(key = "gallery_chapters") {
+                        GalleryChaptersRow(
+                            chapters = chapters,
+                            onChapterClick = onChapterClick,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
     )
+}
+
+/**
+ * "Chapters (n)" row of focusable chips; Center opens the slideshow at the chapter. The clicked
+ * chip is remembered (saveable) so focus returns to it after Back from the slideshow (R1/R2).
+ */
+@Composable
+private fun GalleryChaptersRow(
+    chapters: List<GalleryChapter>,
+    onChapterClick: (GalleryChapter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var restoreIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var focusedIndex by remember { mutableIntStateOf(0) }
+    val focusRequesters = remember(chapters.size) { List(chapters.size) { FocusRequester() } }
+    LaunchedEffect(focusRequesters) {
+        val target = restoreIndex
+        if (target in focusRequesters.indices) {
+            focusedIndex = target
+            if (!focusRequesters[target].tryRequestFocus()) {
+                // Not laid out yet on the first frame after returning
+                withFrameNanos { }
+                focusRequesters[target].tryRequestFocus()
+            }
+        }
+        restoreIndex = -1
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.gallery_chapters_count, chapters.size),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // Room for the focused chip's border and glow
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .focusRestorer(focusRequesters.getOrNull(focusedIndex) ?: FocusRequester.Default),
+        ) {
+            itemsIndexed(chapters, key = { _, chapter -> chapter.id }) { index, chapter ->
+                FilterChipButton(
+                    label = formatChapterLabel(chapter),
+                    selected = false,
+                    onClick = {
+                        restoreIndex = index
+                        onChapterClick(chapter)
+                    },
+                    modifier =
+                        Modifier
+                            .focusRequester(focusRequesters[index])
+                            .onFocusChanged { if (it.isFocused) focusedIndex = index },
+                )
+            }
+        }
+    }
 }

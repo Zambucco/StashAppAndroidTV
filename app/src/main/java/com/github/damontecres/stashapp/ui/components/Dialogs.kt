@@ -163,6 +163,16 @@ internal fun defaultFocusIndex(items: List<DialogItemEntry>): Int {
 }
 
 /**
+ * [initialFocusIndex] if it points at an enabled [DialogItem], otherwise [defaultFocusIndex]
+ */
+internal fun resolveFocusIndex(
+    items: List<DialogItemEntry>,
+    initialFocusIndex: Int?,
+): Int =
+    initialFocusIndex?.takeIf { (items.getOrNull(it) as? DialogItem)?.enabled == true }
+        ?: defaultFocusIndex(items)
+
+/**
  * Default focus target for the two-column layout: a non-destructive item in the LEFT column, then
  * in the RIGHT column; otherwise any enabled item (LEFT first). Returns null if nothing is enabled.
  */
@@ -207,6 +217,7 @@ fun DialogPopup(
     dismissOnClick: Boolean = true,
     waitToLoad: Boolean = true,
     properties: DialogProperties = DialogProperties(),
+    initialFocusIndex: Int? = null,
 ) {
     var waiting by remember { mutableStateOf(waitToLoad) }
     if (showDialog) {
@@ -306,8 +317,14 @@ fun DialogPopup(
                     }
                 }
             } else {
-                val focusIndex = defaultFocusIndex(dialogItems)
+                val focusIndex = resolveFocusIndex(dialogItems, initialFocusIndex)
+                val listState =
+                    rememberLazyListState(
+                        // Make sure an explicitly requested item is composed so it can take focus
+                        initialFirstVisibleItemIndex = if (initialFocusIndex != null) focusIndex.coerceAtLeast(0) else 0,
+                    )
                 LazyColumn(
+                    state = listState,
                     modifier =
                         Modifier
                             .graphicsLayer {

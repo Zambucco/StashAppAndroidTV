@@ -84,6 +84,18 @@ class DialogDefaultFocusTest {
     }
 
     @Test
+    fun `explicit initial focus index overrides the default when valid`() {
+        val items = listOf(item("Ch1"), item("Ch2"), item("Ch3", enabled = false), DialogItemDivider)
+        assertEquals(1, resolveFocusIndex(items, 1))
+        assertEquals(0, resolveFocusIndex(items, null))
+        // disabled, divider and out-of-range fall back to the default
+        assertEquals(0, resolveFocusIndex(items, 2))
+        assertEquals(0, resolveFocusIndex(items, 3))
+        assertEquals(0, resolveFocusIndex(items, 9))
+        assertEquals(0, resolveFocusIndex(items, -1))
+    }
+
+    @Test
     fun `player more menu never focuses delete scene by default`() {
         val options =
             MoreButtonOptions(

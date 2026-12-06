@@ -28,13 +28,18 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.suppliers.StashPagingSource
 import com.github.damontecres.stashapp.ui.galleryId
 import com.github.damontecres.stashapp.util.ComposePager
+import com.github.damontecres.stashapp.util.GalleryChapter
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.chapterToPagerIndex
+import com.github.damontecres.stashapp.util.isGalleryDefaultOrder
 import com.github.damontecres.stashapp.util.isImageClip
 import com.github.damontecres.stashapp.util.launchIO
+import com.github.damontecres.stashapp.util.nextChapterIndex
+import com.github.damontecres.stashapp.util.prevChapterIndex
 import com.github.damontecres.stashapp.util.showSetRatingToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +98,15 @@ class ImageDetailsViewModel : ViewModel() {
     private val _galleryId = MutableLiveData<String?>(null)
     val galleryId: LiveData<String?> = _galleryId
 
+    private val _chapters = MutableLiveData<List<GalleryChapter>>(listOf())
+
+    /**
+     * Chapters of the gallery being shown. Only non-empty when the slideshow is the gallery's own
+     * image list in its default (path ascending) order, so that chapter image indexes map directly
+     * onto pager positions. See [isGalleryDefaultOrder].
+     */
+    val chapters: LiveData<List<GalleryChapter>> = _chapters
+
     fun init(
         server: StashServer,
         filterArgs: FilterArgs,
@@ -109,6 +123,7 @@ class ImageDetailsViewModel : ViewModel() {
                 throw IllegalArgumentException("Cannot use ${filterArgs.dataType}")
             }
             _galleryId.value = (filterArgs.objectFilter as? ImageFilterType)?.galleryId
+            _chapters.value = listOf()
             this.server = server
             this.exceptionHandler =
                 LoggingCoroutineExceptionHandler(
@@ -135,6 +150,13 @@ class ImageDetailsViewModel : ViewModel() {
                 }
             }
             galleryId.value?.let { galleryId ->
+                if (isGalleryDefaultOrder(filterArgs)) {
+                    viewModelScope.launch(StashCoroutineExceptionHandler()) {
+                        val chapters = QueryEngine(server).getGalleryChapters(galleryId)
+                        Log.v(TAG, "Gallery $galleryId has ${chapters.size} chapters")
+                        _chapters.value = chapters
+                    }
+                }
                 viewModelScope.launchIO {
                     viewModelScope.launchIO(StashCoroutineExceptionHandler()) {
                         val vf =
@@ -270,6 +292,30 @@ class ImageDetailsViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    /**
+     * Jump to the chapter at [listIndex] in [chapters]. Returns false if there is no such chapter.
+     */
+    fun goToChapter(listIndex: Int): Boolean {
+        val chapter = _chapters.value?.getOrNull(listIndex) ?: return false
+        val size = pager.value?.size ?: return false
+        if (size <= 0) return false
+        updatePosition(chapterToPagerIndex(chapter.imageIndex, size))
+        return true
+    }
+
+    /**
+     * Jump to the next or previous chapter relative to the current position.
+     *
+     * @return the list index of the chapter jumped to, or null if there is none in that direction
+     */
+    fun jumpChapter(forward: Boolean): Int? {
+        val chapters = _chapters.value.orEmpty()
+        val current = position.value ?: 0
+        val target =
+            if (forward) nextChapterIndex(current, chapters) else prevChapterIndex(current, chapters)
+        return target?.takeIf { goToChapter(it) }
     }
 
     fun addTag(
