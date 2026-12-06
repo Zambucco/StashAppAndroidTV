@@ -17,7 +17,9 @@ query LocalScenesByStashIds($endpoint: String!, $stashIds: [String]) {
             stash_ids_endpoint: {
                 endpoint: $endpoint
                 stash_ids: $stashIds
-                modifier: INCLUDES
+                # EQUALS with a list matches scenes having ANY of the ids. Stash rejects INCLUDES here
+                # ("invalid modifier INCLUDES for stash IDs criterion"), which made every scene look missing.
+                modifier: EQUALS
             }
         }
     ) {

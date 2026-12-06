@@ -52,6 +52,8 @@ message InterfacePreferences {
   optional bool show_interactive_heatmaps = 26;
   // Client-only "Continue Watching" home row (local to this device), defaults to true when unset
   optional bool show_continue_watching_row = 27;
+  // DataType names whose detail-page header is shown compact ("Show less"), local to this device
+  repeated string compact_header_types = 28;
 }
 
 enum TabType {

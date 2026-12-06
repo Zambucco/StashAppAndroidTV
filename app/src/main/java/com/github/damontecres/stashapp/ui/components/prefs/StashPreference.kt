@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager
 import com.github.damontecres.stashapp.PreferenceScreenOption
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
+import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.proto.InterfacePreferences
 import com.github.damontecres.stashapp.proto.PlaybackBackend
@@ -1798,6 +1799,25 @@ val InterfacePreferences.showInteractiveHeatmapsOrDefault: Boolean
  */
 val InterfacePreferences.showContinueWatchingRowOrDefault: Boolean
     get() = if (hasShowContinueWatchingRow()) showContinueWatchingRow else true
+
+/**
+ * Whether the detail-page header for [dataType] is shown compact ("Show less"). Defaults to detailed.
+ */
+fun InterfacePreferences.isCompactHeader(dataType: DataType): Boolean = dataType.name in compactHeaderTypesList
+
+/**
+ * Returns the new list of compact header [DataType] names after setting [dataType] to [compact]
+ */
+fun compactHeaderTypesWith(
+    current: List<String>,
+    dataType: DataType,
+    compact: Boolean,
+): List<String> =
+    if (compact) {
+        (current + dataType.name).distinct()
+    } else {
+        current.filter { it != dataType.name }
+    }
 
 val PlaybackPreferences.mediaKeysSkipMarkersOrDefault: Boolean
     get() = if (hasMediaKeysSkipMarkers()) mediaKeysSkipMarkers else StashPreference.MediaKeysSkipMarkers.defaultValue

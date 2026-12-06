@@ -631,6 +631,7 @@ fun StudioDetails(
         onStashBoxClick = onStashBoxClick,
         editableTypes = setOf(DataType.TAG, DataType.STUDIO),
         customFields = studio.custom_fields,
+        dataType = DataType.STUDIO,
     )
 }
 

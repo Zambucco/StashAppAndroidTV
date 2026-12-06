@@ -423,6 +423,7 @@ fun TagDetails(
         onEdit = {},
         editableTypes = setOf(),
         customFields = tag.custom_fields,
+        dataType = DataType.TAG,
     ) {
         if (parentTags.isNotEmpty()) {
             item {

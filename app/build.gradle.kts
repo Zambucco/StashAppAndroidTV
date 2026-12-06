@@ -355,6 +355,7 @@ dependencies {
 
     implementation(libs.timber)
     implementation(libs.slf4j2.timber)
+    implementation(libs.zxing.core)
     if (ffmpegModuleExists.get()) {
         logger.info("Using local ffmpeg decoder")
         implementation(files("libs/lib-decoder-ffmpeg-release.aar"))

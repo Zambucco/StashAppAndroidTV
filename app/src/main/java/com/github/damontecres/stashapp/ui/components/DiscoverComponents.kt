@@ -170,6 +170,7 @@ fun PerformerStashBoxDialog(
     onOpenLocalScene: (String) -> Unit,
     onDismissRequest: () -> Unit,
     preloadedBoxes: List<StashBoxConfig>? = null,
+    initialLibraryFilter: DiscoverLibraryFilter = DiscoverLibraryFilter.ALL,
 ) {
     StashBoxCatalogDialog(
         server = server,
@@ -177,6 +178,7 @@ fun PerformerStashBoxDialog(
         onOpenLocalScene = onOpenLocalScene,
         onDismissRequest = onDismissRequest,
         preloadedBoxes = preloadedBoxes,
+        initialLibraryFilter = initialLibraryFilter,
     )
 }
 
@@ -207,6 +209,7 @@ internal fun StashBoxCatalogDialog(
     preloadedBoxes: List<StashBoxConfig>? = null,
     initialStack: List<StashBoxCatalogBreadcrumb>? = null,
     onStackChanged: ((List<StashBoxCatalogBreadcrumb>) -> Unit)? = null,
+    initialLibraryFilter: DiscoverLibraryFilter = DiscoverLibraryFilter.ALL,
 ) {
     val engine = remember(server) { DiscoverEngine(server) }
     var catalogStack by remember(initialTarget) {
@@ -420,6 +423,9 @@ internal fun StashBoxCatalogDialog(
                                     onOpenPerformer = pushPerformer,
                                     onOpenStudio = pushStudio,
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    // Only the performer the dialog was opened for starts pre-filtered
+                                    initialLibraryFilter =
+                                        if (catalogStack.size == 1) initialLibraryFilter else DiscoverLibraryFilter.ALL,
                                 )
                             }
 
@@ -455,6 +461,7 @@ fun StashBoxSceneBrowser(
     filterStudioStashId: String? = null,
     initialBoxEndpoint: String? = null,
     stateKey: String? = null,
+    initialLibraryFilter: DiscoverLibraryFilter = DiscoverLibraryFilter.ALL,
     headerItems: (LazyGridScope.() -> Unit)? = null,
     headerItemCount: Int = 0,
     showBoxSwitcher: Boolean = true,
@@ -508,7 +515,7 @@ fun StashBoxSceneBrowser(
     var sort by remember(stateKey) {
         mutableStateOf(restoredSnapshot?.sort ?: if (isCatalogMode) DiscoverSort.DATE else DiscoverSort.TRENDING)
     }
-    var libraryFilter by remember(stateKey) { mutableStateOf(restoredSnapshot?.libraryFilter ?: DiscoverLibraryFilter.ALL) }
+    var libraryFilter by remember(stateKey) { mutableStateOf(restoredSnapshot?.libraryFilter ?: initialLibraryFilter) }
     var performerScope by remember(stateKey) { mutableStateOf(restoredSnapshot?.performerScope ?: DiscoverPerformerScope.ALL) }
     var studioScope by remember(stateKey) { mutableStateOf(restoredSnapshot?.studioScope ?: DiscoverStudioScope.ALL) }
     var lookbackDays by remember(stateKey) { mutableStateOf(restoredSnapshot?.lookbackDays) }

@@ -518,6 +518,7 @@ fun GalleryDetails(
         editableTypes = setOf(DataType.TAG, DataType.PERFORMER, DataType.STUDIO),
         onDelete = onDelete,
         customFields = gallery.custom_fields,
+        dataType = DataType.GALLERY,
         bodyContent =
             if (chapters.isNotEmpty()) {
                 {

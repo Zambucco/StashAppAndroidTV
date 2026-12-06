@@ -5,12 +5,17 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,6 +36,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.MutableLiveData
@@ -41,6 +48,8 @@ import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.apollographql.apollo.api.Optional
@@ -72,6 +81,7 @@ import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.GlobalContext
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.PreviewTheme
+import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
 import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.DialogItem
@@ -83,6 +93,7 @@ import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.PerformerStashBoxDialog
 import com.github.damontecres.stashapp.ui.components.PerformerTaggerDialog
+import com.github.damontecres.stashapp.ui.components.StashBoxQrDialog
 import com.github.damontecres.stashapp.ui.components.StashGridTab
 import com.github.damontecres.stashapp.ui.components.TabPage
 import com.github.damontecres.stashapp.ui.components.TabProvider
@@ -98,6 +109,7 @@ import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.uiConfigPreview
 import com.github.damontecres.stashapp.util.DiscoverEngine
+import com.github.damontecres.stashapp.util.DiscoverLibraryFilter
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PageFilterKey
@@ -318,6 +330,19 @@ fun PerformerPage(
     val tagButtonFocusRequester = remember { FocusRequester() }
     var showStashBoxDialog by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
+    val missingScenesFocusRequester = remember { FocusRequester() }
+    val toStashDbFocusRequester = remember { FocusRequester() }
+    var showMissingScenesDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    // Set when a header dialog is dismissed so focus returns to the button that opened it (R1)
+    var focusReturnTarget by remember { mutableStateOf<FocusRequester?>(null) }
+
+    LaunchedEffect(focusReturnTarget) {
+        focusReturnTarget?.let {
+            it.tryRequestFocus()
+            focusReturnTarget = null
+        }
+    }
 
     LaunchedEffect(showTaggerDialog) {
         if (showTaggerDialog) {
@@ -374,6 +399,19 @@ fun PerformerPage(
                 stashLinks = stashLinks,
                 onStashBoxClick = if (stashLinks.isNotEmpty()) { { showStashBoxDialog = true } } else null,
                 onEditNameClick = { showEditNameDialog = true },
+                extraHeaderButtons =
+                    if (stashLinks.isNotEmpty()) {
+                        {
+                            PerformerStashLinkButtons(
+                                onMissingScenesClick = { showMissingScenesDialog = true },
+                                onToStashDbClick = { showQrDialog = true },
+                                missingScenesFocusRequester = missingScenesFocusRequester,
+                                toStashDbFocusRequester = toStashDbFocusRequester,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 modifier = modifier.fillMaxSize(),
             )
             if (showEditNameDialog) {
@@ -414,6 +452,31 @@ fun PerformerPage(
                         navigationManager.navigate(Destination.Item(DataType.SCENE, sceneId))
                     },
                     onDismissRequest = { showStashBoxDialog = false },
+                )
+            }
+            if (showMissingScenesDialog && stashLinks.isNotEmpty()) {
+                PerformerStashBoxDialog(
+                    server = server,
+                    performerName = state.performer.name,
+                    performerLinks = stashLinks,
+                    initialLibraryFilter = DiscoverLibraryFilter.MISSING,
+                    onOpenLocalScene = { sceneId ->
+                        showMissingScenesDialog = false
+                        navigationManager.navigate(Destination.Item(DataType.SCENE, sceneId))
+                    },
+                    onDismissRequest = {
+                        showMissingScenesDialog = false
+                        focusReturnTarget = missingScenesFocusRequester
+                    },
+                )
+            }
+            if (showQrDialog && stashLinks.isNotEmpty()) {
+                StashBoxQrDialog(
+                    links = stashLinks,
+                    onDismissRequest = {
+                        showQrDialog = false
+                        focusReturnTarget = toStashDbFocusRequester
+                    },
                 )
             }
             if (showTaggerDialog) {
@@ -482,6 +545,7 @@ fun PerformerDetailsPage(
     onStashBoxClick: (() -> Unit)? = null,
     onEditNameClick: (() -> Unit)? = null,
     onUpdateTitle: ((AnnotatedString) -> Unit)? = null,
+    extraHeaderButtons: (@Composable RowScope.() -> Unit)? = null,
 ) {
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
 
@@ -517,6 +581,7 @@ fun PerformerDetailsPage(
                     stashLinks = stashLinks,
                     onStashBoxClick = onStashBoxClick,
                     onEditNameClick = onEditNameClick,
+                    extraHeaderButtons = extraHeaderButtons,
                     modifier = Modifier.fillMaxSize(),
                 )
             },
@@ -688,6 +753,7 @@ fun PerformerDetails(
     stashLinks: List<PerformerStashLink> = emptyList(),
     onStashBoxClick: (() -> Unit)? = null,
     onEditNameClick: (() -> Unit)? = null,
+    extraHeaderButtons: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     val context = LocalContext.current
@@ -864,6 +930,8 @@ fun PerformerDetails(
             },
         editableTypes = setOf(DataType.TAG),
         customFields = perf.custom_fields,
+        dataType = DataType.PERFORMER,
+        extraHeaderButtons = extraHeaderButtons,
     ) {
         if (studios.isNotEmpty()) {
             item {
@@ -999,3 +1067,45 @@ private fun performerStudioFilter(
                 ),
         ),
 )
+
+/**
+ * The "Missing scenes" and "To StashDB" header buttons, shown only for performers with stash-box links
+ */
+@Composable
+fun PerformerStashLinkButtons(
+    onMissingScenesClick: () -> Unit,
+    onToStashDbClick: () -> Unit,
+    missingScenesFocusRequester: FocusRequester,
+    toStashDbFocusRequester: FocusRequester,
+) {
+    Button(
+        onClick = onMissingScenesClick,
+        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        modifier = Modifier.focusRequester(missingScenesFocusRequester),
+    ) {
+        Icon(
+            imageVector = Icons.Default.Warning,
+            contentDescription = null,
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = stringResource(R.string.performer_missing_scenes),
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+    Button(
+        onClick = onToStashDbClick,
+        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        modifier = Modifier.focusRequester(toStashDbFocusRequester),
+    ) {
+        Icon(
+            imageVector = Icons.Default.Share,
+            contentDescription = null,
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = stringResource(R.string.to_stashdb),
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}

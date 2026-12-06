@@ -410,6 +410,11 @@
     <string name="discover_whisparr_not_configured">Configure Whisparr URL &amp; API key to send scenes.</string>
     <string name="performer_stashdb_scenes">StashDB</string>
     <string name="performer_stashdb_catalog">StashDB Scenes</string>
+    <string name="details_show_more">Show more</string>
+    <string name="details_show_less">Show less</string>
+    <string name="performer_missing_scenes">Missing scenes</string>
+    <string name="to_stashdb">To StashDB</string>
+    <string name="to_stashdb_scan_hint">Scan with your phone to open the performer page</string>
     <string name="edit_scene_title">Edit Title</string>
     <string name="edit_performer_name">Edit Name</string>
     <string name="scene_title_updated">Scene title updated</string>

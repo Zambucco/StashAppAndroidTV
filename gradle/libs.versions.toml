@@ -54,6 +54,7 @@ zoomlayout = "1.9.0"
 slf4j2Timber = "1.2"
 timber = "5.0.1"
 wholphin-extensions = "0.2.4"
+zxing-core = "3.5.3"
 
 [libraries]
 acra-dialog = { module = "ch.acra:acra-dialog", version.ref = "acra" }
@@ -143,6 +144,7 @@ androidx-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 androidx-ui-viewbinding = { module = "androidx.compose.ui:ui-viewbinding" }
 timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
 slf4j2-timber = { module = "uk.kulikov:slf4j2-timber", version.ref = "slf4j2Timber" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing-core" }
 
 wholphin-extensions-mpv = { module = "com.github.damontecres.wholphin.mpv:wholphin-mpv", version.ref = "wholphin-extensions" }
 wholphin-extensions-ffmpeg = { module = "com.github.damontecres.wholphin.media3:decoder-ffmpeg", version.ref = "wholphin-extensions" }

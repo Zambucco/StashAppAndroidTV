@@ -83,6 +83,7 @@ import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.DiscoverEngine
+import com.github.damontecres.stashapp.util.DiscoverLibraryFilter
 import com.github.damontecres.stashapp.util.DiscoverPerformerRef
 import com.github.damontecres.stashapp.util.DiscoverStudioOption
 import com.github.damontecres.stashapp.util.DiscoverTrendingPerformer
@@ -1546,6 +1547,7 @@ internal fun StashBoxPerformerProfileView(
     onOpenStudio: (DiscoverStudioOption, String) -> Unit,
     modifier: Modifier = Modifier,
     entryId: String = "perf:${performerLinks.firstOrNull()?.stashId.orEmpty()}",
+    initialLibraryFilter: DiscoverLibraryFilter = DiscoverLibraryFilter.ALL,
 ) {
     val engine = remember(server) { DiscoverEngine(server) }
     val primaryLink = performerLinks.firstOrNull() ?: return
@@ -1835,7 +1837,14 @@ internal fun StashBoxPerformerProfileView(
                     }
                 },
                 headerItemCount = 2 + if (artistStudios.size > 1) 1 else 0,
-                stateKey = "catalog:$entryId:scenes",
+                // A distinct key when opened pre-filtered so that a restored ALL snapshot does not override it
+                stateKey =
+                    if (initialLibraryFilter == DiscoverLibraryFilter.ALL) {
+                        "catalog:$entryId:scenes"
+                    } else {
+                        "catalog:$entryId:scenes:${initialLibraryFilter.name}"
+                    },
+                initialLibraryFilter = initialLibraryFilter,
                 onOpenLocalScene = { localId ->
                     saveProfileState.value()
                     onOpenLocalScene(localId)

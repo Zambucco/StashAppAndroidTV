@@ -63,9 +63,12 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.cards.CardContext
+import com.github.damontecres.stashapp.ui.components.CompactHeaderToggleButton
 import com.github.damontecres.stashapp.ui.components.ItemDetailsFooter
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.ItemsRow
+import com.github.damontecres.stashapp.ui.components.rememberCompactHeader
+import com.github.damontecres.stashapp.ui.components.visibleDetailRows
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.Rating100
 import com.github.damontecres.stashapp.ui.components.StashGridTab
@@ -421,8 +424,18 @@ fun GroupDetails(
             add(TableRow.from(R.string.stashapp_synopsis, group.synopsis))
         }.filterNotNull()
     val moreInfoEntries = remember(group.custom_fields) { customFieldEntries(group.custom_fields) }
+    val compactHeader = rememberCompactHeader(DataType.GROUP, uiConfig)
+    val compact = compactHeader.compact
     LazyColumn(modifier = modifier) {
-        item {
+        // Stable key so that toggling compact mode keeps focus on the toggle button (R3)
+        item(key = "group_details_header") {
+            CompactHeaderToggleButton(
+                compact = compact,
+                onClick = compactHeader.toggle,
+                modifier = Modifier.padding(start = 12.dp, top = 8.dp),
+            )
+        }
+        item(key = "group_details_rating") {
             Rating100(
                 rating100 = rating100,
                 uiConfig = uiConfig,
@@ -445,10 +458,10 @@ fun GroupDetails(
             }
         }
 
-        items(rows) { row ->
+        items(visibleDetailRows(rows, compact)) { row ->
             TableRowComposable(row)
         }
-        if (tags.isNotEmpty()) {
+        if (!compact && tags.isNotEmpty()) {
             item {
                 ItemsRow(
                     title = titleCount(R.string.stashapp_tags, tags),
@@ -460,17 +473,19 @@ fun GroupDetails(
                 )
             }
         }
-        moreInfoSection(moreInfoEntries)
-        item {
-            ItemDetailsFooter(
-                id = group.id,
-                createdAt = group.created_at.toString(),
-                updatedAt = group.updated_at.toString(),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 32.dp),
-            )
+        if (!compact) {
+            moreInfoSection(moreInfoEntries)
+            item {
+                ItemDetailsFooter(
+                    id = group.id,
+                    createdAt = group.created_at.toString(),
+                    updatedAt = group.updated_at.toString(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 32.dp),
+                )
+            }
         }
     }
 }

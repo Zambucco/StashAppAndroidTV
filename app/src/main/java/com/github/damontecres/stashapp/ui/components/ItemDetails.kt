@@ -2,8 +2,10 @@ package com.github.damontecres.stashapp.ui.components
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,13 +18,17 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +59,8 @@ import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.components.prefs.compactHeaderTypesWith
+import com.github.damontecres.stashapp.ui.components.prefs.isCompactHeader
 import com.github.damontecres.stashapp.ui.components.scene.AddRemove
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
@@ -60,6 +68,10 @@ import com.github.damontecres.stashapp.ui.pages.SearchForParams
 import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.util.customFieldEntries
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.preferences
+import com.github.damontecres.stashapp.util.updateInterfacePreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @Composable
 fun ItemDetails(
@@ -85,11 +97,15 @@ fun ItemDetails(
     onStashBoxClick: (() -> Unit)? = null,
     extraEditItems: List<DialogItem> = emptyList(),
     customFields: Any? = null,
+    dataType: DataType? = null,
+    extraHeaderButtons: (@Composable RowScope.() -> Unit)? = null,
     bodyContent: (LazyListScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val moreInfoEntries = remember(customFields) { customFieldEntries(customFields) }
     val focusManager = LocalFocusManager.current
+    val compactHeader = rememberCompactHeader(dataType, uiConfig)
+    val compact = compactHeader.compact
 
     var showDialog by remember { mutableStateOf<DialogParams?>(null) }
     var searchForDataType by remember { mutableStateOf<SearchForParams?>(null) }
@@ -175,10 +191,12 @@ fun ItemDetails(
             contentPadding = PaddingValues(top = 16.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            item {
-                Row(
+            // Stable key so that toggling compact mode keeps focus on the toggle button (R3)
+            item(key = "item_details_header") {
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier,
                 ) {
                     if (favorite != null && favoriteClick != null) {
@@ -297,6 +315,7 @@ fun ItemDetails(
                             )
                         }
                     }
+                    extraHeaderButtons?.invoke(this)
                     if (uiConfig.readOnlyModeDisabled && onDelete != null) {
                         Button(
                             onClick = onDelete,
@@ -312,10 +331,16 @@ fun ItemDetails(
                             )
                         }
                     }
+                    if (dataType != null) {
+                        CompactHeaderToggleButton(
+                            compact = compact,
+                            onClick = compactHeader.toggle,
+                        )
+                    }
                 }
             }
             if (rating100Click != null) {
-                item {
+                item(key = "item_details_rating") {
                     Rating100(
                         rating100 = rating100 ?: 0,
                         uiConfig = uiConfig,
@@ -328,11 +353,11 @@ fun ItemDetails(
                     )
                 }
             }
-            items(tableRows) { row ->
+            items(visibleDetailRows(tableRows, compact)) { row ->
                 TableRowComposable(row)
             }
 
-            if (!tags.isNullOrEmpty()) {
+            if (!compact && !tags.isNullOrEmpty()) {
                 item {
                     ItemsRow(
                         title = titleCount(R.string.stashapp_tags, tags),
@@ -348,7 +373,7 @@ fun ItemDetails(
                 }
             }
 
-            if (!performers.isNullOrEmpty()) {
+            if (!compact && !performers.isNullOrEmpty()) {
                 item {
                     ItemsRow(
                         title = titleCount(R.string.stashapp_performers, performers),
@@ -366,9 +391,11 @@ fun ItemDetails(
 
             bodyContent?.invoke(this)
 
-            moreInfoSection(moreInfoEntries)
+            if (!compact) {
+                moreInfoSection(moreInfoEntries)
+            }
 
-            basicItemInfo?.let {
+            basicItemInfo?.takeIf { !compact }?.let {
                 item {
                     ItemDetailsFooter(
                         id = it.id,
@@ -405,6 +432,91 @@ fun ItemDetails(
         dismissOnClick = false,
         uiConfig = uiConfig,
     )
+}
+
+/**
+ * Number of table rows still shown when a details header is compact
+ */
+const val COMPACT_HEADER_ROW_COUNT = 3
+
+/**
+ * The table rows to show: all of them, or only the first [COMPACT_HEADER_ROW_COUNT] when [compact]
+ */
+fun <T> visibleDetailRows(
+    rows: List<T>,
+    compact: Boolean,
+): List<T> = if (compact) rows.take(COMPACT_HEADER_ROW_COUNT) else rows
+
+/**
+ * Whether a details header is compact, and how to toggle it
+ */
+class CompactHeaderState(
+    val compact: Boolean,
+    val toggle: () -> Unit,
+)
+
+/**
+ * Reads the per-[DataType] compact header preference (local to this device) and provides a toggle that persists it.
+ *
+ * If [dataType] is null, the header is never compact and toggling does nothing.
+ */
+@Composable
+fun rememberCompactHeader(
+    dataType: DataType?,
+    uiConfig: ComposeUiConfig,
+): CompactHeaderState {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefsFlow = remember(context) { context.preferences.data }
+    val prefs by prefsFlow.collectAsState(initial = uiConfig.preferences)
+    val compact = dataType != null && prefs.interfacePreferences.isCompactHeader(dataType)
+    return remember(dataType, compact) {
+        CompactHeaderState(compact) {
+            if (dataType != null) {
+                scope.launch(Dispatchers.IO) {
+                    context.preferences.updateData { current ->
+                        current.updateInterfacePreferences {
+                            val newTypes =
+                                compactHeaderTypesWith(
+                                    compactHeaderTypesList,
+                                    dataType,
+                                    !compactHeaderTypesList.contains(dataType.name),
+                                )
+                            clearCompactHeaderTypes()
+                            addAllCompactHeaderTypes(newTypes)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The "Show more" / "Show less" button at the end of a details header
+ */
+@Composable
+fun CompactHeaderToggleButton(
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(if (compact) R.string.details_show_more else R.string.details_show_less)
+    Button(
+        onClick = onClick,
+        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = if (compact) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+            contentDescription = null,
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
 }
 
 data class BasicItemInfo(
