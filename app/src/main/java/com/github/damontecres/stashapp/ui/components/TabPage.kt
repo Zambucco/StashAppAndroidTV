@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -100,9 +101,13 @@ fun TabPage(
     val tabStateHolder = rememberSaveableStateHolder()
 
     var resolvedTabIndex by remember { mutableIntStateOf(selectedTabIndex) }
+    // Not saveable on purpose: true only after the user moved between tabs on this visit, so a
+    // restored tab grid doesn't pull focus off the tab row. Back navigation resets it (R2 restore).
+    var hasSwitchedTab by remember { mutableStateOf(false) }
     LaunchedEffect(selectedTabIndex) {
         // Add a slight delay so if scrolling quickly through tabs, can skip rending the skipped tabs
         delay(200.milliseconds)
+        if (resolvedTabIndex != selectedTabIndex) hasSwitchedTab = true
         resolvedTabIndex = selectedTabIndex
         if (rememberTab) {
             preferences.edit { putInt(rememberTabKey, resolvedTabIndex) }
@@ -202,8 +207,10 @@ fun TabPage(
             // restored via rememberSaveable (and the remember-tab preference across visits).
             val tab = tabs[resolvedTabIndex]
             tabStateHolder.SaveableStateProvider(tabStateKey(resolvedTabIndex, tab.name)) {
-                tab.content(this) { columns, position ->
-                    showTabRowRaw = position < columns
+                CompositionLocalProvider(LocalGridFocusRestoreEnabled provides !hasSwitchedTab) {
+                    tab.content(this@Column) { columns, position ->
+                        showTabRowRaw = position < columns
+                    }
                 }
             }
         }

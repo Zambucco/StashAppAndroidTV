@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -140,6 +141,15 @@ internal fun resolveGridFocusTarget(
 }
 
 private const val RESTORE_FOCUS_MAX_FRAMES = 8
+
+/**
+ * Whether a [StashGrid] restored from saved state may pull focus back to its last focused card.
+ *
+ * [TabPage] sets this to false for tab content composed because the user moved between tabs, so that
+ * re-entering a previously visited tab (tabs select on focus) keeps focus on the tab row instead of
+ * jumping into the restored grid. Back navigation recreates the page, which enables it again (R2).
+ */
+val LocalGridFocusRestoreEnabled = compositionLocalOf { true }
 
 /**
  * Index to refocus when a grid is recomposed from saved state, or -1 for none.
@@ -609,6 +619,7 @@ fun StashGrid(
     // state (Back from a details page, or switching back to a TabPage tab) is a restore
     var hasComposedBefore by rememberSaveable { mutableStateOf(false) }
     val isRestoredFromBackStack = remember { hasComposedBefore }
+    val focusRestoreEnabled = LocalGridFocusRestoreEnabled.current
     val activeItemIndex =
         if (onItemFocused != null) {
             resolveFocusedItemIndex(
@@ -664,7 +675,7 @@ fun StashGrid(
                     isRestoredFromBackStack = isRestoredFromBackStack,
                 )
             if (DEBUG) Log.d(TAG, "restore focus index=$index, savedFocusedIndex=$savedFocusedIndex")
-            if (index >= 0) {
+            if (index >= 0 && focusRestoreEnabled) {
                 // The lazy item may not be composed on the first frame, so retry briefly
                 for (attempt in 0 until RESTORE_FOCUS_MAX_FRAMES) {
                     if (firstFocus.tryRequestFocus()) break
