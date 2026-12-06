@@ -44,8 +44,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import coil3.compose.AsyncImage
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.util.handleDPadKeyEvents
@@ -65,6 +69,8 @@ fun SeekBarImpl(
     markers: List<BasicMarker> = emptyList(),
     heatmapUrl: String? = null,
     onSnapMarker: (BasicMarker?) -> Unit = {},
+    /** Active A-B loop as fractions of the duration, drawn as a translucent band with an "A–B" label (G12) */
+    loopRange: Pair<Float, Float>? = null,
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
     val tokens = LocalAppDesignTokens.current
@@ -118,6 +124,28 @@ fun SeekBarImpl(
         modifier = Modifier,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (loopRange != null) {
+            // Not focusable: a small "A–B" pill above the start of the loop band
+            Text(
+                text = "A–B",
+                color = Color.Black,
+                style = MaterialTheme.typography.labelSmall,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+                            layout(constraints.maxWidth, placeable.height) {
+                                val x =
+                                    (constraints.maxWidth * loopRange.first).toInt()
+                                        .coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+                                placeable.placeRelative(x, 0)
+                            }
+                        }.padding(start = 4.dp)
+                        .background(LoopBandColor, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp),
+            )
+        }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -176,6 +204,14 @@ fun SeekBarImpl(
                         strokeWidth = size.height,
                         cap = StrokeCap.Round,
                     )
+                    if (loopRange != null) {
+                        drawLine(
+                            color = LoopBandColor.copy(alpha = 0.55f),
+                            start = Offset(x = size.width * loopRange.first, y = yOffset),
+                            end = Offset(x = size.width * loopRange.second, y = yOffset),
+                            strokeWidth = size.height * 2,
+                        )
+                    }
                     if (fractions.isNotEmpty()) {
                         val tickWidth = 2.dp.toPx()
                         val bandHeight = 3.dp.toPx()
@@ -210,3 +246,6 @@ fun SeekBarImpl(
         }
     }
 }
+
+/** Colour of the A-B loop band and its label on the seek bar */
+private val LoopBandColor = Color(0xFFFFC107)

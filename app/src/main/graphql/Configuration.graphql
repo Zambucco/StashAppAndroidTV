@@ -31,6 +31,7 @@ query Configuration {
             customLocalesEnabled
             customLocales
             sfwContentMode
+            maximumLoopDuration
         }
         ui
     }
@@ -43,6 +44,15 @@ query Configuration {
         id
         name
         version
+    }
+}
+
+# Separate query: only sent to servers where supportsDefaultMarkerPreviewDuration() is true
+query ConfigurationGeneralMarkerPreview {
+    configuration {
+        general {
+            defaultMarkerPreviewDuration
+        }
     }
 }
 

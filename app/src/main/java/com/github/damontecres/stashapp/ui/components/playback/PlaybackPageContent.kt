@@ -97,6 +97,7 @@ import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.playback.CodecSupport
 import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.playback.PlaylistFragment
+import com.github.damontecres.stashapp.playback.STREAM_URL_REFRESH_AGE_MS
 import com.github.damontecres.stashapp.playback.SubtitleTrackCandidate
 import com.github.damontecres.stashapp.playback.TrackActivityPlaybackListener
 import com.github.damontecres.stashapp.playback.TrackSupport
@@ -106,11 +107,14 @@ import com.github.damontecres.stashapp.playback.TranscodeDecision
 import com.github.damontecres.stashapp.playback.buildMediaItem
 import com.github.damontecres.stashapp.playback.checkForSupport
 import com.github.damontecres.stashapp.playback.chooseDefaultSubtitleIndex
+import com.github.damontecres.stashapp.playback.currentStreamLabel
 import com.github.damontecres.stashapp.playback.getStreamDecision
 import com.github.damontecres.stashapp.playback.label
 import com.github.damontecres.stashapp.playback.maybeMuteAudio
+import com.github.damontecres.stashapp.playback.playbackModeForStreamLabel
 import com.github.damontecres.stashapp.playback.shouldFallbackFromSoftwareDecoder
 import com.github.damontecres.stashapp.playback.switchToTranscode
+import com.github.damontecres.stashapp.playback.switchableStreamLabels
 import com.github.damontecres.stashapp.proto.PlaybackFinishBehavior
 import com.github.damontecres.stashapp.proto.Resolution
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -150,6 +154,7 @@ import com.github.damontecres.stashapp.util.needsUpscaling
 import com.github.damontecres.stashapp.util.titleOrFilename
 import com.github.damontecres.stashapp.util.toggleSceneFavourite
 import com.github.damontecres.stashapp.util.showSetRatingToast
+import com.github.damontecres.stashapp.util.supportsDefaultMarkerPreviewDuration
 import com.github.damontecres.stashapp.util.toLongMilliseconds
 import com.github.damontecres.stashapp.util.toggleSceneNeedsUpscaling
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -157,6 +162,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -588,7 +594,72 @@ class PlaybackViewModel :
                     )
                 }
             }
+
+            // After a stream switch, re-select the previous audio/subtitle choice when the track counts match
+            val restore = pendingTrackRestore
+            if (restore != null && !tracks.isEmpty && restore.sceneId == activeSceneKey) {
+                pendingTrackRestore = null
+                val audioTarget = trackIndexToRestore(restore.audioIndex, restore.audioCount, audioTracks.size)
+                val subtitleTarget = trackIndexToRestore(restore.subtitleIndex, restore.captionCount, captions.size)
+                val currentSubtitle = info.value.subtitleIndex
+                withContext(Dispatchers.Main) {
+                    val newAudio =
+                        if (audioTarget != null && audioTarget != audioIndex && toggleAudio(player, null, audioTarget)) {
+                            audioTarget
+                        } else {
+                            audioIndex
+                        }
+                    val newSubtitle =
+                        when {
+                            subtitleTarget != null -> {
+                                if (toggleSubtitles(player, null, subtitleTarget)) subtitleTarget else null
+                            }
+
+                            // Subtitles were off before the switch: undo any default auto-selection
+                            restore.subtitleIndex == null && restore.captionCount == captions.size && currentSubtitle != null -> {
+                                toggleSubtitles(player, currentSubtitle, currentSubtitle)
+                                subtitles.value = emptyList()
+                                null
+                            }
+
+                            else -> {
+                                currentSubtitle
+                            }
+                        }
+                    _info.update {
+                        it.copy(
+                            audioIndex = newAudio,
+                            subtitleIndex = newSubtitle,
+                            sceneSubtitlesActivated = activeSceneKey,
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    private data class PendingTrackRestore(
+        val sceneId: String,
+        val audioIndex: Int?,
+        val audioCount: Int,
+        val subtitleIndex: Int?,
+        val captionCount: Int,
+    )
+
+    @Volatile
+    private var pendingTrackRestore: PendingTrackRestore? = null
+
+    /** Remember the current audio/subtitle choice so it is re-applied after the item is rebuilt (stream switch) */
+    fun restoreTracksAfterReload(sceneId: String) {
+        val current = info.value
+        pendingTrackRestore =
+            PendingTrackRestore(
+                sceneId = sceneId,
+                audioIndex = current.audioIndex,
+                audioCount = current.audioOptions.size,
+                subtitleIndex = current.subtitleIndex,
+                captionCount = current.captions.size,
+            )
     }
 
     override fun onMediaItemTransition(
@@ -788,16 +859,8 @@ fun PlaybackPageContent(
             }
         }
         val applyRecoveryMediaItem: (Int, Long, MediaItem, Int) -> Unit = { targetIndex, resumePos, newMediaItem, toastRes ->
-            val newTag =
-                newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag
             Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
-            viewModel.changeScene(newTag)
-            player.replaceMediaItem(targetIndex, newMediaItem)
-            player.prepare()
-            if (resumePos != C.TIME_UNSET) {
-                player.seekTo(resumePos)
-            }
-            player.play()
+            replaceMediaItemAtPosition(player, viewModel, targetIndex, newMediaItem, resumePos, play = true)
         }
         val triggerTranscodeFallback: (Int, Long, MediaItem, PlaylistFragment.MediaItemTag, (() -> Unit)?) -> Unit =
             { targetIndex, resumePos, current, tag, onFailed ->
@@ -1041,6 +1104,68 @@ fun PlaybackPageContent(
             markerJumpOsd = null
         }
     }
+    // Player quick-action drawer (gear button or Menu key). It does not pause playback. Whether the controls were
+    // visible is remembered so closing it leaves focus on the previously focused control, or none if hidden (R5)
+    var showQuickSettings by remember { mutableStateOf(false) }
+    var quickSettingsOpenedWithControls by remember { mutableStateOf(false) }
+    val openQuickSettings = {
+        quickSettingsOpenedWithControls = controllerViewState.controlsVisible
+        if (controllerViewState.controlsVisible) {
+            // Keep the controls (and the focused control) on screen while the drawer is open
+            controllerViewState.pulseControls(Int.MAX_VALUE)
+        }
+        showQuickSettings = true
+    }
+    val dismissQuickSettings = {
+        showQuickSettings = false
+        if (quickSettingsOpenedWithControls && controllerViewState.controlsVisible) {
+            controllerViewState.pulseControls()
+        }
+    }
+
+    // A-B / marker loop (G12): remembered (not saved) while in the player, cleared when the scene changes.
+    // Hiding the controls or closing the drawer keeps looping.
+    var loopRange by remember { mutableStateOf(LoopRange.OFF) }
+    LaunchedEffect(currentScene?.item?.id) { loopRange = LoopRange.OFF }
+    if (loopRange.isActive) {
+        LaunchedEffect(loopRange) {
+            val range = loopRange
+            while (isActive) {
+                loopSeekTarget(player.currentPosition, range)?.let { player.seekTo(it) }
+                delay(100L)
+            }
+        }
+    }
+    // Server defaultMarkerPreviewDuration (v0.32+ only, separate query); null = 20 s client default
+    var markerPreviewSeconds by remember {
+        mutableStateOf(
+            server.serverPreferences
+                .takeIf { supportsDefaultMarkerPreviewDuration(it.serverVersion) }
+                ?.defaultMarkerPreviewDuration,
+        )
+    }
+    LaunchedEffect(Unit) {
+        if (supportsDefaultMarkerPreviewDuration(server.serverPreferences.serverVersion)) {
+            withContext(Dispatchers.IO) { server.serverPreferences.fetchDefaultMarkerPreviewDuration() }?.let {
+                markerPreviewSeconds = it
+            }
+        }
+    }
+    // Auto-loop single short scenes (server interface.maximumLoopDuration). Uses REPEAT_MODE_ONE, which is also
+    // what the REPEAT finish behaviour sets, so the two never fight; playlists are never auto-looped.
+    if (playlistPager == null) {
+        val maximumLoopDuration = remember { server.serverPreferences.maximumLoopDuration }
+        val finishBehavior = uiConfig.preferences.playbackPreferences.playbackFinishBehavior
+        LaunchedEffect(currentScene?.item?.id) {
+            val duration = currentScene?.item?.duration ?: return@LaunchedEffect
+            if (shouldAutoLoop(isPlaylist = false, sceneDurationSeconds = duration, maximumLoopDurationSeconds = maximumLoopDuration)) {
+                player.repeatMode = Player.REPEAT_MODE_ONE
+            } else if (finishBehavior != PlaybackFinishBehavior.REPEAT) {
+                player.repeatMode = Player.REPEAT_MODE_OFF
+            }
+        }
+    }
+
     // The key handler is remembered once, so it reads the latest markers through this state
     val currentMarkers by rememberUpdatedState(if (isMarkerPlaylist) emptyList() else markers)
     val playbackKeyHandler =
@@ -1060,9 +1185,241 @@ fun PlaybackPageContent(
                 onMarkerJump = { marker, index, count ->
                     markerJumpOsd = MarkerJumpOsd(marker.title, index + 1, count)
                 },
+                onMenu = { openQuickSettings() },
             )
         }
     val mobileTouchGesturesEnabled = isNotTvDevice && uiConfig.preferences.playbackPreferences.mobileTouchGestures
+
+    // G14: rebuild the current item with another stream (null = Direct) at the current position
+    val sceneRefetchedAtMs = remember { mutableMapOf<String, Long>() }
+    val switchStream: (String?) -> Unit = switch@{ label ->
+        val current = player.currentMediaItem ?: return@switch
+        val tag = current.localConfiguration?.tag as? PlaylistFragment.MediaItemTag ?: return@switch
+        if (currentStreamLabel(tag.streamDecision, tag.item) == label) return@switch
+        val sceneId = tag.item.id
+        Toast
+            .makeText(
+                context,
+                context.getString(R.string.switching_stream, label ?: context.getString(R.string.stream_direct)),
+                Toast.LENGTH_SHORT,
+            ).show()
+        playbackScope.launch(StashCoroutineExceptionHandler(autoToast = true)) {
+            // Signed stream URLs expire after 4 h, so refetch the scene unless this player refetched it recently
+            val refetchedAt = sceneRefetchedAtMs[sceneId]
+            val freshScene =
+                if (refetchedAt == null || System.currentTimeMillis() - refetchedAt > STREAM_URL_REFRESH_AGE_MS) {
+                    try {
+                        withContext(Dispatchers.IO) { QueryEngine(server).getScene(sceneId) }
+                            ?.let { Scene.fromFullSceneData(it) }
+                            ?.also { sceneRefetchedAtMs[sceneId] = System.currentTimeMillis() }
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "Failed to refresh scene %s before switching stream", sceneId)
+                        null
+                    }
+                } else {
+                    null
+                }
+            // The user may have moved on while the scene was loading
+            val latest = player.currentMediaItem ?: return@launch
+            val latestTag = latest.localConfiguration?.tag as? PlaylistFragment.MediaItemTag ?: return@launch
+            if (latestTag.item.id != sceneId) return@launch
+            val isClipped = latest.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET
+            val baseScene = freshScene ?: latestTag.item
+            val newScene =
+                if (isClipped) baseScene.copy(title = latestTag.item.title, subtitle = latestTag.item.subtitle) else baseScene
+            if (label == null && newScene.streamUrl == null) {
+                Timber.w("Scene %s has no direct stream URL", sceneId)
+                return@launch
+            }
+            val prefs = uiConfig.preferences.playbackPreferences
+            val decision =
+                getStreamDecision(
+                    context = context,
+                    scene = newScene,
+                    mode = playbackModeForStreamLabel(label),
+                    streamChoice = prefs.streamChoice,
+                    alwaysTranscodeAbove = prefs.transcodeAboveResolution,
+                    supportedCodecs = CodecSupport.getSupportedCodecs(prefs),
+                )
+            val newItem =
+                buildMediaItem(context, decision, newScene) {
+                    setTag(PlaylistFragment.MediaItemTag(newScene, decision))
+                    if (isClipped) {
+                        setClippingConfiguration(latest.clippingConfiguration)
+                    }
+                }
+            // Re-select the same audio/subtitle tracks once the new stream reports its tracks
+            viewModel.restoreTracksAfterReload(sceneId)
+            replaceMediaItemAtPosition(
+                player = player,
+                viewModel = viewModel,
+                index = player.currentMediaItemIndex,
+                newMediaItem = newItem,
+                positionMs = player.currentPosition,
+                play = player.playWhenReady,
+            )
+        }
+    }
+
+    // Shared by the overlay controls, the quick-action drawer and the marker loop dialog
+    val handlePlaybackAction: (PlaybackAction) -> Unit = handler@{
+        val currentScene = currentScene ?: return@handler
+        when (it) {
+            PlaybackAction.CreateMarker -> {
+                if (markersEnabled) {
+                    playingBeforeDialog = player.isPlaying
+                    player.pause()
+                    controllerViewState.hideControls()
+                    createMarkerPosition = player.currentPosition
+                }
+            }
+
+            PlaybackAction.OCount -> {
+                viewModel.incrementOCount(currentScene.item.id)
+            }
+
+            PlaybackAction.ToggleNeedsUpscaling -> {
+                viewModel.toggleNeedsUpscaling(currentScene.item.id)
+            }
+
+            PlaybackAction.ShowDebug -> {
+                showDebugInfo = !showDebugInfo
+            }
+
+            PlaybackAction.ShowVideoFilterDialog -> {
+                showFilterDialog = true
+            }
+
+            PlaybackAction.ShowPlaylist -> {
+                if (playlistPager != null && playlistPager.size > 1) {
+                    showPlaylist = true
+                    controllerViewState.hideControls()
+                }
+            }
+
+            is PlaybackAction.ToggleCaptions -> {
+                viewModel.toggleCaptions(it.index)
+                controllerViewState.hideControls()
+            }
+
+            is PlaybackAction.PlaybackSpeed -> {
+                playbackSpeed = it.value
+            }
+
+            is PlaybackAction.Scale -> {
+                contentScale = it.scale
+            }
+
+            is PlaybackAction.ToggleAudio -> {
+                viewModel.toggleAudion(it.index)
+            }
+
+            PlaybackAction.ShowSceneDetails -> {
+                showSceneDetails = true
+            }
+
+            PlaybackAction.ToggleFavourite -> {
+                viewModel.toggleFavourite(currentScene.item.id)
+            }
+
+            PlaybackAction.ZoomVideo -> {
+                controllerViewState.hideControls()
+                videoZoomState.enter()
+            }
+
+            PlaybackAction.GenerateSubtitles -> {
+                val sceneId = currentScene.item.id
+                launchGenerateSubtitles(
+                    context = context,
+                    server = server,
+                    sceneId = sceneId,
+                    sceneTitle = currentScene.item.title ?: sceneId,
+                    onSceneMutated = {
+                        // Reload the scene so the new subtitles show up in the player
+                        playbackScope.launch(StashCoroutineExceptionHandler()) {
+                            val current = player.currentMediaItem ?: return@launch
+                            val tag =
+                                current.localConfiguration?.tag as? PlaylistFragment.MediaItemTag
+                                    ?: return@launch
+                            if (tag.item.id != sceneId) return@launch
+                            val fresh =
+                                withContext(Dispatchers.IO) {
+                                    QueryEngine(server).getScene(sceneId)
+                                } ?: return@launch
+                            val isClipped =
+                                current.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET
+                            val rawScene = Scene.fromFullSceneData(fresh)
+                            val freshScene =
+                                if (isClipped) {
+                                    rawScene.copy(title = tag.item.title, subtitle = tag.item.subtitle)
+                                } else {
+                                    rawScene
+                                }
+                            val newTag = PlaylistFragment.MediaItemTag(freshScene, tag.streamDecision)
+                            val newItem =
+                                buildMediaItem(context, tag.streamDecision, freshScene) {
+                                    setTag(newTag)
+                                    if (isClipped) {
+                                        setClippingConfiguration(current.clippingConfiguration)
+                                    }
+                                }
+                            val index = player.currentMediaItemIndex
+                            replaceMediaItemAtPosition(player, viewModel, index, newItem, player.currentPosition, play = player.isPlaying)
+                        }
+                    },
+                )
+            }
+
+            PlaybackAction.DeleteScene -> {
+                playingBeforeDialog = player.isPlaying
+                player.pause()
+                controllerViewState.hideControls()
+                showDeleteDialog = true
+            }
+
+            is PlaybackAction.SetRating -> {
+                viewModel.updateRating(currentScene.item.id, it.rating100)
+            }
+
+            PlaybackAction.LoopSetA -> {
+                loopRange = loopRange.withA(player.currentPosition)
+            }
+
+            PlaybackAction.LoopSetB -> {
+                val newRange = loopRange.withB(player.currentPosition, player.duration.coerceAtLeast(0L))
+                if (newRange != null) {
+                    loopRange = newRange
+                } else {
+                    Toast.makeText(context, R.string.loop_invalid_end, Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            PlaybackAction.LoopOff -> {
+                loopRange = LoopRange.OFF
+            }
+
+            is PlaybackAction.LoopMarker -> {
+                val range =
+                    markerLoopRange(
+                        markerStartMs = it.marker.seconds.inWholeMilliseconds,
+                        markerEndMs = it.marker.endSeconds?.inWholeMilliseconds,
+                        defaultPreviewSeconds = markerPreviewSeconds,
+                        durationMs = player.duration.coerceAtLeast(0L),
+                    )
+                if (range.isActive) {
+                    loopRange = range
+                    player.seekTo(range.startMs!!)
+                    Toast
+                        .makeText(context, context.getString(R.string.loop_marker_started, it.marker.title), Toast.LENGTH_SHORT)
+                        .show()
+                }
+            }
+
+            is PlaybackAction.SwitchStream -> {
+                switchStream(it.label)
+            }
+        }
+    }
 
     Box(
         modifier
@@ -1228,127 +1585,7 @@ fun PlaybackPageContent(
                     streamDecision = currentScene.streamDecision,
                     oCounter = oCount,
                     playerControls = PlayerControlsImpl(player),
-                    onPlaybackActionClick = {
-                        when (it) {
-                            PlaybackAction.CreateMarker -> {
-                                if (markersEnabled) {
-                                    playingBeforeDialog = player.isPlaying
-                                    player.pause()
-                                    controllerViewState.hideControls()
-                                    createMarkerPosition = player.currentPosition
-                                }
-                            }
-
-                            PlaybackAction.OCount -> {
-                                viewModel.incrementOCount(currentScene.item.id)
-                            }
-
-                            PlaybackAction.ToggleNeedsUpscaling -> {
-                                viewModel.toggleNeedsUpscaling(currentScene.item.id)
-                            }
-
-                            PlaybackAction.ShowDebug -> {
-                                showDebugInfo = !showDebugInfo
-                            }
-
-                            PlaybackAction.ShowVideoFilterDialog -> {
-                                showFilterDialog = true
-                            }
-
-                            PlaybackAction.ShowPlaylist -> {
-                                if (playlistPager != null && playlistPager.size > 1) {
-                                    showPlaylist = true
-                                    controllerViewState.hideControls()
-                                }
-                            }
-
-                            is PlaybackAction.ToggleCaptions -> {
-                                viewModel.toggleCaptions(it.index)
-                                controllerViewState.hideControls()
-                            }
-
-                            is PlaybackAction.PlaybackSpeed -> {
-                                playbackSpeed = it.value
-                            }
-
-                            is PlaybackAction.Scale -> {
-                                contentScale = it.scale
-                            }
-
-                            is PlaybackAction.ToggleAudio -> {
-                                viewModel.toggleAudion(it.index)
-                            }
-
-                            PlaybackAction.ShowSceneDetails -> {
-                                showSceneDetails = true
-                            }
-
-                            PlaybackAction.ToggleFavourite -> {
-                                viewModel.toggleFavourite(currentScene.item.id)
-                            }
-
-                            PlaybackAction.ZoomVideo -> {
-                                controllerViewState.hideControls()
-                                videoZoomState.enter()
-                            }
-
-                            PlaybackAction.GenerateSubtitles -> {
-                                val sceneId = currentScene.item.id
-                                launchGenerateSubtitles(
-                                    context = context,
-                                    server = server,
-                                    sceneId = sceneId,
-                                    sceneTitle = currentScene.item.title ?: sceneId,
-                                    onSceneMutated = {
-                                        // Reload the scene so the new subtitles show up in the player
-                                        playbackScope.launch(StashCoroutineExceptionHandler()) {
-                                            val current = player.currentMediaItem ?: return@launch
-                                            val tag =
-                                                current.localConfiguration?.tag as? PlaylistFragment.MediaItemTag
-                                                    ?: return@launch
-                                            if (tag.item.id != sceneId) return@launch
-                                            val fresh =
-                                                withContext(Dispatchers.IO) {
-                                                    QueryEngine(server).getScene(sceneId)
-                                                } ?: return@launch
-                                            val isClipped =
-                                                current.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET
-                                            val rawScene = Scene.fromFullSceneData(fresh)
-                                            val freshScene =
-                                                if (isClipped) {
-                                                    rawScene.copy(title = tag.item.title, subtitle = tag.item.subtitle)
-                                                } else {
-                                                    rawScene
-                                                }
-                                            val newTag = PlaylistFragment.MediaItemTag(freshScene, tag.streamDecision)
-                                            val newItem =
-                                                buildMediaItem(context, tag.streamDecision, freshScene) {
-                                                    setTag(newTag)
-                                                    if (isClipped) {
-                                                        setClippingConfiguration(current.clippingConfiguration)
-                                                    }
-                                                }
-                                            val index = player.currentMediaItemIndex
-                                            val position = player.currentPosition
-                                            val wasPlaying = player.isPlaying
-                                            viewModel.changeScene(newTag)
-                                            player.replaceMediaItem(index, newItem)
-                                            player.prepare()
-                                            player.seekTo(position)
-                                            if (wasPlaying) player.play()
-                                        }
-                                    },
-                                )
-                            }
-
-                            PlaybackAction.DeleteScene -> {
-                                playingBeforeDialog = player.isPlaying
-                                player.pause()
-                                controllerViewState.hideControls()
-                                showDeleteDialog = true
-                            }
-                        }
-                    },
+                    onPlaybackActionClick = handlePlaybackAction,
                     onSeekBarChange = seekBarState::onValueChange,
                     controllerViewState = controllerViewState,
                     showPlay = playPauseState.showPlay,
@@ -1414,8 +1651,33 @@ fun PlaybackPageContent(
                     videoDecoder = videoDecoder,
                     audioDecoder = audioDecoder,
                     spriteData = spriteImageLoaded,
+                    loopRange = loopRangeFractions(loopRange, player.duration),
+                    onShowQuickSettings = openQuickSettings,
+                    onLoopMarker = { handlePlaybackAction(PlaybackAction.LoopMarker(it)) },
                 )
             }
+        }
+        if (showQuickSettings && currentScene != null) {
+            PlaybackQuickSettingsDrawer(
+                uiConfig = uiConfig,
+                drawerState =
+                    QuickActionDrawerState(
+                        rating100 = rating100.takeIf { uiConfig.readOnlyModeDisabled && !isMarkerPlaylist },
+                        loopLabel = loopLabel(loopRange),
+                        loopStartSet = loopRange.startMs != null,
+                        loopEndSet = loopRange.endMs != null,
+                        streamLabels = switchableStreamLabels(currentScene.item.streams),
+                        currentStreamLabel = currentStreamLabel(currentScene.streamDecision, currentScene.item),
+                    ),
+                captions = captions,
+                subtitleIndex = subtitleIndex,
+                audioOptions = audioOptions,
+                audioIndex = audioIndex,
+                playbackSpeed = playbackSpeed,
+                scale = contentScale,
+                onPlaybackActionClick = handlePlaybackAction,
+                onDismissRequest = dismissQuickSettings,
+            )
         }
         val dismiss = {
             createMarkerPosition = -1
@@ -1541,6 +1803,29 @@ fun PlaybackPageContent(
     }
 }
 
+/**
+ * Replaces the item at [index] (normally the current one) with [newMediaItem] and resumes at [positionMs]. Shared by
+ * the transcode fallback / stale-URL recovery, the subtitle reload and the mid-playback stream switch (G14).
+ */
+@OptIn(UnstableApi::class)
+private fun replaceMediaItemAtPosition(
+    player: Player,
+    viewModel: PlaybackViewModel,
+    index: Int,
+    newMediaItem: MediaItem,
+    positionMs: Long,
+    play: Boolean,
+) {
+    val newTag = newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag
+    viewModel.changeScene(newTag)
+    player.replaceMediaItem(index, newMediaItem)
+    player.prepare()
+    if (positionMs != C.TIME_UNSET) {
+        player.seekTo(positionMs)
+    }
+    if (play) player.play()
+}
+
 fun Player.setupFinishedBehavior(
     finishedBehavior: PlaybackFinishBehavior,
     navigationManager: NavigationManager,
@@ -1605,6 +1890,8 @@ class PlaybackKeyHandler(
     private val mediaKeysSkipMarkers: Boolean = true,
     private val isZoomActive: () -> Boolean = { false },
     private val onMarkerJump: (marker: BasicMarker, index: Int, count: Int) -> Unit = { _, _, _ -> },
+    /** Opens the player quick-action drawer (Menu key), whether the controls are visible or not */
+    private val onMenu: (() -> Unit)? = null,
 ) {
     private var keyDownKey: Key? = null
     private var holdActionTriggered = false
@@ -1653,6 +1940,11 @@ class PlaybackKeyHandler(
         var result = true
         if (!controlsEnabled) {
             result = false
+        } else if (onMenu != null && it.key == Key.Menu) {
+            // Menu = the player quick-action drawer (same contract as long-press elsewhere); playback keeps going
+            if (it.type == KeyEventType.KeyUp) {
+                onMenu.invoke()
+            }
         } else if (isExtraKey(it)) {
             if (it.type == KeyEventType.KeyUp) {
                 handleExtraKey(it)

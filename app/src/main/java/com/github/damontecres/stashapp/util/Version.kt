@@ -151,3 +151,9 @@ data class Version(
  * unsupported so the scene details query never fails validation on older servers.
  */
 fun supportsSceneProductionDate(serverVersion: Version?): Boolean = serverVersion?.isAtLeast(Version.V0_32_0) == true
+
+/**
+ * Whether the server reports `configuration.general.defaultMarkerPreviewDuration` (treated as v0.32.0+). Older
+ * servers use the client default of 20 s. It is fetched with its own query, never in the shared Configuration query.
+ */
+fun supportsDefaultMarkerPreviewDuration(serverVersion: Version?): Boolean = serverVersion?.isAtLeast(Version.V0_32_0) == true

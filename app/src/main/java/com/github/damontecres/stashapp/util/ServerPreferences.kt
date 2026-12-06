@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.content.edit
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
+import com.github.damontecres.stashapp.api.ConfigurationGeneralMarkerPreviewQuery
 import com.github.damontecres.stashapp.api.ConfigurationQuery
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.suppliers.FilterArgs
@@ -61,6 +62,40 @@ class ServerPreferences(
     val abbreviateCounters get() = preferences.getBoolean(PREF_INTERFACE_ABBREV_COUNTERS, false)
 
     val sfwMode get() = preferences.getBoolean(PREF_INTERFACE_SFW_MODE, false)
+
+    /** Server `interface.maximumLoopDuration` in seconds, 0 = auto-loop off */
+    val maximumLoopDuration get() = preferences.getInt(PREF_INTERFACE_MAX_LOOP_DURATION, 0)
+
+    /**
+     * Cached server `general.defaultMarkerPreviewDuration` in seconds, or null if never fetched (servers before
+     * v0.32 never report it). See [fetchDefaultMarkerPreviewDuration].
+     */
+    val defaultMarkerPreviewDuration: Int?
+        get() = preferences.getInt(PREF_GENERAL_DEFAULT_MARKER_PREVIEW_DURATION, -1).takeIf { it > 0 }
+
+    /**
+     * Fetches `general.defaultMarkerPreviewDuration` with its own query (only on servers that support it, so the
+     * shared Configuration query keeps validating on v0.31) and caches it. Returns the cached value on failure.
+     */
+    suspend fun fetchDefaultMarkerPreviewDuration(): Int? {
+        if (!supportsDefaultMarkerPreviewDuration(serverVersion)) return null
+        val value =
+            try {
+                QueryEngine(server)
+                    .executeQuery(ConfigurationGeneralMarkerPreviewQuery())
+                    .data
+                    ?.configuration
+                    ?.general
+                    ?.defaultMarkerPreviewDuration
+            } catch (ex: Exception) {
+                Log.w(TAG, "Could not fetch defaultMarkerPreviewDuration", ex)
+                null
+            }
+        if (value != null && value > 0) {
+            preferences.edit { putInt(PREF_GENERAL_DEFAULT_MARKER_PREVIEW_DURATION, value) }
+        }
+        return defaultMarkerPreviewDuration
+    }
 
     val customLocalesEnabled
         get() =
@@ -118,6 +153,8 @@ class ServerPreferences(
                         .isNotNullOrBlank(),
             )
             putBoolean(PREF_INTERFACE_SFW_MODE, config.configuration.`interface`.sfwContentMode)
+            // Auto-loop videos shorter than this many seconds (0 = off)
+            putInt(PREF_INTERFACE_MAX_LOOP_DURATION, config.configuration.`interface`.maximumLoopDuration ?: 0)
         }
         val useRestring =
             config.configuration.`interface`.sfwContentMode ||
@@ -469,6 +506,8 @@ class ServerPreferences(
         const val PREF_INTERFACE_ABBREV_COUNTERS = "interface.abbreviateCounters"
         const val PREF_INTERFACE_CUSTOM_LOCALES_ENABLED = "interface.customLocalesEnabled"
         const val PREF_INTERFACE_SFW_MODE = "interface.sfwContentMode"
+        const val PREF_INTERFACE_MAX_LOOP_DURATION = "interface.maximumLoopDuration"
+        const val PREF_GENERAL_DEFAULT_MARKER_PREVIEW_DURATION = "general.defaultMarkerPreviewDuration"
 
         const val PREF_JOB_SCAN = "app.job.scan"
         const val PREF_JOB_GENERATE = "app.job.generate"

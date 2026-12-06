@@ -10,6 +10,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +76,7 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.Scene
 import com.github.damontecres.stashapp.playback.TrackSupport
 import com.github.damontecres.stashapp.ui.AppColors
+import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
@@ -81,7 +86,9 @@ import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.PlaybackOCountButton
+import com.github.damontecres.stashapp.ui.components.Rating100
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
@@ -128,7 +135,43 @@ sealed interface PlaybackAction {
     data class Scale(
         val scale: ContentScale,
     ) : PlaybackAction
+
+    /** Save a new rating from the quick-action drawer (G10) */
+    data class SetRating(
+        val rating100: Int,
+    ) : PlaybackAction
+
+    /** A-B loop (G12): set the loop start to the current position */
+    data object LoopSetA : PlaybackAction
+
+    /** A-B loop (G12): set the loop end to the current position */
+    data object LoopSetB : PlaybackAction
+
+    data object LoopOff : PlaybackAction
+
+    /** Loop a scene marker's range (G12) */
+    data class LoopMarker(
+        val marker: BasicMarker,
+    ) : PlaybackAction
+
+    /** Switch the stream mid-playback (G14); null label = direct play */
+    data class SwitchStream(
+        val label: String?,
+    ) : PlaybackAction
 }
+
+/** State for the player quick-action drawer rows added in Phase 2 (rating, loop, quality / source) */
+data class QuickActionDrawerState(
+    /** Null hides the rating row (read-only mode, marker playlists) */
+    val rating100: Int?,
+    val loopLabel: String?,
+    val loopStartSet: Boolean,
+    val loopEndSet: Boolean,
+    /** `sceneStreams` labels besides Direct; the row is hidden when empty */
+    val streamLabels: List<String>,
+    /** Currently playing stream label, null = Direct */
+    val currentStreamLabel: String?,
+)
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -159,6 +202,8 @@ fun PlaybackControls(
     markers: List<BasicMarker> = emptyList(),
     heatmapUrl: String? = null,
     onSnapMarker: (BasicMarker?) -> Unit = {},
+    loopRange: Pair<Float, Float>? = null,
+    onShowQuickSettings: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -195,6 +240,7 @@ fun PlaybackControls(
             markers = markers,
             heatmapUrl = heatmapUrl,
             onSnapMarker = onSnapMarker,
+            loopRange = loopRange,
             modifier =
                 Modifier
                     .padding(vertical = 4.dp)
@@ -234,6 +280,7 @@ fun PlaybackControls(
                 onControllerInteractionForDialog = onControllerInteractionForDialog,
                 onPlaybackActionClick = onPlaybackActionClick,
                 subtitleIndex = subtitleIndex,
+                onShowQuickSettings = onShowQuickSettings,
                 audioOptions = audioOptions,
                 audioIndex = audioIndex,
                 playbackSpeed = playbackSpeed,
@@ -257,6 +304,7 @@ fun SeekBar(
     markers: List<BasicMarker> = emptyList(),
     heatmapUrl: String? = null,
     onSnapMarker: (BasicMarker?) -> Unit = {},
+    loopRange: Pair<Float, Float>? = null,
 ) {
     var bufferedProgress by remember(player) { mutableFloatStateOf(player.bufferedPosition.toFloat() / player.duration) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
@@ -292,6 +340,7 @@ fun SeekBar(
                 markers = markers,
                 heatmapUrl = heatmapUrl,
                 onSnapMarker = onSnapMarker,
+                loopRange = loopRange,
             )
         } else {
             val sliderState = rememberSliderState(progress)
@@ -425,10 +474,10 @@ fun RightPlaybackButtons(
     playbackSpeed: Float,
     scale: ContentScale,
     modifier: Modifier = Modifier,
+    onShowQuickSettings: () -> Unit = {},
 ) {
     var showCaptionDialog by remember { mutableStateOf(false) }
     var showGenerateSubtitlesDialog by remember { mutableStateOf(false) }
-    var showOptionsDialog by remember { mutableStateOf(false) }
     Row(
         modifier = modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
@@ -447,12 +496,12 @@ fun RightPlaybackButtons(
             },
             onControllerInteraction = onControllerInteraction,
         )
-        // Unified Playback Quick Settings Drawer
+        // Unified Playback Quick Settings Drawer, hosted by PlaybackPageContent so Menu can open it too
         PlaybackButton(
             iconRes = R.drawable.vector_settings,
             onClick = {
                 onControllerInteractionForDialog.invoke()
-                showOptionsDialog = true
+                onShowQuickSettings.invoke()
             },
             enabled = true,
             onControllerInteraction = onControllerInteraction,
@@ -495,25 +544,25 @@ fun RightPlaybackButtons(
             waitToLoad = false,
         )
     }
-    if (showOptionsDialog) {
-        PlaybackQuickSettingsDrawer(
-            captions = captions,
-            subtitleIndex = subtitleIndex,
-            audioOptions = audioOptions,
-            audioIndex = audioIndex,
-            playbackSpeed = playbackSpeed,
-            scale = scale,
-            onPlaybackActionClick = onPlaybackActionClick,
-            onDismissRequest = {
-                onControllerInteraction.invoke()
-                showOptionsDialog = false
-            },
-        )
-    }
 }
 
 @Composable
-private fun PlaybackQuickSettingsDrawer(
+private fun DrawerSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = LocalAppDesignTokens.current.accent,
+    )
+}
+
+/**
+ * Player quick-action drawer, opened from the gear button or the Menu key. It is a separate dialog window, so
+ * closing it hands focus back to whatever was focused in the player (a control, or nothing if they were hidden).
+ */
+@Composable
+fun PlaybackQuickSettingsDrawer(
+    uiConfig: ComposeUiConfig,
+    drawerState: QuickActionDrawerState,
     captions: List<TrackSupport>,
     subtitleIndex: Int?,
     audioOptions: List<String>,
@@ -542,10 +591,14 @@ private fun PlaybackQuickSettingsDrawer(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier =
                 Modifier
+                    // Keep the drawer inside the overscan-safe area; scroll when the rows do not fit
+                    .padding(end = SafeArea.horizontal - 10.dp, bottom = SafeArea.vertical - 10.dp)
                     .widthIn(min = 340.dp, max = 460.dp)
+                    .heightIn(max = 540.dp - SafeArea.vertical * 2)
                     .padding(10.dp)
                     .background(tokens.elevatedSurface, dialogShape)
                     .border(1.dp, tokens.subtleBorder, dialogShape)
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
         ) {
             Text(
@@ -554,6 +607,72 @@ private fun PlaybackQuickSettingsDrawer(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+
+            // G10: rate without leaving the player. L/R moves between stars, Center saves; focus stays (R3)
+            if (drawerState.rating100 != null) {
+                DrawerSectionLabel(stringResource(R.string.playback_drawer_rating))
+                Rating100(
+                    rating100 = drawerState.rating100,
+                    onRatingChange = { onPlaybackActionClick(PlaybackAction.SetRating(it)) },
+                    uiConfig = uiConfig,
+                    enabled = true,
+                    bgColor = Color.Transparent,
+                    modifier = Modifier.height(36.dp),
+                )
+            }
+
+            // G12: A-B loop
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DrawerSectionLabel(stringResource(R.string.playback_drawer_loop))
+                drawerState.loopLabel?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_NUMS),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChipButton(
+                    label = stringResource(R.string.loop_set_a),
+                    selected = drawerState.loopStartSet,
+                    onClick = { onPlaybackActionClick(PlaybackAction.LoopSetA) },
+                )
+                FilterChipButton(
+                    label = stringResource(R.string.loop_set_b),
+                    selected = drawerState.loopEndSet,
+                    onClick = { onPlaybackActionClick(PlaybackAction.LoopSetB) },
+                )
+                FilterChipButton(
+                    label = stringResource(R.string.loop_off),
+                    selected = !drawerState.loopStartSet && !drawerState.loopEndSet,
+                    onClick = { onPlaybackActionClick(PlaybackAction.LoopOff) },
+                )
+            }
+
+            // G14: switch stream / quality mid-playback
+            if (drawerState.streamLabels.isNotEmpty()) {
+                DrawerSectionLabel(stringResource(R.string.playback_drawer_quality))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item(key = "stream_direct") {
+                        FilterChipButton(
+                            label = stringResource(R.string.stream_direct),
+                            selected = drawerState.currentStreamLabel == null,
+                            onClick = { onPlaybackActionClick(PlaybackAction.SwitchStream(null)) },
+                        )
+                    }
+                    itemsIndexed(drawerState.streamLabels, key = { _, label -> "stream_$label" }) { _, label ->
+                        FilterChipButton(
+                            label = label,
+                            selected = drawerState.currentStreamLabel == label,
+                            onClick = { onPlaybackActionClick(PlaybackAction.SwitchStream(label)) },
+                        )
+                    }
+                }
+            }
 
             Text(
                 text = "Speed",

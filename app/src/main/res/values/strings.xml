@@ -531,6 +531,18 @@
     <string name="scan_staging_now">Scan staging folder</string>
     <string name="scan_full_library">Full library scan</string>
     <string name="playback_quick_settings">Playback settings</string>
+    <!-- Player quick-action drawer (G10/G12/G14) -->
+    <string name="playback_drawer_rating">Rating</string>
+    <string name="playback_drawer_loop">Loop</string>
+    <string name="playback_drawer_quality">Quality / Source</string>
+    <string name="loop_set_a">Set A</string>
+    <string name="loop_set_b">Set B</string>
+    <string name="loop_off">Off</string>
+    <string name="loop_invalid_end">Loop end (B) must be after the start (A)</string>
+    <string name="loop_this_marker">Loop this marker</string>
+    <string name="loop_marker_started">Looping %1$s</string>
+    <string name="stream_direct">Direct</string>
+    <string name="switching_stream">Switching to %1$s…</string>
     <string name="customise_home_screen">Customise home screen</string>
     <string name="group_cover_hint_back">Back cover</string>
     <string name="group_cover_hint_front">Front cover</string>

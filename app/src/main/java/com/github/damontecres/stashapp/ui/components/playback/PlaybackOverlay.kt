@@ -82,6 +82,8 @@ import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.PreviewTvSpec
 import com.github.damontecres.stashapp.ui.cards.RootCard
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
+import com.github.damontecres.stashapp.ui.components.DialogItem
+import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.StarRatingPrecision
 import com.github.damontecres.stashapp.ui.indexOfFirstOrNull
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -178,6 +180,10 @@ fun PlaybackOverlay(
     seekPreviewPlaceholder: Painter? = null,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     heatmapUrl: String? = null,
+    loopRange: Pair<Float, Float>? = null,
+    onShowQuickSettings: () -> Unit = {},
+    /** Null disables the marker card long-press "Loop this marker" dialog */
+    onLoopMarker: ((BasicMarker) -> Unit)? = null,
 ) {
     var seekProgress by remember { mutableFloatStateOf(-1f) }
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
@@ -371,6 +377,8 @@ fun PlaybackOverlay(
                         markers = markers,
                         heatmapUrl = heatmapUrl,
                         onSnapMarker = { snappedMarker = it },
+                        loopRange = loopRange,
+                        onShowQuickSettings = onShowQuickSettings,
                     )
                     if (markers.isNotEmpty()) {
                         Text(
@@ -418,6 +426,7 @@ fun PlaybackOverlay(
                         controllerViewState = controllerViewState,
                         uiConfig = uiConfig,
                         onCardFocus = {},
+                        onLoopMarker = onLoopMarker,
                     )
                 }
             }
@@ -580,8 +589,11 @@ fun SceneMarkerBar(
     controllerViewState: ControllerViewState,
     onCardFocus: () -> Unit,
     modifier: Modifier = Modifier,
+    onLoopMarker: ((BasicMarker) -> Unit)? = null,
 ) {
     if (markers.isNotEmpty()) {
+        // Marker whose long-press "Loop this marker" dialog is open
+        var loopDialogMarker by remember { mutableStateOf<BasicMarker?>(null) }
         val focusRequesters =
             remember(markers.size) {
                 List(markers.size) { FocusRequester() }
@@ -613,6 +625,14 @@ fun SceneMarkerBar(
                         controllerViewState.hideControls()
                     },
                     uiConfig = uiConfig,
+                    onLongClick =
+                        onLoopMarker?.let {
+                            {
+                                // Keep the controls (and this card) on screen while the dialog is open
+                                controllerViewState.pulseControls(Int.MAX_VALUE)
+                                loopDialogMarker = item
+                            }
+                        },
                     modifier =
                         Modifier
                             .focusRequester(focusRequesters[index])
@@ -627,6 +647,28 @@ fun SceneMarkerBar(
                             },
                 )
             }
+        }
+        val dialogMarker = loopDialogMarker
+        if (dialogMarker != null && onLoopMarker != null) {
+            // A separate dialog window: Back closes it and focus stays on the same marker card (R1).
+            // "Loop this marker" is the first, non-destructive item and gets the default focus.
+            DialogPopup(
+                showDialog = true,
+                title = dialogMarker.title,
+                dialogItems =
+                    listOf(
+                        DialogItem(stringResource(R.string.loop_this_marker)) {
+                            onLoopMarker(dialogMarker)
+                            controllerViewState.hideControls()
+                        },
+                        DialogItem(stringResource(R.string.stashapp_actions_cancel)) {},
+                    ),
+                onDismissRequest = {
+                    loopDialogMarker = null
+                    // The card keeps focus, so keep the controls visible like a focused card does
+                    if (controllerViewState.controlsVisible) controllerViewState.pulseControls(Int.MAX_VALUE)
+                },
+            )
         }
     }
 }
@@ -674,6 +716,7 @@ fun BasicMarkerCard(
     onClick: () -> Unit,
     uiConfig: ComposeUiConfig,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     RootCard(
         item = marker,
@@ -682,7 +725,7 @@ fun BasicMarkerCard(
                 .padding(0.dp)
                 .width(DataType.MARKER.defaultCardWidth.dp / 2),
         onClick = onClick,
-        longClicker = { _, _ -> },
+        longClicker = { _, _ -> onLongClick?.invoke() },
         getFilterAndPosition = null,
         // Keep Menu free for the player (PlaybackKeyHandler); marker cards have no actions anyway
         menuKeyOpensActions = false,

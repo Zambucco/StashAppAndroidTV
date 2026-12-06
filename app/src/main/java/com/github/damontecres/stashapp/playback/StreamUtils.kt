@@ -67,6 +67,60 @@ data class StreamDecision(
     val containerSupported: Boolean,
 )
 
+/** Max resolution used for an automatic [TranscodeDecision.Transcode] (4K that the device cannot decode drops to 1080p) */
+private fun autoTranscodeMaxResolution(
+    streamDecision: StreamDecision,
+    scene: Scene,
+): Resolution =
+    if (!streamDecision.videoSupported &&
+        ((scene.videoHeight ?: 0) >= 2160 || (scene.videoWidth ?: 0) >= 3840)
+    ) {
+        Resolution.RES_1080P
+    } else {
+        Resolution.UNSPECIFIED
+    }
+
+/** Signed stream URLs expire after 4 h, so refetch the scene before switching streams if it is older than this */
+const val STREAM_URL_REFRESH_AGE_MS: Long = 12_600_000L
+
+/** Stream labels (`sceneStreams` keys) offered by the player's Quality / Source row, besides "Direct" */
+fun switchableStreamLabels(streams: Map<String, String>): List<String> = streams.keys.filterNot { it.equals("direct stream", ignoreCase = true) }
+
+/**
+ * The `sceneStreams` label currently playing, or null for direct play.
+ *
+ * [resolvedTranscodeKey] is the stream key an automatic [TranscodeDecision.Transcode] resolved to, if known.
+ */
+fun currentStreamLabel(
+    decision: TranscodeDecision,
+    resolvedTranscodeKey: String?,
+    streamChoiceLabel: String,
+): String? =
+    when (decision) {
+        TranscodeDecision.DirectPlay, TranscodeDecision.ForcedDirectPlay -> null
+        is TranscodeDecision.ForcedTranscode -> decision.streamLabel
+        TranscodeDecision.Transcode -> resolvedTranscodeKey ?: streamChoiceLabel
+    }
+
+/** [currentStreamLabel] for a playing item */
+fun currentStreamLabel(
+    streamDecision: StreamDecision,
+    scene: Scene,
+): String? =
+    currentStreamLabel(
+        decision = streamDecision.transcodeDecision,
+        resolvedTranscodeKey =
+            if (streamDecision.transcodeDecision == TranscodeDecision.Transcode) {
+                resolveTranscodeStreamKey(scene.streams, streamDecision.streamChoice.label, autoTranscodeMaxResolution(streamDecision, scene))
+            } else {
+                null
+            },
+        streamChoiceLabel = streamDecision.streamChoice.label,
+    )
+
+/** Playback mode for a user's Quality / Source choice: null = Direct */
+fun playbackModeForStreamLabel(label: String?): PlaybackMode = if (label == null) PlaybackMode.ForcedDirectPlay else PlaybackMode.ForcedTranscode(label)
+
 fun buildMediaItem(
     context: Context,
     streamDecision: StreamDecision,
@@ -79,15 +133,7 @@ fun buildMediaItem(
     val resolvedTranscodeKey =
         when (val decision = streamDecision.transcodeDecision) {
             TranscodeDecision.Transcode -> {
-                val maxRes =
-                    if (!streamDecision.videoSupported &&
-                        ((scene.videoHeight ?: 0) >= 2160 || (scene.videoWidth ?: 0) >= 3840)
-                    ) {
-                        Resolution.RES_1080P
-                    } else {
-                        Resolution.UNSPECIFIED
-                    }
-                resolveTranscodeStreamKey(scene.streams, streamDecision.streamChoice.label, maxRes)
+                resolveTranscodeStreamKey(scene.streams, streamDecision.streamChoice.label, autoTranscodeMaxResolution(streamDecision, scene))
             }
 
             is TranscodeDecision.ForcedTranscode -> {
