@@ -42,6 +42,7 @@ import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.moreInfoSection
 import com.github.damontecres.stashapp.ui.components.triggerSetGalleryCover
 import com.github.damontecres.stashapp.ui.components.triggerUpdatePerformerImage
 import com.github.damontecres.stashapp.ui.pages.DialogParams
@@ -51,6 +52,7 @@ import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.customFieldEntries
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.mergeUniquePerformers
 import com.github.damontecres.stashapp.util.titleOrFilename
@@ -327,6 +329,10 @@ fun ImageOverlay(
                 )
             }
         }
+        moreInfoSection(
+            entries = customFieldEntries(image.custom_fields),
+            modifier = Modifier.padding(start = startPadding, end = startPadding),
+        )
         item {
             ImageDetailsFooter(
                 image,

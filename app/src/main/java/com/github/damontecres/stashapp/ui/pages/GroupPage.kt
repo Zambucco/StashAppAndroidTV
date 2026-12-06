@@ -73,6 +73,7 @@ import com.github.damontecres.stashapp.ui.components.TabPage
 import com.github.damontecres.stashapp.ui.components.TabProvider
 import com.github.damontecres.stashapp.ui.components.TableRow
 import com.github.damontecres.stashapp.ui.components.TableRowComposable
+import com.github.damontecres.stashapp.ui.components.moreInfoSection
 import com.github.damontecres.stashapp.ui.components.ratingBarHeight
 import com.github.damontecres.stashapp.ui.components.tabFindFilter
 import com.github.damontecres.stashapp.ui.filterArgsSaver
@@ -83,6 +84,7 @@ import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PageFilterKey
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.customFieldEntries
 import com.github.damontecres.stashapp.util.getUiTabs
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.showSetRatingToast
@@ -418,6 +420,7 @@ fun GroupDetails(
             )
             add(TableRow.from(R.string.stashapp_synopsis, group.synopsis))
         }.filterNotNull()
+    val moreInfoEntries = remember(group.custom_fields) { customFieldEntries(group.custom_fields) }
     LazyColumn(modifier = modifier) {
         item {
             Rating100(
@@ -457,6 +460,7 @@ fun GroupDetails(
                 )
             }
         }
+        moreInfoSection(moreInfoEntries)
         item {
             ItemDetailsFooter(
                 id = group.id,

@@ -422,6 +422,7 @@ fun TagDetails(
         longClicker = longClicker,
         onEdit = {},
         editableTypes = setOf(),
+        customFields = tag.custom_fields,
     ) {
         if (parentTags.isNotEmpty()) {
             item {

@@ -630,6 +630,7 @@ fun StudioDetails(
         stashBoxLabel = stashLinks.firstOrNull()?.boxName,
         onStashBoxClick = onStashBoxClick,
         editableTypes = setOf(DataType.TAG, DataType.STUDIO),
+        customFields = studio.custom_fields,
     )
 }
 

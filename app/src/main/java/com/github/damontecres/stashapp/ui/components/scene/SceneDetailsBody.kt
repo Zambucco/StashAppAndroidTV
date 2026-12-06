@@ -21,7 +21,9 @@ import com.github.damontecres.stashapp.ui.components.FocusPair
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.moreInfoSection
 import com.github.damontecres.stashapp.ui.titleCount
+import com.github.damontecres.stashapp.util.customFieldEntries
 
 fun LazyListScope.sceneDetailsBody(
     scene: FullSceneData,
@@ -182,4 +184,9 @@ fun LazyListScope.sceneDetailsBody(
             )
         }
     }
+    // Read-only custom fields, last so it never sits between card rows
+    moreInfoSection(
+        entries = customFieldEntries(scene.custom_fields),
+        modifier = androidx.compose.ui.Modifier.padding(start = startPadding, end = startPadding),
+    )
 }

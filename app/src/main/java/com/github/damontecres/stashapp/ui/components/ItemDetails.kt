@@ -58,6 +58,7 @@ import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.pages.SearchForParams
 import com.github.damontecres.stashapp.ui.titleCount
+import com.github.damontecres.stashapp.util.customFieldEntries
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 
 @Composable
@@ -83,9 +84,11 @@ fun ItemDetails(
     stashBoxLabel: String? = null,
     onStashBoxClick: (() -> Unit)? = null,
     extraEditItems: List<DialogItem> = emptyList(),
+    customFields: Any? = null,
     bodyContent: (LazyListScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val moreInfoEntries = remember(customFields) { customFieldEntries(customFields) }
     val focusManager = LocalFocusManager.current
 
     var showDialog by remember { mutableStateOf<DialogParams?>(null) }
@@ -361,6 +364,8 @@ fun ItemDetails(
             }
 
             bodyContent?.invoke(this)
+
+            moreInfoSection(moreInfoEntries)
 
             basicItemInfo?.let {
                 item {

@@ -327,6 +327,7 @@ fun SceneDetailsHeaderInfo(
             ) {
                 SceneQuickInfoRow(
                     date = scene.date,
+                    productionDate = scene.production_date,
                     duration = file?.let { durationToString(it.duration) },
                     resolution = file?.resolutionName(),
                     markerCount = markerCount,
@@ -372,6 +373,7 @@ fun SceneDetailsHeaderInfo(
                 }
                 SceneQuickInfoRow(
                     date = scene.date,
+                    productionDate = scene.production_date,
                     duration = file?.let { durationToString(it.duration) },
                     resolution = file?.resolutionName(),
                     markerCount = markerCount,
@@ -410,6 +412,7 @@ fun SceneDetailsHeaderInfo(
 @Composable
 private fun SceneQuickInfoRow(
     date: String?,
+    productionDate: String? = null,
     duration: String?,
     resolution: CharSequence?,
     markerCount: Int,
@@ -430,7 +433,15 @@ private fun SceneQuickInfoRow(
                     fontFeatureSettings = TABULAR_NUMS,
                     shadow = textShadow,
                 ),
-            texts = listOfNotNullOrBlank(date, duration, resolution),
+            texts =
+                listOfNotNullOrBlank(
+                    date,
+                    productionDateToShow(date, productionDate)?.let {
+                        stringResource(R.string.stashapp_production_date) + ": " + it
+                    },
+                    duration,
+                    resolution,
+                ),
         )
         if (markerCount > 0) {
             Row(
@@ -579,3 +590,11 @@ private fun SceneMetadataBar(
         }
     }
 }
+
+/**
+ * The production date to show next to [date] in the scene header, or null if it is blank or the same as [date]
+ */
+internal fun productionDateToShow(
+    date: String?,
+    productionDate: String?,
+): String? = productionDate?.trim()?.takeIf { it.isNotEmpty() && it != date?.trim() }

@@ -475,5 +475,6 @@ fun GalleryDetails(
         onEdit = onEdit,
         editableTypes = setOf(DataType.TAG, DataType.PERFORMER, DataType.STUDIO),
         onDelete = onDelete,
+        customFields = gallery.custom_fields,
     )
 }

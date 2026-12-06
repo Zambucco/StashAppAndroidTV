@@ -863,6 +863,7 @@ fun PerformerDetails(
                 emptyList()
             },
         editableTypes = setOf(DataType.TAG),
+        customFields = perf.custom_fields,
     ) {
         if (studios.isNotEmpty()) {
             item {
