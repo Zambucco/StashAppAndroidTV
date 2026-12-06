@@ -89,6 +89,7 @@ fragment GroupData on Group {
     o_counter
     front_image_path
     back_image_path
+    custom_fields
     created_at @catch(to: NULL)
     updated_at @catch(to: NULL)
 }

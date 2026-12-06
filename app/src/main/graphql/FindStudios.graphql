@@ -67,6 +67,8 @@ fragment StudioData on Studio {
     rating100
     aliases
     favorite
+    organized
+    custom_fields
     __typename
     created_at @catch(to: NULL)
     updated_at @catch(to: NULL)

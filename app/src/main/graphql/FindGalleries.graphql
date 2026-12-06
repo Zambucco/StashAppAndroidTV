@@ -45,6 +45,8 @@ fragment GalleryData on Gallery {
     rating100
     code
     photographer
+    organized
+    custom_fields
     created_at @catch(to: NULL)
     updated_at @catch(to: NULL)
     files {

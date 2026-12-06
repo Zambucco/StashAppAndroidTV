@@ -18,6 +18,7 @@ fragment TagData on Tag {
     gallery_count
     parent_count
     child_count
+    custom_fields
     created_at @catch(to: NULL)
     updated_at @catch(to: NULL)
 }
