@@ -62,6 +62,7 @@ class SceneDetailsViewModel(
     val markers = MutableLiveData<List<MarkerData>>(listOf())
     val studio = MutableLiveData<StudioData?>(null)
     val suggestions = MutableLiveData<List<SlimSceneData>>()
+    val history = MutableLiveData(SceneHistory.EMPTY)
 
     val rating100 = MutableLiveData(0)
     val oCount = MutableLiveData(0)
@@ -80,6 +81,7 @@ class SceneDetailsViewModel(
                     this@SceneDetailsViewModel.scene = scene
 
                     loadingState.value = SceneLoadingState.Success(scene)
+                    refreshHistory()
                     if (scene.performers.isNotEmpty()) {
                         performers.value =
                             queryEngine.findPerformers(performerIds = scene.performers.map { it.id })
@@ -103,6 +105,21 @@ class SceneDetailsViewModel(
             }
         }
         return this
+    }
+
+    /**
+     * Lazily load the read-only play/O history. Runs separately so a failure never blocks the details page.
+     */
+    private fun refreshHistory() {
+        viewModelScope.launch(StashCoroutineExceptionHandler()) {
+            val result = queryEngine.getSceneHistory(sceneId)
+            history.value =
+                if (result != null) {
+                    sceneHistoryOf(result.play_history, result.o_history)
+                } else {
+                    SceneHistory.EMPTY
+                }
+        }
     }
 
     private fun refreshSuggestions() {
@@ -295,6 +312,7 @@ class SceneDetailsViewModel(
         viewModelScope.launch(exceptionHandler) {
             val newOCount = action.invoke(mutationEngine, sceneId)
             oCount.value = newOCount.count
+            refreshHistory()
         }
     }
 

@@ -546,5 +546,7 @@
     <string name="customise_home_screen">Customise home screen</string>
     <string name="group_cover_hint_back">Back cover</string>
     <string name="group_cover_hint_front">Front cover</string>
+    <string name="scene_history_plays">Plays (%1$d)</string>
+    <string name="scene_history_o_count">O-count (%1$d)</string>
 
 </resources>

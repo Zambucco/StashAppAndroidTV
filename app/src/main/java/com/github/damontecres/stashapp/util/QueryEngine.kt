@@ -26,6 +26,7 @@ import com.github.damontecres.stashapp.api.GetExtraImageQuery
 import com.github.damontecres.stashapp.api.GetGalleryQuery
 import com.github.damontecres.stashapp.api.GetMarkerQuery
 import com.github.damontecres.stashapp.api.GetPerformerQuery
+import com.github.damontecres.stashapp.api.GetSceneHistoryQuery
 import com.github.damontecres.stashapp.api.GetSceneProductionDateQuery
 import com.github.damontecres.stashapp.api.GetSceneQuery
 import com.github.damontecres.stashapp.api.GetStudioQuery
@@ -139,6 +140,14 @@ class QueryEngine(
         if (!supportsSceneProductionDate(server?.version)) return null
         val query = client.query(GetSceneProductionDateQuery(id = sceneId))
         return executeQuery(query).data?.findScene?.production_date
+    }
+
+    /**
+     * Fetch a scene's play and O history timestamps (raw `Time` scalar values), or null if the scene isn't found
+     */
+    suspend fun getSceneHistory(sceneId: String): GetSceneHistoryQuery.FindScene? {
+        val query = client.query(GetSceneHistoryQuery(id = sceneId))
+        return executeQuery(query).data?.findScene
     }
 
     suspend fun getVideoScene(sceneId: String): VideoSceneData? {

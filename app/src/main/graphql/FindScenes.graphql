@@ -21,6 +21,15 @@ query GetSceneProductionDate($id: ID!) {
     }
 }
 
+# Lazy, read-only play/O history for Scene details. Kept out of FullSceneData so the playback payload stays small.
+query GetSceneHistory($id: ID!) {
+    findScene(id: $id) {
+        id
+        play_history
+        o_history
+    }
+}
+
 query FindVideoScenes($filter: FindFilterType, $scene_filter: SceneFilterType, $ids: [ID!]) {
     findScenes(filter: $filter, scene_filter: $scene_filter, ids: $ids) {
         scenes {

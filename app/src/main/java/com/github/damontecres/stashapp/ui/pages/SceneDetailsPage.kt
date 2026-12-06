@@ -127,6 +127,7 @@ import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsHeader
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsViewModel
 import com.github.damontecres.stashapp.ui.components.scene.SceneLoadingState
 import com.github.damontecres.stashapp.ui.components.scene.SceneTechnicalDetailsDialog
+import com.github.damontecres.stashapp.ui.components.scene.SceneHistory
 import com.github.damontecres.stashapp.ui.components.scene.sceneDetailsBody
 import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -190,6 +191,7 @@ fun SceneDetailsPage(
     val oCount by viewModel.oCount.observeAsState(0)
     val studio by viewModel.studio.observeAsState(null)
     val suggestions by viewModel.suggestions.observeAsState(listOf())
+    val history by viewModel.history.observeAsState(SceneHistory.EMPTY)
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -243,6 +245,7 @@ fun SceneDetailsPage(
                 markers = markers,
                 studio = studio,
                 suggestions = suggestions,
+                history = history,
                 uiConfig = uiConfig,
                 itemOnClick = itemOnClick,
                 playOnClick = playOnClick,
@@ -344,6 +347,7 @@ fun SceneDetails(
     showRatingBar: Boolean = true,
     onRefresh: (() -> Unit)? = null,
     onEditSceneTitle: ((String) -> Unit)? = null,
+    history: SceneHistory = SceneHistory.EMPTY,
 ) {
     val context = LocalContext.current
     val navigationManager = LocalGlobalContext.current.navigationManager
@@ -961,6 +965,7 @@ fun SceneDetails(
             bottomPadding = bottomPadding,
             // Hero art is full-bleed, but card rows stay inside the right overscan-safe edge
             endPadding = SafeArea.horizontal,
+            history = history,
         )
     }
     showDialog?.let { params ->
