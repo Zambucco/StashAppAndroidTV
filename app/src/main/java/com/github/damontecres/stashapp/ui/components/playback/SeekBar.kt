@@ -26,6 +26,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,12 +38,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
+import coil3.compose.AsyncImage
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.util.handleDPadKeyEvents
 
@@ -58,6 +62,9 @@ fun SeekBarImpl(
     previewImageUrl: String? = null,
     aspectRatio: Float = 16f / 9,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    markers: List<BasicMarker> = emptyList(),
+    heatmapUrl: String? = null,
+    onSnapMarker: (BasicMarker?) -> Unit = {},
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
     val tokens = LocalAppDesignTokens.current
@@ -70,10 +77,26 @@ fun SeekBarImpl(
     var seekProgress by remember { mutableFloatStateOf(progress) }
     val progressToUse = if (isFocused && hasSeeked) seekProgress else progress
     LaunchedEffect(isFocused) {
-        if (!isFocused) hasSeeked = false
+        if (!isFocused) {
+            hasSeeked = false
+            onSnapMarker(null)
+        }
     }
 
+    // Precomputed once per marker list/duration so drawing many markers does not allocate per frame
+    val fractions = remember(markers, duration) { markerFractions(markers, duration) }
+    val fractionColors = remember(fractions) { fractions.map { Color(it.color) } }
+
     val offset = 1f / intervals
+
+    // Move by one interval, then snap to a nearby marker start in the direction of travel
+    val stepTo: (Float, Boolean) -> Unit = { target, forward ->
+        val (newProgress, snapped) = seekStepWithSnap(progressToUse, target, forward, duration, markers)
+        seekProgress = newProgress
+        hasSeeked = true
+        onSnapMarker(snapped)
+        onSeek(seekProgress)
+    }
 
     val handleSeekEventModifier =
         Modifier.handleDPadKeyEvents(
@@ -83,15 +106,11 @@ fun SeekBarImpl(
             },
             onLeft = {
                 controllerViewState.pulseControls()
-                seekProgress = (progressToUse - offset).coerceAtLeast(0f)
-                hasSeeked = true
-                onSeek(seekProgress)
+                stepTo(progressToUse - offset, false)
             },
             onRight = {
                 controllerViewState.pulseControls()
-                seekProgress = (progressToUse + offset).coerceAtMost(1f)
-                hasSeeked = true
-                onSeek(seekProgress)
+                stepTo(progressToUse + offset, true)
             },
         )
 
@@ -99,52 +118,95 @@ fun SeekBarImpl(
         modifier = Modifier,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Canvas(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(animatedIndicatorHeight)
-                    .padding(horizontal = 4.dp)
-                    .then(handleSeekEventModifier)
-                    .focusable(interactionSource = interactionSource),
-            onDraw = {
-                val yOffset = size.height.div(2)
-                drawLine(
-                    color = color.copy(alpha = 0.15f),
-                    start = Offset(x = 0f, y = yOffset),
-                    end = Offset(x = size.width, y = yOffset),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Round,
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (heatmapUrl != null) {
+                // Interactive (funscript) heatmap band behind the track, not focusable
+                AsyncImage(
+                    model = heatmapUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    alpha = 0.6f,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .height(animatedIndicatorHeight + 4.dp),
                 )
-                drawLine(
-                    color = color.copy(alpha = 0.50f),
-                    start = Offset(x = 0f, y = yOffset),
-                    end =
-                        Offset(
-                            x = size.width.times(bufferedProgress),
-                            y = yOffset,
-                        ),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(x = 0f, y = yOffset),
-                    end =
-                        Offset(
+            }
+            Canvas(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(animatedIndicatorHeight)
+                        .padding(horizontal = 4.dp)
+                        .then(handleSeekEventModifier)
+                        .focusable(interactionSource = interactionSource),
+                onDraw = {
+                    val yOffset = size.height.div(2)
+                    drawLine(
+                        color = color.copy(alpha = 0.15f),
+                        start = Offset(x = 0f, y = yOffset),
+                        end = Offset(x = size.width, y = yOffset),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = color.copy(alpha = 0.50f),
+                        start = Offset(x = 0f, y = yOffset),
+                        end =
+                            Offset(
+                                x = size.width.times(bufferedProgress),
+                                y = yOffset,
+                            ),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = color,
+                        start = Offset(x = 0f, y = yOffset),
+                        end =
+                            Offset(
 //                        x = size.width.times(if (isSelected) seekProgress else progress),
-                            x = size.width.times(progressToUse),
-                            y = yOffset,
-                        ),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Round,
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = size.height + 2,
-                    center = Offset(x = size.width.times(progressToUse), y = yOffset),
-                )
-            },
-        )
+                                x = size.width.times(progressToUse),
+                                y = yOffset,
+                            ),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                    if (fractions.isNotEmpty()) {
+                        val tickWidth = 2.dp.toPx()
+                        val bandHeight = 3.dp.toPx()
+                        val bandY = size.height - bandHeight / 2
+                        fractions.forEachIndexed { index, f ->
+                            val markerColor = fractionColors[index]
+                            val x = size.width * f.start
+                            if (f.end != null) {
+                                // Range band along the bottom edge of the track
+                                drawLine(
+                                    color = markerColor.copy(alpha = 0.8f),
+                                    start = Offset(x = x, y = bandY),
+                                    end = Offset(x = size.width * f.end, y = bandY),
+                                    strokeWidth = bandHeight,
+                                )
+                            }
+                            drawLine(
+                                color = markerColor,
+                                start = Offset(x = x, y = 0f),
+                                end = Offset(x = x, y = size.height),
+                                strokeWidth = tickWidth,
+                            )
+                        }
+                    }
+                    drawCircle(
+                        color = Color.White,
+                        radius = size.height + 2,
+                        center = Offset(x = size.width.times(progressToUse), y = yOffset),
+                    )
+                },
+            )
+        }
     }
 }

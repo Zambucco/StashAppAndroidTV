@@ -115,6 +115,7 @@ import com.github.damontecres.stashapp.proto.PlaybackFinishBehavior
 import com.github.damontecres.stashapp.proto.Resolution
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.ui.cards.interactiveHeatmapUrlForCard
 import com.github.damontecres.stashapp.ui.compat.detectTvDevice
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
@@ -122,6 +123,7 @@ import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.image.DRAG_THROTTLE_DELAY
 import com.github.damontecres.stashapp.ui.components.image.ImageFilterDialog
+import com.github.damontecres.stashapp.ui.components.prefs.showInteractiveHeatmapsOrDefault
 import com.github.damontecres.stashapp.ui.indexOfFirstOrNull
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -1174,7 +1176,17 @@ fun PlaybackPageContent(
                     scene = currentScene.item,
                     tracks = currentTracks,
                     captions = captions,
-                    markers = markers,
+                    // Marker playlists play clips, so neither markers nor the heatmap apply to the seek bar
+                    markers = if (isMarkerPlaylist) emptyList() else markers,
+                    heatmapUrl =
+                        scene?.takeIf { !isMarkerPlaylist }?.let {
+                            interactiveHeatmapUrlForCard(
+                                interactive = it.interactive,
+                                interactiveSpeed = it.interactive_speed,
+                                heatmapUrl = it.paths.interactive_heatmap,
+                                showHeatmaps = uiConfig.preferences.interfacePreferences.showInteractiveHeatmapsOrDefault,
+                            )
+                        },
                     streamDecision = currentScene.streamDecision,
                     oCounter = oCount,
                     playerControls = PlayerControlsImpl(player),

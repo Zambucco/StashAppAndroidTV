@@ -156,6 +156,9 @@ fun PlaybackControls(
     modifier: Modifier = Modifier,
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    markers: List<BasicMarker> = emptyList(),
+    heatmapUrl: String? = null,
+    onSnapMarker: (BasicMarker?) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -189,6 +192,9 @@ fun PlaybackControls(
             interactionSource = seekBarInteractionSource,
             isEnabled = seekEnabled,
             intervals = seekBarIntervals,
+            markers = markers,
+            heatmapUrl = heatmapUrl,
+            onSnapMarker = onSnapMarker,
             modifier =
                 Modifier
                     .padding(vertical = 4.dp)
@@ -248,6 +254,9 @@ fun SeekBar(
     onSeekProgress: (Float) -> Unit,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    markers: List<BasicMarker> = emptyList(),
+    heatmapUrl: String? = null,
+    onSnapMarker: (BasicMarker?) -> Unit = {},
 ) {
     var bufferedProgress by remember(player) { mutableFloatStateOf(player.bufferedPosition.toFloat() / player.duration) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
@@ -280,6 +289,9 @@ fun SeekBar(
                 previewImageUrl = scene.spriteUrl,
                 modifier = Modifier.fillMaxWidth(),
                 interactionSource = interactionSource,
+                markers = markers,
+                heatmapUrl = heatmapUrl,
+                onSnapMarker = onSnapMarker,
             )
         } else {
             val sliderState = rememberSliderState(progress)

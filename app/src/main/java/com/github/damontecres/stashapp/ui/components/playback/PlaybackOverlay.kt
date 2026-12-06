@@ -177,10 +177,13 @@ fun PlaybackOverlay(
     modifier: Modifier = Modifier,
     seekPreviewPlaceholder: Painter? = null,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    heatmapUrl: String? = null,
 ) {
     var seekProgress by remember { mutableFloatStateOf(-1f) }
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     var seekBarDragging by remember { mutableStateOf(false) }
+    // Marker the seek bar last snapped to while scrubbing, shown above the seek preview
+    var snappedMarker by remember { mutableStateOf<BasicMarker?>(null) }
 
     val imageLoader = SingletonImageLoader.get(LocalPlatformContext.current)
 
@@ -365,6 +368,9 @@ fun PlaybackOverlay(
                         scale = scale,
                         seekBarIntervals = uiConfig.preferences.playbackPreferences.seekBarSteps,
                         sfwMode = uiConfig.sfwMode,
+                        markers = markers,
+                        heatmapUrl = heatmapUrl,
+                        onSnapMarker = { snappedMarker = it },
                     )
                     if (markers.isNotEmpty()) {
                         Text(
@@ -446,12 +452,14 @@ fun PlaybackOverlay(
                 seekProgress = playerControls.currentPosition.toFloat() / playerControls.duration
             }
             val density = LocalDensity.current
+            val markerTitle = snappedMarker?.title?.takeIf { seekBarFocused }
             val heightPx =
-                remember(density, spriteData, markers) {
+                remember(density, spriteData, markers, markerTitle != null) {
                     val yOffsetDp =
                         160.dp +
                             (if (spriteData.isNotEmpty()) (160.dp) else 24.dp) +
-                            (if (markers.isEmpty()) (-24).dp else 0.dp)
+                            (if (markers.isEmpty()) (-24).dp else 0.dp) +
+                            (if (markerTitle != null) 28.dp else 0.dp)
                     with(density) { yOffsetDp.toPx().toInt() }
                 }
 
@@ -469,6 +477,7 @@ fun PlaybackOverlay(
                 seekProgress = seekProgress,
                 spriteData = spriteData,
                 placeHolder = seekPreviewPlaceholder,
+                markerTitle = markerTitle,
             )
         }
     }
@@ -499,6 +508,7 @@ fun SeekPreviewImage(
     spriteData: List<SpriteData>,
     modifier: Modifier = Modifier,
     placeHolder: Painter? = null,
+    markerTitle: String? = null,
 ) {
     val context = LocalContext.current
 
@@ -507,6 +517,19 @@ fun SeekPreviewImage(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (markerTitle != null) {
+            Text(
+                text = markerTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .background(AppColors.TransparentBlack50)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
         if (spriteData.isNotEmpty()) {
             val position = (duration * seekProgress.toDouble()).milliseconds
             spriteData.firstOrNull { position >= it.start && position < it.end }?.let { s ->
@@ -614,6 +637,10 @@ data class BasicMarker(
     val seconds: Duration,
     val imageUrl: String,
     val videoUrl: String?,
+    /** Optional end of the marker range (Stash `end_seconds`), null for point markers */
+    val endSeconds: Duration? = null,
+    /** Primary tag id, used for a stable per-tag seek bar colour */
+    val primaryTagId: String = "",
 ) {
     constructor(marker: MarkerData) : this(
         id = marker.id,
@@ -624,6 +651,8 @@ data class BasicMarker(
         seconds = marker.seconds.seconds,
         imageUrl = marker.screenshot,
         videoUrl = marker.stream,
+        endSeconds = marker.end_seconds?.seconds,
+        primaryTagId = marker.primary_tag.slimTagData.id,
     )
     constructor(marker: FullSceneData.Scene_marker) : this(
         id = marker.id,
@@ -634,6 +663,8 @@ data class BasicMarker(
         seconds = marker.seconds.seconds,
         imageUrl = marker.screenshot,
         videoUrl = marker.stream,
+        endSeconds = marker.end_seconds?.seconds,
+        primaryTagId = marker.primary_tag.tagData.id,
     )
 }
 
