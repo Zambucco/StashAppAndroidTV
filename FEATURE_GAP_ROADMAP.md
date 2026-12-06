@@ -404,3 +404,27 @@ The user approved the roadmap and accepted all recommendations:
 10. **Phase order:** **saved-filter management and Continue Watching are pulled forward into Phase 2.** Phase 3 keeps the rest of smart browsing.
 
 Pre-work: all prior uncommitted work was committed as snapshot `7f36fd80` so each phase is reviewable/revertable on its own.
+
+---
+
+## 9. Gate decisions after Phase 1 (approved 2026-12-06)
+
+**Phase 1 open issues, resolved:**
+1. **Minimum server version** raised to **v0.31.0** (`MINIMUM_STASH_VERSION` in `Version.kt`); fields newer than v0.31 (e.g. `Scene.production_date`, v0.32) stay version-gated as in `6d44ded0`.
+2. **Left overscan edge:** fixed in Phase 2: the collapsed nav rail and grid jump buttons must sit fully outside the 5 % edge band (widen/inset the rail as needed, keep focus behaviour unchanged).
+3. **Action dialog default focus:** must never land on a destructive action; default to the first non-destructive item (e.g. Play/Resume). Applies to every long-press/Menu dialog.
+4. **Lint:** add a lint baseline (`app/lint-baseline.xml`) capturing the 4 pre-existing errors so `lintDebug` passes; new code must add no lint errors.
+
+**Additions from the StashUI performer action bar** (`Add to favorites` already exists):
+
+| ID | Feature | TV translation | Phase |
+|---|---|---|---|
+| G36 | **Detailed / compact** performer (and studio/tag/group) header | "Show more / Show less" focusable toggle in the header; remembers last choice per entity type (local pref). Focus stays on the toggle after expanding. | 2 |
+| G37 | **Missing scenes** shortcut | Performer page button opens the existing Discover hub pre-filtered to this performer with `DiscoverLibraryFilter.MISSING`. Hidden when the performer has no stash-box link. Back returns to the button. | 2 |
+| G38 | **To StashDB** link | Button opens a focus-safe dialog with a **QR code** of the performer's stash-box URL(s) (one per linked endpoint) plus the URL text; no browser launch. Hidden when no stash IDs. | 2 |
+| G39 | **Per-performer statistics** | "Statistics" button/tab on the performer page: scene count, total duration, play count, total O-count, average rating, top studios & tags (derived from `findScenes` with performer filter / aggregates). Read-only focusable tiles; Center on a tile opens the matching pre-filtered grid. Built alongside the global Stats page (G8). | 3 |
+| G40 | **Add this performer to the focused scene/image** (replacement for "Add scenes and images") | Single-item action in the long-press/Menu drawer of a scene or image, behind the read-only PIN: pick performer via the existing search picker. No bulk selection. | 4 |
+
+Full edit forms and bulk "add scenes and images" remain **excluded**.
+
+**Phase 2 final scope:** original Phase 2 (G1, G2 seek bar, G10–G14, G15 view, G16 navigation) + pulled-forward **saved-filter delete/rename** and **Continue Watching row** (decision 10) + G36, G37, G38 + Phase 1 follow-ups 1–4 above.
