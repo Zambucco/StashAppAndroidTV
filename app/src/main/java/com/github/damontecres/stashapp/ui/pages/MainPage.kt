@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -50,9 +51,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Icon
@@ -70,10 +74,12 @@ import com.github.damontecres.stashapp.api.fragment.ImageData
 import com.github.damontecres.stashapp.api.fragment.MarkerData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
+import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.FilterAndPosition
+import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.proto.StashPreferences
 import com.github.damontecres.stashapp.proto.UpdatePreferences
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -88,6 +94,7 @@ import com.github.damontecres.stashapp.ui.components.RegisterScrollToTop
 import com.github.damontecres.stashapp.ui.components.RowColumn
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.main.MainPageHeader
+import com.github.damontecres.stashapp.ui.components.prefs.showContinueWatchingRowOrDefault
 import com.github.damontecres.stashapp.ui.components.shouldScrollGridToTopOnBack
 import com.github.damontecres.stashapp.ui.isPlayKeyUp
 import com.github.damontecres.stashapp.ui.theme.SafeArea
@@ -95,6 +102,7 @@ import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.CrossFadeFactory
 import com.github.damontecres.stashapp.ui.util.getPlayDestinationForItem
 import com.github.damontecres.stashapp.ui.util.ifElse
+import com.github.damontecres.stashapp.util.ContinueWatching
 import com.github.damontecres.stashapp.util.FilterParser
 import com.github.damontecres.stashapp.util.FrontPageParser
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
@@ -106,12 +114,15 @@ import com.github.damontecres.stashapp.util.getCaseInsensitive
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.launchDefault
 import com.github.damontecres.stashapp.util.launchIO
+import com.github.damontecres.stashapp.util.preferences
 import com.github.damontecres.stashapp.util.resolveHomeCardColumns
 import com.github.damontecres.stashapp.views.formatBytes
 import com.github.damontecres.stashapp.views.formatNumber
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -165,6 +176,7 @@ class MainPageViewModel : ViewModel() {
     private lateinit var server: StashServer
     private var loadJob: Job? = null
     private var statsJob: Job? = null
+    private var continueWatchingRefreshJob: Job? = null
     private var loadedFrontPageVersion: Int? = null
 
     val frontPageRows = mutableStateListOf<FrontPageParser.FrontPageRow.Success>()
@@ -200,6 +212,7 @@ class MainPageViewModel : ViewModel() {
         loadedFrontPageVersion = currentVersion
         this.server = server
         loadJob?.cancel()
+        continueWatchingRefreshJob?.cancel()
         if (reload || !sameServer) {
             frontPageRows.clear()
         }
@@ -217,6 +230,17 @@ class MainPageViewModel : ViewModel() {
                         }
                     }
                     val queryEngine = QueryEngine(server)
+                    val continueWatchingJob =
+                        async(Dispatchers.IO) {
+                            try {
+                                fetchContinueWatchingRow(context, queryEngine, prefs)
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (ex: Exception) {
+                                Log.e(TAG, "Error fetching Continue Watching row", ex)
+                                null
+                            }
+                        }
                     val filterParser = FilterParser(server.version)
                     val configuredRows =
                         server.serverPreferences.uiConfiguration
@@ -234,6 +258,14 @@ class MainPageViewModel : ViewModel() {
                             prefs.searchPreferences.maxResults,
                         )
                     val jobs = frontPageParser.parse(frontPageContent)
+
+                    // Client-only Continue Watching row goes first, ahead of the server rows
+                    val continueWatchingRow = continueWatchingJob.await()
+                    if (continueWatchingRow != null) {
+                        withContext(Dispatchers.Main) {
+                            frontPageRows.add(0, continueWatchingRow)
+                        }
+                    }
 
                     jobs.forEach { job ->
                         try {
@@ -272,6 +304,54 @@ class MainPageViewModel : ViewModel() {
     ) {
         init(context, server, prefs, force = true)
         updateStatistics()
+    }
+
+    private suspend fun fetchContinueWatchingRow(
+        context: Context,
+        queryEngine: QueryEngine,
+        prefs: StashPreferences,
+    ): FrontPageParser.FrontPageRow.Success? {
+        if (!prefs.interfacePreferences.showContinueWatchingRowOrDefault) {
+            return null
+        }
+        val data =
+            queryEngine.findScenes(
+                findFilter = ContinueWatching.findFilterType(prefs.searchPreferences.maxResults),
+                sceneFilter = ContinueWatching.sceneFilter(),
+                useRandom = false,
+            )
+        return ContinueWatching.buildRow(context.getString(R.string.continue_watching), data)
+    }
+
+    /**
+     * Lightweight refresh of only the client-only Continue Watching row (e.g. when returning from
+     * playback), so it reflects the latest resume points. The row is replaced in place so the row
+     * focus restoration keeps working. Reads the preference fresh so toggling it applies on return.
+     */
+    fun refreshContinueWatching(
+        context: Context,
+        server: StashServer,
+    ) {
+        if (!this::server.isInitialized || this.server != server || loadJob?.isActive == true) {
+            // Not loaded yet, or a full load (which includes the row) is in progress
+            return
+        }
+        continueWatchingRefreshJob?.cancel()
+        continueWatchingRefreshJob =
+            viewModelScope.launchIO(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
+                val prefs = context.preferences.data.first()
+                val row = fetchContinueWatchingRow(context, QueryEngine(server), prefs)
+                withContext(Dispatchers.Main) {
+                    val current = frontPageRows.toList()
+                    val updated = ContinueWatching.applyRow(current, row)
+                    when {
+                        updated == current -> {}
+                        updated.size == current.size -> frontPageRows[0] = updated[0]
+                        updated.size > current.size -> frontPageRows.add(0, updated[0])
+                        else -> frontPageRows.removeAt(0)
+                    }
+                }
+            }
     }
 
     fun checkForUpdate(
@@ -333,6 +413,19 @@ fun MainPage(
     val retryFocusRequester = remember { FocusRequester() }
     LaunchedEffect(server) {
         viewModel.checkForUpdate(context, uiConfig.preferences.updatePreferences)
+    }
+    // Refresh the client-only Continue Watching row whenever Home is shown again (e.g. returning
+    // from playback) or the app resumes, so it reflects the latest resume points
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, server) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.refreshContinueWatching(context, server)
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     if (frontPageRows.isNotEmpty()) {
         LaunchedEffect(server, frontPageRows.isNotEmpty()) {
@@ -399,7 +492,36 @@ fun HomePage(
     val focusRequester = remember { FocusRequester() }
     var focusedIndex by rememberSaveable { mutableStateOf(RowColumn(0, 0)) }
     var focusedRow by rememberSaveable { mutableIntStateOf(0) }
-
+    // Stable identity of the focused row, so focus follows the row when the client-only Continue
+    // Watching row is inserted/removed at the top (R2)
+    var focusedRowKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val rowKeys = homeRowKeys(rows)
+    LaunchedEffect(rowKeys) {
+        val key = focusedRowKey ?: return@LaunchedEffect
+        val newRow = rowKeys.indexOf(key)
+        if (newRow >= 0 && newRow != focusedRow) {
+            focusedRow = newRow
+            focusedIndex = RowColumn(newRow, focusedIndex.column)
+        }
+    }
+    val navigationManager = LocalGlobalContext.current.navigationManager
+    // Continue Watching: Center resumes directly at the saved position
+    val continueWatchingOnClick =
+        remember(navigationManager, itemOnClick) {
+            ItemOnClicker<Any> { item, filterAndPosition ->
+                if (item is SlimSceneData) {
+                    navigationManager.navigate(
+                        Destination.Playback(
+                            item.id,
+                            ContinueWatching.resumePositionMs(item),
+                            PlaybackMode.Choose,
+                        ),
+                    )
+                } else {
+                    itemOnClick.onClick(item, filterAndPosition)
+                }
+            }
+        }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val jumpToTop = {
@@ -572,7 +694,7 @@ fun HomePage(
                         .focusGroup()
                         .focusRestorer { focusRequester },
             ) {
-                itemsIndexed(rows) { index, row ->
+                itemsIndexed(rows, key = { index, _ -> rowKeys[index] }) { index, row ->
                     HomePageRow(
                         uiConfig = homeUiConfig,
                         row = row,
@@ -582,10 +704,13 @@ fun HomePage(
                             focusedIndex = RowColumn(index, idx)
                             focusedItem = item
                             focusedRow = index
+                            focusedRowKey = rowKeys.getOrNull(index)
                         },
                         rowFocusRequester = if (index == focusedIndex.row) focusRequester else null,
                         modifier = Modifier,
                         compactRows = compactHomeRows,
+                        rowItemOnClick =
+                            if (ContinueWatching.isContinueWatchingRow(row)) continueWatchingOnClick else null,
                     )
                 }
                 item {
@@ -629,6 +754,10 @@ fun HomePageRow(
     rowFocusRequester: FocusRequester?,
     modifier: Modifier = Modifier,
     compactRows: Boolean = false,
+    /**
+     * Optional per-row override for clicking an item card (not the "View all" card)
+     */
+    rowItemOnClick: ItemOnClicker<Any>? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     Column(modifier = modifier) {
@@ -655,13 +784,30 @@ fun HomePageRow(
         }
         val firstFocus = remember { FocusRequester() }
         var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
+        // Identity of the focused item, so focus follows the same card when the row's data is
+        // replaced in place and reordered (e.g. Continue Watching after playback, R2)
+        var focusedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+        var rowHasFocus by remember { mutableStateOf(false) }
+        val rowState = rememberLazyListState()
+        val itemKeys = remember(row.data) { homeRowItemKeys(row.data) }
+        LaunchedEffect(row.data) {
+            val newIndex = remapFocusedIndex(row.data, focusedIndex, focusedItemId)
+            if (newIndex != focusedIndex) {
+                focusedIndex = newIndex
+                if (rowHasFocus) {
+                    rowState.animateScrollToItem(newIndex)
+                }
+            }
+        }
         val rowModifier =
             if (rowFocusRequester != null) Modifier.focusRequester(rowFocusRequester) else Modifier
         val server = LocalGlobalContext.current.server
         LazyRow(
+            state = rowState,
             modifier =
                 rowModifier
                     .onFocusChanged {
+                        rowHasFocus = it.hasFocus
                         if (it.isFocused) {
                             firstFocus.tryRequestFocus()
                         }
@@ -688,7 +834,7 @@ fun HomePageRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            itemsIndexed(row.data) { index, item ->
+            itemsIndexed(row.data, key = { index, _ -> itemKeys[index] }) { index, item ->
                 if (item != null) {
                     val cardModifier =
                         if (index == focusedIndex) {
@@ -698,6 +844,7 @@ fun HomePageRow(
                         }.onFocusChanged { focusState ->
                             if (focusState.isFocused) {
                                 focusedIndex = index
+                                focusedItemId = (item as? StashData)?.id
                                 onFocus(index, item)
                             }
                         }
@@ -706,7 +853,7 @@ fun HomePageRow(
                         uiConfig = uiConfig,
                         item = item,
                         itemOnClick = {
-                            itemOnClick.onClick(
+                            (rowItemOnClick ?: itemOnClick).onClick(
                                 item,
                                 FilterAndPosition(row.filter, index),
                             )
@@ -717,13 +864,14 @@ fun HomePageRow(
                 }
             }
             if (row.data.isNotEmpty()) {
-                item {
+                item(key = HOME_ROW_VIEW_ALL_KEY) {
                     ViewAllCard(
                         modifier =
                             Modifier
                                 .onFocusChanged { focusState ->
                                     if (focusState.isFocused) {
                                         focusedIndex = row.data.size
+                                        focusedItemId = null
                                         onFocus(row.data.size, row.filter)
                                     }
                                 }.ifElse(

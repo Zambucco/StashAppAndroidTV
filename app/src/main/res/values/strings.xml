@@ -180,6 +180,16 @@
     <string name="show_card_rating">Show rating on cards</string>
     <string name="show_interactive_heatmaps">Show interactive heatmaps</string>
     <string name="show_interactive_heatmaps_summary">Show the funscript heatmap strip on focused interactive scene cards</string>
+    <string name="continue_watching">Continue Watching</string>
+    <string name="continue_watching_row">Continue Watching row (this device only)</string>
+    <string name="continue_watching_row_summary">Show in-progress scenes first on Home. Stored on this device only, not in the server home screen settings</string>
+    <string name="this_device">This device</string>
+    <string name="saved_filter_rename_title">Rename saved filter</string>
+    <string name="saved_filter_delete_title">Delete saved filter \u0022%1$s\u0022?</string>
+    <string name="saved_filter_delete_message">Home screen rows that use this filter will disappear</string>
+    <string name="saved_filter_renamed">Renamed saved filter to \u0022%1$s\u0022</string>
+    <string name="saved_filter_deleted">Deleted saved filter \u0022%1$s\u0022</string>
+    <string name="saved_filter_action_failed">Saved filter action failed</string>
     <string name="play_preview_audio">Play audio for video previews</string>
     <string name="page_with_remote_buttons">Page up/down with remote buttons</string>
     <string name="page_with_remote_buttons_summary_on">Fast-forward/rewind/channel buttons will page</string>

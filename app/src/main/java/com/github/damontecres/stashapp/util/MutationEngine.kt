@@ -20,6 +20,7 @@ import com.github.damontecres.stashapp.api.DeleteMarkerMutation
 import com.github.damontecres.stashapp.api.DeletePerformerMutation
 import com.github.damontecres.stashapp.api.DeleteSceneMutation
 import com.github.damontecres.stashapp.api.DeleteTagMutation
+import com.github.damontecres.stashapp.api.DestroySavedFilterMutation
 import com.github.damontecres.stashapp.api.ImageDecrementOMutation
 import com.github.damontecres.stashapp.api.ImageIncrementOMutation
 import com.github.damontecres.stashapp.api.ImageResetOMutation
@@ -53,6 +54,7 @@ import com.github.damontecres.stashapp.api.fragment.SavedFilter
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.api.type.AutoTagMetadataInput
+import com.github.damontecres.stashapp.api.type.DestroyFilterInput
 import com.github.damontecres.stashapp.api.type.GalleryDestroyInput
 import com.github.damontecres.stashapp.api.type.GallerySetCoverInput
 import com.github.damontecres.stashapp.api.type.GalleryUpdateInput
@@ -820,6 +822,20 @@ class MutationEngine(
     suspend fun saveFilter(input: SaveFilterInput): SavedFilter {
         val mutation = SaveFilterMutation(input)
         return executeMutation(mutation).data!!.saveFilter.savedFilter
+    }
+
+    /**
+     * Rename a saved filter. saveFilter overwrites the whole record, so every other field is copied
+     * unmodified from [saved] (see [buildRenameSaveFilterInput]).
+     */
+    suspend fun renameSavedFilter(
+        saved: SavedFilter,
+        newName: String,
+    ): SavedFilter = saveFilter(buildRenameSaveFilterInput(saved, newName))
+
+    suspend fun destroySavedFilter(id: String): Boolean {
+        val mutation = DestroySavedFilterMutation(DestroyFilterInput(id = id))
+        return executeMutation(mutation).data?.destroySavedFilter == true
     }
 
     suspend fun updateStudio(

@@ -50,6 +50,8 @@ message InterfacePreferences {
   int32 home_card_size = 25;
   // optional so that existing installs (field unset) can default to true
   optional bool show_interactive_heatmaps = 26;
+  // Client-only "Continue Watching" home row (local to this device), defaults to true when unset
+  optional bool show_continue_watching_row = 27;
 }
 
 enum TabType {

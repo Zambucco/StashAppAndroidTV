@@ -177,6 +177,7 @@ val uiPreferences =
                 StashPreference.ShowGridFooter,
                 StashPreference.ShowCardRating,
                 StashPreference.ShowInteractiveHeatmaps,
+                StashPreference.ShowContinueWatchingRow,
                 StashPreference.PageRemoteButtons,
                 StashPreference.PlayCardAudio,
             ),

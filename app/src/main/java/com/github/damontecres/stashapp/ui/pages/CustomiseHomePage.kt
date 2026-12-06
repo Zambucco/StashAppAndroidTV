@@ -28,11 +28,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -61,12 +64,16 @@ import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogItemEntry
 import com.github.damontecres.stashapp.ui.components.DialogPopup
+import com.github.damontecres.stashapp.ui.components.prefs.SwitchPreference
+import com.github.damontecres.stashapp.ui.components.prefs.showContinueWatchingRowOrDefault
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.getCaseInsensitive
+import com.github.damontecres.stashapp.util.preferences
+import com.github.damontecres.stashapp.util.updateInterfacePreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -350,6 +357,9 @@ fun CustomiseHomePage(
     }
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val localPrefs by context.preferences.data.collectAsState(initial = uiConfig.preferences)
+    val showContinueWatching = localPrefs.interfacePreferences.showContinueWatchingRowOrDefault
     val rowFocusRequesters = remember { mutableMapOf<Long, FocusRequester>() }
     val addFocusRequester = remember { FocusRequester() }
     var pendingFocusKey by remember { mutableStateOf<Long?>(null) }
@@ -428,6 +438,21 @@ fun CustomiseHomePage(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+                // Local-only entry: stored on this device, never written to the server's frontPageContent
+                SwitchPreference(
+                    title = stringResource(R.string.this_device) + ": " + stringResource(R.string.continue_watching_row),
+                    value = showContinueWatching,
+                    summary = stringResource(R.string.continue_watching_row_summary),
+                    onClick = {
+                        val newValue = !showContinueWatching
+                        scope.launch(Dispatchers.IO) {
+                            context.preferences.updateData { prefs ->
+                                prefs.updateInterfacePreferences { showContinueWatchingRow = newValue }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(0.75f).padding(top = 8.dp),
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

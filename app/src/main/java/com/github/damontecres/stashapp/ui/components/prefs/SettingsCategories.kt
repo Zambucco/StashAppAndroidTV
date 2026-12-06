@@ -81,6 +81,7 @@ val settingsCategories: List<SettingsCategorySpec> =
                         listOf(
                             StashPreference.CardSize,
                             StashPreference.HomeCardSize,
+                            StashPreference.ShowContinueWatchingRow,
                             StashPreference.ShowCardRating,
                             StashPreference.ShowInteractiveHeatmaps,
                             StashPreference.PlayVideoPreviews,

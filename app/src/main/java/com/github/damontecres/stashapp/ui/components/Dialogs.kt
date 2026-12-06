@@ -90,6 +90,10 @@ data class DialogItem(
     val column: DialogActionColumn = DialogActionColumn.LEFT,
     val sectionHeader: String? = null,
     val isDestructive: Boolean = false,
+    /**
+     * Optional secondary action, triggered by long-pressing DPAD-center (primary) or the Menu key
+     */
+    val onLongClick: (() -> Unit)? = null,
 ) : DialogItemEntry {
     constructor(
         text: String,
@@ -171,6 +175,42 @@ internal fun resolveFocusIndex(
 ): Int =
     initialFocusIndex?.takeIf { (items.getOrNull(it) as? DialogItem)?.enabled == true }
         ?: defaultFocusIndex(items)
+
+/**
+ * Modifier that triggers [onLongClick] when the Menu key is pressed on the focused item. Long-press
+ * DPAD-center stays the primary trigger (Fire TV remotes lack KEYCODE_MENU).
+ */
+private fun Modifier.menuKeyLongClick(
+    enabled: Boolean,
+    onLongClick: (() -> Unit)?,
+): Modifier =
+    if (onLongClick == null || !enabled) {
+        this
+    } else {
+        this.onPreviewKeyEvent {
+            if (it.key != Key.Menu) {
+                return@onPreviewKeyEvent false
+            }
+            if (it.type == KeyEventType.KeyUp) {
+                onLongClick.invoke()
+            }
+            true
+        }
+    }
+
+private fun dialogItemLongClick(
+    item: DialogItem,
+    dismissOnClick: Boolean,
+    onDismissRequest: () -> Unit,
+): (() -> Unit)? =
+    item.onLongClick?.let { longClick ->
+        {
+            if (dismissOnClick) {
+                onDismissRequest.invoke()
+            }
+            longClick.invoke()
+        }
+    }
 
 /**
  * Default focus target for the two-column layout: a non-destructive item in the LEFT column, then
@@ -367,6 +407,7 @@ fun DialogPopup(
                                         }
                                         it.onClick.invoke()
                                     },
+                                    onLongClick = dialogItemLongClick(it, dismissOnClick, onDismissRequest),
                                     headlineContent = it.headlineContent,
                                     overlineContent = it.overlineContent,
                                     supportingContent = it.supportingContent,
@@ -377,7 +418,10 @@ fun DialogPopup(
                                             defaultFocusModifier(waiting)
                                         } else {
                                             Modifier
-                                        },
+                                        }.menuKeyLongClick(
+                                            !waiting && it.enabled,
+                                            dialogItemLongClick(it, dismissOnClick, onDismissRequest),
+                                        ),
                                 )
                             }
                         }
@@ -441,6 +485,7 @@ private fun DialogActionColumnPane(
                             }
                             entry.onClick.invoke()
                         },
+                        onLongClick = dialogItemLongClick(entry, dismissOnClick, onDismissRequest),
                         headlineContent = entry.headlineContent,
                         overlineContent = entry.overlineContent,
                         supportingContent = entry.supportingContent,
@@ -451,7 +496,10 @@ private fun DialogActionColumnPane(
                                 defaultFocusModifier(waiting)
                             } else {
                                 Modifier
-                            },
+                            }.menuKeyLongClick(
+                                !waiting && entry.enabled,
+                                dialogItemLongClick(entry, dismissOnClick, onDismissRequest),
+                            ),
                     )
                 }
             }

@@ -34,3 +34,7 @@ mutation SaveFilter($input: SaveFilterInput!) {
         ...SavedFilter
     }
 }
+
+mutation DestroySavedFilter($input: DestroyFilterInput!) {
+    destroySavedFilter(input: $input)
+}

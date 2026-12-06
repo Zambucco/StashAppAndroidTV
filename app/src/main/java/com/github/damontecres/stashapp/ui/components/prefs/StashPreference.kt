@@ -788,6 +788,18 @@ sealed interface StashPreference<T> {
                 summary = R.string.show_interactive_heatmaps_summary,
             )
 
+        val ShowContinueWatchingRow =
+            StashSwitchPreference(
+                title = R.string.continue_watching_row,
+                prefKey = R.string.pref_key_show_continue_watching_row,
+                defaultValue = true,
+                getter = { it.interfacePreferences.showContinueWatchingRowOrDefault },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { showContinueWatchingRow = value }
+                },
+                summary = R.string.continue_watching_row_summary,
+            )
+
         val PlayCardAudio =
             StashSwitchPreference(
                 title = R.string.play_preview_audio,
@@ -1780,6 +1792,12 @@ class StashSliderPreference(
  */
 val InterfacePreferences.showInteractiveHeatmapsOrDefault: Boolean
     get() = if (hasShowInteractiveHeatmaps()) showInteractiveHeatmaps else StashPreference.ShowInteractiveHeatmaps.defaultValue
+
+/**
+ * Whether the client-only Continue Watching home row is shown (local to this device, default on)
+ */
+val InterfacePreferences.showContinueWatchingRowOrDefault: Boolean
+    get() = if (hasShowContinueWatchingRow()) showContinueWatchingRow else true
 
 val PlaybackPreferences.mediaKeysSkipMarkersOrDefault: Boolean
     get() = if (hasMediaKeysSkipMarkers()) mediaKeysSkipMarkers else StashPreference.MediaKeysSkipMarkers.defaultValue
