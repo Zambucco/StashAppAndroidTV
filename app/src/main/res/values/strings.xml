@@ -528,5 +528,7 @@
     <string name="scan_full_library">Full library scan</string>
     <string name="playback_quick_settings">Playback settings</string>
     <string name="customise_home_screen">Customise home screen</string>
+    <string name="group_cover_hint_back">Back cover</string>
+    <string name="group_cover_hint_front">Front cover</string>
 
 </resources>

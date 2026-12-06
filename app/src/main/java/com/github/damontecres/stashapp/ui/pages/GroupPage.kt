@@ -2,15 +2,19 @@ package com.github.damontecres.stashapp.ui.pages
 
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,12 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -65,6 +76,7 @@ import com.github.damontecres.stashapp.ui.components.TableRowComposable
 import com.github.damontecres.stashapp.ui.components.ratingBarHeight
 import com.github.damontecres.stashapp.ui.components.tabFindFilter
 import com.github.damontecres.stashapp.ui.filterArgsSaver
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
@@ -305,41 +317,43 @@ fun GroupPage(
             }
 
         // sub groups
-        val subGroupsTab =
-            TabProvider(
-                stringResource(R.string.stashapp_sub_groups),
-                TabType.SUB_GROUPS,
-            ) { positionCallback ->
-                var filter by rememberSaveable(saver = filterArgsSaver) {
-                    mutableStateOf(
-                        FilterArgs(
-                            dataType = DataType.GROUP,
-                            findFilter = tabFindFilter(server, PageFilterKey.GROUP_SUB_GROUPS),
-                            override =
-                                DataSupplierOverride.GroupRelationship(
-                                    group.id,
-                                    GroupRelationshipType.SUB,
-                                ),
+        // When enabled, include sub-groups at every depth instead of only the direct children
+        var subGroupsDeep by rememberSaveable { mutableStateOf(false) }
+        var subGroupsFilter by rememberSaveable(subGroupsDeep, saver = filterArgsSaver) {
+            mutableStateOf(
+                FilterArgs(
+                    dataType = DataType.GROUP,
+                    findFilter = tabFindFilter(server, PageFilterKey.GROUP_SUB_GROUPS),
+                    override =
+                        DataSupplierOverride.GroupRelationship(
+                            group.id,
+                            GroupRelationshipType.SUB,
+                            depth = subGroupsDepth(subGroupsDeep),
                         ),
+                ),
+            )
+        }
+        val subGroupsTab =
+            remember(subGroupsFilter, subGroupsDeep) {
+                TabProvider(
+                    context.getString(R.string.stashapp_sub_groups),
+                    TabType.SUB_GROUPS,
+                ) { positionCallback ->
+                    StashGridTab(
+                        name = context.getString(R.string.stashapp_sub_groups),
+                        server = server,
+                        initialFilter = subGroupsFilter,
+                        itemOnClick = itemOnClick,
+                        longClicker = longClicker,
+                        composeUiConfig = uiConfig,
+                        modifier = Modifier,
+                        positionCallback = positionCallback,
+                        subToggleLabel = subToggleLabel,
+                        onSubToggleCheck = { subGroupsDeep = it },
+                        subToggleChecked = subGroupsDeep,
+                        onFilterChange = { subGroupsFilter = it },
                     )
                 }
-                StashGridTab(
-                    name = stringResource(R.string.stashapp_sub_groups),
-                    server = server,
-                    initialFilter = filter,
-                    itemOnClick = itemOnClick,
-                    longClicker = longClicker,
-                    composeUiConfig = uiConfig,
-                    modifier = Modifier,
-                    positionCallback = positionCallback,
-                    subToggleLabel =
-                        if (group.sub_group_count > 0) {
-                            stringResource(R.string.stashapp_include_sub_group_content)
-                        } else {
-                            null
-                        },
-                    onFilterChange = { filter = it },
-                )
             }
 
         val uiTabs =
@@ -417,46 +431,14 @@ fun GroupDetails(
                         .padding(start = 12.dp),
             )
         }
-        item {
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier.heightIn(max = 368.dp),
-            ) {
-                // Images
-                if (group.front_image_path.isNotNullOrBlank()) {
-                    AsyncImage(
-                        modifier =
-                            Modifier
-                                .padding(12.dp)
-                                .weight(1f)
-                                .fillMaxSize(),
-                        model =
-                            ImageRequest
-                                .Builder(LocalContext.current)
-                                .data(group.front_image_path)
-                                .crossfade(false)
-                                .build(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                    )
-                }
-                if (group.back_image_path.isNotNullOrBlank()) {
-                    AsyncImage(
-                        modifier =
-                            Modifier
-                                .padding(12.dp)
-                                .weight(1f)
-                                .fillMaxSize(),
-                        model =
-                            ImageRequest
-                                .Builder(LocalContext.current)
-                                .data(group.back_image_path)
-                                .crossfade(false)
-                                .build(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                    )
-                }
+        if (group.front_image_path.isNotNullOrBlank() || group.back_image_path.isNotNullOrBlank()) {
+            item {
+                GroupCover(
+                    groupId = group.id,
+                    frontImagePath = group.front_image_path,
+                    backImagePath = group.back_image_path,
+                    modifier = Modifier.padding(12.dp),
+                )
             }
         }
 
@@ -485,6 +467,125 @@ fun GroupDetails(
                         .fillMaxWidth()
                         .padding(top = 32.dp),
             )
+        }
+    }
+}
+
+
+/**
+ * The hierarchy depth used for the sub-groups tab: direct children only, or all levels
+ */
+internal fun subGroupsDepth(includeAllLevels: Boolean): Int = if (includeAllLevels) -1 else 1
+
+/**
+ * Returns the image path to display for a group cover, or null if there is no image at all.
+ *
+ * If only the back image exists, it is always shown.
+ */
+internal fun groupCoverPath(
+    frontImagePath: String?,
+    backImagePath: String?,
+    showBack: Boolean,
+): String? {
+    val hasFront = frontImagePath.isNotNullOrBlank()
+    val hasBack = backImagePath.isNotNullOrBlank()
+    return when {
+        hasFront && hasBack -> if (showBack) backImagePath else frontImagePath
+        hasFront -> frontImagePath
+        hasBack -> backImagePath
+        else -> null
+    }
+}
+
+/**
+ * Whether the group cover can be flipped between front and back
+ */
+internal fun groupCoverCanFlip(
+    frontImagePath: String?,
+    backImagePath: String?,
+): Boolean = frontImagePath.isNotNullOrBlank() && backImagePath.isNotNullOrBlank()
+
+/**
+ * A single focusable group cover. Clicking it toggles between the front and back cover if both exist.
+ *
+ * The focusable [Surface] stays the same instance when toggling, so focus does not move.
+ */
+@Composable
+fun GroupCover(
+    groupId: String,
+    frontImagePath: String?,
+    backImagePath: String?,
+    modifier: Modifier = Modifier,
+) {
+    var showBack by rememberSaveable(groupId) { mutableStateOf(false) }
+    val path = groupCoverPath(frontImagePath, backImagePath, showBack) ?: return
+    val canFlip = groupCoverCanFlip(frontImagePath, backImagePath)
+    val hasBack = backImagePath.isNotNullOrBlank()
+    val tokens = LocalAppDesignTokens.current
+    val shape = RoundedCornerShape(tokens.cardCornerRadius)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Surface(
+            onClick = {
+                if (canFlip) {
+                    showBack = !showBack
+                }
+            },
+            shape = ClickableSurfaceDefaults.shape(shape = shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = tokens.focusScale),
+            colors =
+                ClickableSurfaceDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                ),
+            border =
+                ClickableSurfaceDefaults.border(
+                    focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = shape),
+                ),
+        ) {
+            Box {
+                Crossfade(
+                    targetState = path,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "group_cover",
+                ) { imagePath ->
+                    AsyncImage(
+                        modifier =
+                            Modifier.sizeIn(
+                                minWidth = 160.dp,
+                                minHeight = 240.dp,
+                                maxHeight = 368.dp,
+                            ),
+                        model =
+                            ImageRequest
+                                .Builder(LocalContext.current)
+                                .data(imagePath)
+                                .crossfade(false)
+                                .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+                if (hasBack) {
+                    // Non-focusable hint of what clicking will show
+                    Text(
+                        text =
+                            stringResource(
+                                if (showBack && canFlip) R.string.group_cover_hint_front else R.string.group_cover_hint_back,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(8.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
         }
     }
 }

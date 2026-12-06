@@ -59,6 +59,7 @@ class DataSupplierFactory(
                     GroupRelationshipDataSupplier(
                         args.override.groupId,
                         args.override.type,
+                        args.override.depth,
                     )
                 }
 
@@ -178,6 +179,10 @@ sealed interface DataSupplierOverride {
     data class GroupRelationship(
         val groupId: String,
         val type: GroupRelationshipType,
+        /**
+         * Hierarchy depth for the relationship filter. 1 = direct relationships only, -1 = all levels.
+         */
+        val depth: Int = 1,
     ) : DataSupplierOverride
 
     @Serializable

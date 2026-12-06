@@ -2,7 +2,9 @@ package com.github.damontecres.stashapp.ui.pages
 
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,15 +14,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.api.type.CriterionModifier
+import com.github.damontecres.stashapp.api.type.FindFilterType
 import com.github.damontecres.stashapp.api.type.GalleryFilterType
 import com.github.damontecres.stashapp.api.type.GroupFilterType
 import com.github.damontecres.stashapp.api.type.HierarchicalMultiCriterionInput
@@ -37,6 +42,7 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
+import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.EditItem
 import com.github.damontecres.stashapp.ui.components.ItemDetails
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
@@ -61,7 +67,10 @@ import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.StudioStashLink
 import com.github.damontecres.stashapp.util.getUiTabs
 import com.github.damontecres.stashapp.util.showSetRatingToast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "StudioPage"
 
@@ -429,41 +438,90 @@ fun StudioPage(
                 }
             }
 
-        var subStudioFilter by rememberSaveable(saver = filterArgsSaver) {
+        // Subsidiary studios
+        // StudioFilterType.parents is not hierarchical, so "include sub-studios" is resolved client side:
+        // collect all descendant ids, then filter for studios whose parent is the studio or any descendant
+        var subStudiosDeep by rememberSaveable { mutableStateOf(false) }
+        var subStudiosLoading by remember { mutableStateOf(false) }
+        var subStudioFilter by rememberSaveable(subStudiosDeep, saver = filterArgsSaver) {
             mutableStateOf(
                 FilterArgs(
                     dataType = DataType.STUDIO,
                     findFilter = tabFindFilter(server, PageFilterKey.STUDIO_CHILDREN),
-                    objectFilter =
-                        StudioFilterType(
-                            parents =
-                                Optional.present(
-                                    MultiCriterionInput(
-                                        value = Optional.present(listOf(studio.id)),
-                                        modifier = CriterionModifier.INCLUDES,
-                                    ),
-                                ),
-                        ),
+                    objectFilter = StudioFilterType(parents = studioParentsCriterion(listOf(studio.id))),
                 ),
             )
         }
+        LaunchedEffect(studio.id, subStudiosDeep) {
+            if (!subStudiosDeep) {
+                // The filter was already reset to the single id by the rememberSaveable key
+                subStudiosLoading = false
+                return@LaunchedEffect
+            }
+            subStudiosLoading = true
+            try {
+                val queryEngine = QueryEngine(server)
+                val descendantIds =
+                    withContext(Dispatchers.IO) {
+                        collectDescendantIds(studio.child_studios.map { it.id }) { parentIds ->
+                            queryEngine
+                                .findStudios(
+                                    findFilter = FindFilterType(per_page = Optional.present(-1)),
+                                    studioFilter = StudioFilterType(parents = studioParentsCriterion(parentIds)),
+                                    useRandom = false,
+                                ).map { it.id }
+                        }
+                    }
+                subStudioFilter =
+                    subStudioFilter.copy(
+                        objectFilter =
+                            StudioFilterType(
+                                parents = studioParentsCriterion(listOf(studio.id) + descendantIds),
+                            ),
+                    )
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Log.e(TAG, "Error fetching sub-studios of ${studio.id}", ex)
+                Toast.makeText(context, "Error fetching sub-studios: ${ex.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                subStudiosLoading = false
+            }
+        }
         val subStudiosTab =
-            TabProvider(
-                stringResource(R.string.stashapp_subsidiary_studios),
-                TabType.SUBSIDIARY_STUDIOS,
-            ) { positionCallback ->
-                StashGridTab(
-                    name = stringResource(R.string.stashapp_subsidiary_studios),
-                    server = server,
-                    initialFilter = subStudioFilter,
-                    itemOnClick = itemOnClick,
-                    longClicker = longClicker,
-                    modifier = Modifier,
-                    positionCallback = positionCallback,
-                    composeUiConfig = uiConfig,
-                    subToggleLabel = null, // TODO
-                    onFilterChange = { subStudioFilter = it },
-                )
+            remember(subStudioFilter, subStudiosDeep, subStudiosLoading) {
+                TabProvider(
+                    context.getString(R.string.stashapp_subsidiary_studios),
+                    TabType.SUBSIDIARY_STUDIOS,
+                ) { positionCallback ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        StashGridTab(
+                            name = context.getString(R.string.stashapp_subsidiary_studios),
+                            server = server,
+                            initialFilter = subStudioFilter,
+                            itemOnClick = itemOnClick,
+                            longClicker = longClicker,
+                            modifier = Modifier,
+                            positionCallback = positionCallback,
+                            composeUiConfig = uiConfig,
+                            subToggleLabel = subToggleLabel,
+                            onSubToggleCheck = { subStudiosDeep = it },
+                            subToggleChecked = subStudiosDeep,
+                            subToggleEnabled = subToggleEnabled,
+                            onFilterChange = { subStudioFilter = it },
+                        )
+                        if (subStudiosLoading) {
+                            // Non-focusable, so focus stays where it is while descendants are resolved
+                            CircularProgress(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.Center)
+                                        .size(64.dp),
+                                fillMaxSize = false,
+                            )
+                        }
+                    }
+                }
             }
 
         val uiTabs =
@@ -573,4 +631,48 @@ fun StudioDetails(
         onStashBoxClick = onStashBoxClick,
         editableTypes = setOf(DataType.TAG, DataType.STUDIO),
     )
+}
+
+
+/**
+ * Non-hierarchical "parent studio is one of [ids]" criterion
+ */
+internal fun studioParentsCriterion(ids: List<String>): Optional<MultiCriterionInput> =
+    Optional.present(
+        MultiCriterionInput(
+            value = Optional.present(ids),
+            modifier = CriterionModifier.INCLUDES,
+        ),
+    )
+
+/**
+ * Breadth-first collection of descendant ids, starting with [rootChildIds] as the first level.
+ *
+ * [fetchChildIds] is called once per level with the current frontier and must return the ids of their children.
+ * Already seen ids are skipped, so cycles terminate. Stops after [maxDepth] levels or [maxIds] ids.
+ *
+ * @return the distinct descendant ids in BFS order
+ */
+internal suspend fun collectDescendantIds(
+    rootChildIds: List<String>,
+    maxDepth: Int = 10,
+    maxIds: Int = 500,
+    fetchChildIds: suspend (parentIds: List<String>) -> List<String>,
+): List<String> {
+    val seen = mutableSetOf<String>()
+    val result = mutableListOf<String>()
+    var frontier = rootChildIds.distinct()
+    var depth = 1
+    while (frontier.isNotEmpty() && depth <= maxDepth && result.size < maxIds) {
+        for (id in frontier) {
+            if (seen.add(id)) {
+                result.add(id)
+                if (result.size >= maxIds) break
+            }
+        }
+        if (result.size >= maxIds || depth == maxDepth) break
+        frontier = fetchChildIds(frontier).distinct().filter { it !in seen }
+        depth++
+    }
+    return result
 }
