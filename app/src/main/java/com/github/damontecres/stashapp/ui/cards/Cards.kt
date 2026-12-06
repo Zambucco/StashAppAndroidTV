@@ -39,10 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -106,6 +109,7 @@ import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.LocalPlayerContext
 import com.github.damontecres.stashapp.ui.compat.Card
+import com.github.damontecres.stashapp.ui.components.LocalLastActionOrigin
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
@@ -117,6 +121,7 @@ import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.views.getRatingAsDecimalString
 import kotlinx.coroutines.delay
 import java.util.EnumMap
+import android.view.KeyEvent as AndroidKeyEvent
 
 @Composable
 fun ImageOverlay(
@@ -304,6 +309,37 @@ fun IconRowText(
 }
 
 /**
+ * Outcome of a raw key event for the card Menu-key handling, see [resolveCardMenuKey]
+ */
+enum class CardMenuKeyResult {
+    /** Not the Menu key, let it propagate */
+    IGNORE,
+
+    /** Menu key event that should be swallowed without doing anything (key down/repeats, or an orphan key up) */
+    CONSUME,
+
+    /** Menu key released after it was pressed on this card: open the long-press action dialog */
+    TRIGGER,
+}
+
+/**
+ * Maps a native key event to what a card should do with it. The Menu key opens the same actions as a long-press
+ * on key up, but only if the key down was also seen by the card (so a Menu press that started elsewhere, e.g. in a
+ * dialog, doesn't re-open actions when focus lands on a card).
+ */
+fun resolveCardMenuKey(
+    nativeKeyCode: Int,
+    action: Int,
+    downSeen: Boolean,
+): CardMenuKeyResult =
+    when {
+        nativeKeyCode != AndroidKeyEvent.KEYCODE_MENU -> CardMenuKeyResult.IGNORE
+        action == AndroidKeyEvent.ACTION_UP && downSeen -> CardMenuKeyResult.TRIGGER
+        action == AndroidKeyEvent.ACTION_UP || action == AndroidKeyEvent.ACTION_DOWN -> CardMenuKeyResult.CONSUME
+        else -> CardMenuKeyResult.IGNORE
+    }
+
+/**
  * Main card based on [Card]
  */
 @OptIn(UnstableApi::class)
@@ -335,6 +371,7 @@ fun RootCard(
     contentPadding: PaddingValues = PaddingValues(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     extraImageUrls: List<String> = listOf(),
+    menuKeyOpensActions: Boolean = true,
 ) {
     val tokens = LocalAppDesignTokens.current
     val resolvedCornerShape = RoundedCornerShape(tokens.cardCornerRadius)
@@ -392,24 +429,63 @@ fun RootCard(
     val width =
         imageWidth * (1 + (5f - uiConfig.cardSettings.columns) / uiConfig.cardSettings.columns)
 
+    // Long-press and the Menu key share this exact code path, so both open the same action list
+    // (and read-only gating inside the LongClicker applies equally to both)
+    val lastActionOrigin = LocalLastActionOrigin.current
+    val cardFocusRequester = remember { FocusRequester() }
+    var menuKeyDown by remember { mutableStateOf(false) }
+    if (lastActionOrigin != null) {
+        DisposableEffect(lastActionOrigin) {
+            onDispose { lastActionOrigin.clearIf(cardFocusRequester) }
+        }
+    }
+    val performLongClick: () -> Unit = {
+        if (uiConfig.playSoundOnFocus) playOnClickSound(context)
+        item?.let {
+            lastActionOrigin?.record(cardFocusRequester)
+            longClicker.longClick(
+                item,
+                getFilterAndPosition?.invoke(item),
+            )
+        }
+    }
+
     Card(
         onClick = {
             if (uiConfig.playSoundOnFocus) playOnClickSound(context)
             onClick.invoke()
         },
-        onLongClick = {
-            if (uiConfig.playSoundOnFocus) playOnClickSound(context)
-            item?.let {
-                longClicker.longClick(
-                    item,
-                    getFilterAndPosition?.invoke(item),
-                )
-            }
-        },
+        onLongClick = performLongClick,
         modifier =
             modifier
                 .padding(0.dp)
-                .width(width),
+                .width(width)
+                .focusRequester(cardFocusRequester)
+                .onPreviewKeyEvent { event ->
+                    if (item == null || !menuKeyOpensActions) return@onPreviewKeyEvent false
+                    when (
+                        resolveCardMenuKey(
+                            event.nativeKeyEvent.keyCode,
+                            event.nativeKeyEvent.action,
+                            menuKeyDown,
+                        )
+                    ) {
+                        CardMenuKeyResult.IGNORE -> {
+                            false
+                        }
+
+                        CardMenuKeyResult.CONSUME -> {
+                            if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) menuKeyDown = true
+                            true
+                        }
+
+                        CardMenuKeyResult.TRIGGER -> {
+                            menuKeyDown = false
+                            performLongClick()
+                            true
+                        }
+                    }
+                },
         interactionSource = interactionSource,
         shape = resolvedShape,
         colors = resolvedColors,

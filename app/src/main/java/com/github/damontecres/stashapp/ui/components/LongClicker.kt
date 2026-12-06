@@ -23,7 +23,10 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,6 +55,7 @@ import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.MAX_PLAYLIST_SIZE
+import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PerformerImageTargetAction
 import com.github.damontecres.stashapp.util.QueryEngine
@@ -90,6 +94,40 @@ fun interface LongClicker<T> {
         filterAndPosition: FilterAndPosition?,
     )
 }
+
+/**
+ * Remembers which card opened the shared long-click action dialog (via long-press or the Menu key)
+ * so focus can be returned to that card when the dialog is dismissed (roadmap rule R1).
+ */
+class LastActionOrigin {
+    private var origin: FocusRequester? = null
+
+    fun record(focusRequester: FocusRequester) {
+        origin = focusRequester
+    }
+
+    /**
+     * Forget the origin, but only if it is still [focusRequester] (e.g. when that card leaves composition)
+     */
+    fun clearIf(focusRequester: FocusRequester) {
+        if (origin === focusRequester) origin = null
+    }
+
+    /**
+     * Request focus on the recorded origin card, retrying once after a frame if it fails
+     */
+    fun restoreFocus(scope: CoroutineScope) {
+        val target = origin ?: return
+        if (!target.tryRequestFocus()) {
+            scope.launch {
+                withFrameNanos { }
+                if (origin === target) target.tryRequestFocus()
+            }
+        }
+    }
+}
+
+val LocalLastActionOrigin = staticCompositionLocalOf<LastActionOrigin?> { null }
 
 internal fun isSceneCurrentlyWatched(
     basePlayCount: Int?,

@@ -4,6 +4,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +32,8 @@ import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DefaultLongClicker
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
+import com.github.damontecres.stashapp.ui.components.LastActionOrigin
+import com.github.damontecres.stashapp.ui.components.LocalLastActionOrigin
 import com.github.damontecres.stashapp.ui.components.MarkerDurationDialog
 import com.github.damontecres.stashapp.ui.components.SceneTaggerDialog
 import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
@@ -121,6 +124,7 @@ fun ApplicationContent(
     var taggerScene by remember { mutableStateOf<FullSceneData?>(null) }
     var showMarkerDialog by remember { mutableStateOf<FilterAndPosition?>(null) }
     val scope = rememberCoroutineScope()
+    val lastActionOrigin = remember { LastActionOrigin() }
     val longClicker =
         remember(server) {
             DefaultLongClicker(
@@ -157,239 +161,245 @@ fun ApplicationContent(
 //        transitionSpec = DestinationTransitionSpec(),
 //        modifier = modifier,
 //    ) { destination ->
-    NavHost(
-        controller = navController,
-        modifier = modifier,
-    ) { destination ->
-        LaunchedEffect(Unit) {
-            // Refresh server preferences on each page change
-            navigationManager.serverViewModel.updateServerPreferences()
-            composeUiConfig = ComposeUiConfig.fromStashServer(preferences, server)
+    CompositionLocalProvider(LocalLastActionOrigin provides lastActionOrigin) {
+        NavHost(
+            controller = navController,
+            modifier = modifier,
+        ) { destination ->
+            LaunchedEffect(Unit) {
+                // Refresh server preferences on each page change
+                navigationManager.serverViewModel.updateServerPreferences()
+                composeUiConfig = ComposeUiConfig.fromStashServer(preferences, server)
 
-            navigationManager.previousDestination = destination
-            navigationManager.serverViewModel.setCurrentDestination(destination)
-        }
-        val fullScreen = if (isTvDevice) destination.fullScreen else destination.fullScreenTouch
-
-        if (fullScreen) {
-            DestinationContent(
-                navManager = navigationManager,
-                server = server,
-                destination = destination,
-                composeUiConfig = composeUiConfig,
-                itemOnClick = itemOnClick,
-                longClicker = longClicker,
-                onChangeTheme = onChangeTheme,
-                onSwitchServer = onSwitchServer,
-                modifier = Modifier.fillMaxSize(),
-                onUpdateTitle = null,
-                refreshTrigger = refreshTrigger,
-            )
-        } else {
-            // Highlight on the nav drawer as user navigates around the app
-            selectedScreen =
-                when (destination) {
-                    Destination.Main -> {
-                        DrawerPage.HomePage
-                    }
-
-                    Destination.Search -> {
-                        DrawerPage.SearchPage
-                    }
-
-                    Destination.Utilities -> {
-                        DrawerPage.UtilitiesPage
-                    }
-
-                    Destination.Discover -> {
-                        DrawerPage.DiscoverPage
-                    }
-
-                    Destination.Browse -> {
-                        DrawerPage.BrowsePage
-                    }
-
-                    Destination.SettingsPin,
-                    is Destination.Settings,
-                    -> {
-                        DrawerPage.SettingPage
-                    }
-
-                    is Destination.Item -> {
-                        pages.firstOrNull {
-                            it is DrawerPage.DataTypePage && it.dataType == destination.dataType
-                        } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
-                    }
-
-                    is Destination.MarkerDetails -> {
-                        pages.firstOrNull {
-                            it is DrawerPage.DataTypePage && it.dataType == DataType.MARKER
-                        } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
-                    }
-
-                    is Destination.Filter -> {
-                        pages.firstOrNull {
-                            it is DrawerPage.DataTypePage && it.dataType == destination.filterArgs.dataType
-                        } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
-                    }
-
-                    else -> {
-                        null
-                    }
-                }
-
-            val onSelectScreen = { page: DrawerPage ->
-                val refreshMain =
-                    selectedScreen == DrawerPage.HomePage && page == DrawerPage.HomePage
-                Log.v(
-                    TAG,
-                    "Navigating to $page",
-                )
-                selectedScreen = page
-                if (refreshMain) {
-                    navigationManager.goToMain()
-                } else {
-                    val pageDest =
-                        when (page) {
-                            DrawerPage.HomePage -> {
-                                Destination.Main
-                            }
-
-                            DrawerPage.SearchPage -> {
-                                Destination.Search
-                            }
-
-                            DrawerPage.UtilitiesPage -> {
-                                Destination.Utilities
-                            }
-
-                            DrawerPage.DiscoverPage -> {
-                                Destination.Discover
-                            }
-
-                            DrawerPage.BrowsePage -> {
-                                Destination.Browse
-                            }
-
-                            DrawerPage.SettingPage -> {
-                                if (composeUiConfig.readOnlyModeDisabled) {
-                                    Destination.Settings(
-                                        PreferenceScreenOption.BASIC,
-                                    )
-                                } else {
-                                    Destination.SettingsPin
-                                }
-                            }
-
-                            is DrawerPage.DataTypePage -> {
-                                Destination.Filter(
-                                    server.serverPreferences.getDefaultFilter(
-                                        page.dataType,
-                                    ),
-                                )
-                            }
-                        }
-                    navigationManager.navigateFromNavDrawer(pageDest)
-                }
+                navigationManager.previousDestination = destination
+                navigationManager.serverViewModel.setCurrentDestination(destination)
             }
+            val fullScreen = if (isTvDevice) destination.fullScreen else destination.fullScreenTouch
 
-            if (isTvDevice) {
-                NavDrawer(
+            if (fullScreen) {
+                DestinationContent(
+                    navManager = navigationManager,
                     server = server,
-                    navigationManager = navigationManager,
-                    composeUiConfig = composeUiConfig,
                     destination = destination,
-                    selectedScreen = selectedScreen,
-                    pages = pages,
+                    composeUiConfig = composeUiConfig,
                     itemOnClick = itemOnClick,
                     longClicker = longClicker,
-                    onSelectScreen = onSelectScreen,
                     onChangeTheme = onChangeTheme,
                     onSwitchServer = onSwitchServer,
-                    modifier = Modifier,
+                    modifier = Modifier.fillMaxSize(),
+                    onUpdateTitle = null,
                     refreshTrigger = refreshTrigger,
-                    onRefresh = {
-                        SceneWatchStateStore.clearAll()
-                        refreshTrigger++
-                    },
                 )
             } else {
-                NavScaffold(
+                // Highlight on the nav drawer as user navigates around the app
+                selectedScreen =
+                    when (destination) {
+                        Destination.Main -> {
+                            DrawerPage.HomePage
+                        }
+
+                        Destination.Search -> {
+                            DrawerPage.SearchPage
+                        }
+
+                        Destination.Utilities -> {
+                            DrawerPage.UtilitiesPage
+                        }
+
+                        Destination.Discover -> {
+                            DrawerPage.DiscoverPage
+                        }
+
+                        Destination.Browse -> {
+                            DrawerPage.BrowsePage
+                        }
+
+                        Destination.SettingsPin,
+                        is Destination.Settings,
+                        -> {
+                            DrawerPage.SettingPage
+                        }
+
+                        is Destination.Item -> {
+                            pages.firstOrNull {
+                                it is DrawerPage.DataTypePage && it.dataType == destination.dataType
+                            } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
+                        }
+
+                        is Destination.MarkerDetails -> {
+                            pages.firstOrNull {
+                                it is DrawerPage.DataTypePage && it.dataType == DataType.MARKER
+                            } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
+                        }
+
+                        is Destination.Filter -> {
+                            pages.firstOrNull {
+                                it is DrawerPage.DataTypePage && it.dataType == destination.filterArgs.dataType
+                            } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
+                        }
+
+                        else -> {
+                            null
+                        }
+                    }
+
+                val onSelectScreen = { page: DrawerPage ->
+                    val refreshMain =
+                        selectedScreen == DrawerPage.HomePage && page == DrawerPage.HomePage
+                    Log.v(
+                        TAG,
+                        "Navigating to $page",
+                    )
+                    selectedScreen = page
+                    if (refreshMain) {
+                        navigationManager.goToMain()
+                    } else {
+                        val pageDest =
+                            when (page) {
+                                DrawerPage.HomePage -> {
+                                    Destination.Main
+                                }
+
+                                DrawerPage.SearchPage -> {
+                                    Destination.Search
+                                }
+
+                                DrawerPage.UtilitiesPage -> {
+                                    Destination.Utilities
+                                }
+
+                                DrawerPage.DiscoverPage -> {
+                                    Destination.Discover
+                                }
+
+                                DrawerPage.BrowsePage -> {
+                                    Destination.Browse
+                                }
+
+                                DrawerPage.SettingPage -> {
+                                    if (composeUiConfig.readOnlyModeDisabled) {
+                                        Destination.Settings(
+                                            PreferenceScreenOption.BASIC,
+                                        )
+                                    } else {
+                                        Destination.SettingsPin
+                                    }
+                                }
+
+                                is DrawerPage.DataTypePage -> {
+                                    Destination.Filter(
+                                        server.serverPreferences.getDefaultFilter(
+                                            page.dataType,
+                                        ),
+                                    )
+                                }
+                            }
+                        navigationManager.navigateFromNavDrawer(pageDest)
+                    }
+                }
+
+                if (isTvDevice) {
+                    NavDrawer(
+                        server = server,
+                        navigationManager = navigationManager,
+                        composeUiConfig = composeUiConfig,
+                        destination = destination,
+                        selectedScreen = selectedScreen,
+                        pages = pages,
+                        itemOnClick = itemOnClick,
+                        longClicker = longClicker,
+                        onSelectScreen = onSelectScreen,
+                        onChangeTheme = onChangeTheme,
+                        onSwitchServer = onSwitchServer,
+                        modifier = Modifier,
+                        refreshTrigger = refreshTrigger,
+                        onRefresh = {
+                            SceneWatchStateStore.clearAll()
+                            refreshTrigger++
+                        },
+                    )
+                } else {
+                    NavScaffold(
+                        server = server,
+                        navigationManager = navigationManager,
+                        composeUiConfig = composeUiConfig,
+                        destination = destination,
+                        selectedScreen = selectedScreen,
+                        pages = pages,
+                        itemOnClick = itemOnClick,
+                        longClicker = longClicker,
+                        onSelectScreen = onSelectScreen,
+                        onChangeTheme = onChangeTheme,
+                        onSwitchServer = onSwitchServer,
+                        modifier = Modifier,
+                        refreshTrigger = refreshTrigger,
+                        onRefresh = {
+                            SceneWatchStateStore.clearAll()
+                            refreshTrigger++
+                        },
+                    )
+                }
+            }
+            dialogParams?.let { params ->
+                DialogPopup(
+                    showDialog = true,
+                    title = params.title,
+                    dialogItems = params.items,
+                    onDismissRequest = {
+                        dialogParams = null
+                        // R1: return focus to the card that opened the actions
+                        lastActionOrigin.restoreFocus(scope)
+                    },
+                    dismissOnClick = true,
+                    waitToLoad = true,
+                    properties = DialogProperties(),
+                )
+            }
+            rightClickPicker?.let { req ->
+                SearchForDialog(
+                    show = true,
+                    dataType = req.dataType,
+                    dialogTitle = req.title,
+                    allowCreate = req.allowCreate,
+                    onItemClick = { picked ->
+                        rightClickPicker = null
+                        req.onSelected(picked)
+                    },
+                    onDismissRequest = { rightClickPicker = null },
+                    uiConfig = composeUiConfig,
+                )
+            }
+            textInputAction?.let { action ->
+                InputTextDialog(
+                    onDismissRequest = { textInputAction = null },
+                    action = action,
+                )
+            }
+            taggerScene?.let { sceneToTag ->
+                SceneTaggerDialog(
                     server = server,
-                    navigationManager = navigationManager,
-                    composeUiConfig = composeUiConfig,
-                    destination = destination,
-                    selectedScreen = selectedScreen,
-                    pages = pages,
-                    itemOnClick = itemOnClick,
-                    longClicker = longClicker,
-                    onSelectScreen = onSelectScreen,
-                    onChangeTheme = onChangeTheme,
-                    onSwitchServer = onSwitchServer,
-                    modifier = Modifier,
-                    refreshTrigger = refreshTrigger,
-                    onRefresh = {
-                        SceneWatchStateStore.clearAll()
-                        refreshTrigger++
+                    scene = sceneToTag,
+                    onDismissRequest = { taggerScene = null },
+                    onApplied = { refreshTrigger++ },
+                )
+            }
+            if (showMarkerDialog != null) {
+                MarkerDurationDialog(
+                    onDismissRequest = { showMarkerDialog = null },
+                    onClick = {
+                        showMarkerDialog?.let { filterAndPosition ->
+                            val dest =
+                                Destination.Playlist(
+                                    filterAndPosition.filter,
+                                    filterAndPosition.position,
+                                    it,
+                                )
+                            navigationManager.navigate(dest)
+                        }
+                        showMarkerDialog = null
                     },
                 )
             }
-        }
-        dialogParams?.let { params ->
-            DialogPopup(
-                showDialog = true,
-                title = params.title,
-                dialogItems = params.items,
-                onDismissRequest = { dialogParams = null },
-                dismissOnClick = true,
-                waitToLoad = true,
-                properties = DialogProperties(),
-            )
-        }
-        rightClickPicker?.let { req ->
-            SearchForDialog(
-                show = true,
-                dataType = req.dataType,
-                dialogTitle = req.title,
-                allowCreate = req.allowCreate,
-                onItemClick = { picked ->
-                    rightClickPicker = null
-                    req.onSelected(picked)
-                },
-                onDismissRequest = { rightClickPicker = null },
-                uiConfig = composeUiConfig,
-            )
-        }
-        textInputAction?.let { action ->
-            InputTextDialog(
-                onDismissRequest = { textInputAction = null },
-                action = action,
-            )
-        }
-        taggerScene?.let { sceneToTag ->
-            SceneTaggerDialog(
-                server = server,
-                scene = sceneToTag,
-                onDismissRequest = { taggerScene = null },
-                onApplied = { refreshTrigger++ },
-            )
-        }
-        if (showMarkerDialog != null) {
-            MarkerDurationDialog(
-                onDismissRequest = { showMarkerDialog = null },
-                onClick = {
-                    showMarkerDialog?.let { filterAndPosition ->
-                        val dest =
-                            Destination.Playlist(
-                                filterAndPosition.filter,
-                                filterAndPosition.position,
-                                it,
-                            )
-                        navigationManager.navigate(dest)
-                    }
-                    showMarkerDialog = null
-                },
-            )
         }
     }
 }

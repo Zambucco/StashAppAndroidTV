@@ -652,6 +652,8 @@ fun BasicMarkerCard(
         onClick = onClick,
         longClicker = { _, _ -> },
         getFilterAndPosition = null,
+        // Keep Menu free for the player (PlaybackKeyHandler); marker cards have no actions anyway
+        menuKeyOpensActions = false,
         uiConfig = uiConfig,
         imageWidth = DataType.MARKER.defaultCardWidth.dp / 2,
         imageHeight = DataType.MARKER.defaultCardHeight.dp / 2,
