@@ -12,6 +12,15 @@ query GetScene($id: ID!) {
     }
 }
 
+# Scene.production_date only exists on Stash >= v0.32.0. It is kept out of FullSceneData because servers validate
+# field names before evaluating @include, so only send this when supportsSceneProductionDate() is true.
+query GetSceneProductionDate($id: ID!) {
+    findScene(id: $id) {
+        id
+        production_date
+    }
+}
+
 query FindVideoScenes($filter: FindFilterType, $scene_filter: SceneFilterType, $ids: [ID!]) {
     findScenes(filter: $filter, scene_filter: $scene_filter, ids: $ids) {
         scenes {
@@ -110,7 +119,6 @@ fragment FullSceneData on Scene {
     organized
     interactive
     interactive_speed
-    production_date
     custom_fields
     resume_time
     play_duration

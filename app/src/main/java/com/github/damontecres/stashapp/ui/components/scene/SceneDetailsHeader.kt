@@ -1,5 +1,6 @@
 package com.github.damontecres.stashapp.ui.components.scene
 
+import android.util.Log
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -62,12 +65,15 @@ import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
 import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
+import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.listOfNotNullOrBlank
 import com.github.damontecres.stashapp.util.resolutionName
 import com.github.damontecres.stashapp.util.resume_position
 import com.github.damontecres.stashapp.util.titleOrFilename
+import kotlinx.coroutines.CancellationException
 import com.github.damontecres.stashapp.views.durationToString
 import kotlinx.coroutines.launch
 
@@ -284,6 +290,7 @@ fun SceneDetailsHeaderInfo(
             )
         }
     val file = scene.files.firstOrNull()?.videoFile
+    val productionDate = rememberSceneProductionDate(scene.id)
 
     Column(
         modifier = modifier,
@@ -329,7 +336,7 @@ fun SceneDetailsHeaderInfo(
             ) {
                 SceneQuickInfoRow(
                     date = scene.date,
-                    productionDate = scene.production_date,
+                    productionDate = productionDate,
                     duration = file?.let { durationToString(it.duration) },
                     resolution = file?.resolutionName(),
                     markerCount = markerCount,
@@ -375,7 +382,7 @@ fun SceneDetailsHeaderInfo(
                 }
                 SceneQuickInfoRow(
                     date = scene.date,
-                    productionDate = scene.production_date,
+                    productionDate = productionDate,
                     duration = file?.let { durationToString(it.duration) },
                     resolution = file?.resolutionName(),
                     markerCount = markerCount,
@@ -600,3 +607,24 @@ internal fun productionDateToShow(
     date: String?,
     productionDate: String?,
 ): String? = productionDate?.trim()?.takeIf { it.isNotEmpty() && it != date?.trim() }
+
+/**
+ * Production date of the scene, loaded separately because `Scene.production_date` only exists on Stash >= v0.32.0.
+ * Stays null on older servers (no request is made) or if the request fails.
+ */
+@Composable
+private fun rememberSceneProductionDate(sceneId: String): String? {
+    val server = LocalGlobalContext.current.server
+    val productionDate by produceState<String?>(null, server, sceneId) {
+        value =
+            try {
+                QueryEngine(server).getSceneProductionDate(sceneId)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Log.w("SceneDetailsHeader", "Failed to fetch production date for scene $sceneId", ex)
+                null
+            }
+    }
+    return productionDate
+}

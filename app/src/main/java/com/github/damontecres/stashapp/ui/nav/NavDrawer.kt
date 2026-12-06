@@ -213,7 +213,11 @@ fun NavDrawer(
                                 end = Offset(size.width, size.height),
                                 strokeWidth = 1.dp.toPx(),
                             )
-                        }.focusGroup()
+                        }
+                        // Background and divider stay full-height; the items' viewport is inset so the
+                        // first/last entries (Search, Settings) stay inside the vertical overscan-safe area
+                        .padding(vertical = SafeArea.vertical)
+                        .focusGroup()
                         .focusProperties {
                             onExit = {
                                 val selectedIndex = pages.indexOf(selectedScreen)
