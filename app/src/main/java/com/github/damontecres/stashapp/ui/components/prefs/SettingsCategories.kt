@@ -143,6 +143,7 @@ val settingsCategories: List<SettingsCategorySpec> =
                             StashPreference.DPadSkipIndicator,
                             StashPreference.ShowProgressSkipping,
                             StashPreference.UpDownNextPrevious,
+                            StashPreference.MediaKeysSkipMarkers,
                             StashPreference.ControllerTimeout,
                             StashPreference.MobileTouchGestures,
                         ),

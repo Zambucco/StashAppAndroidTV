@@ -26,6 +26,7 @@
     <string name="pref_key_default_forced_direct_audio" translatable="false">forcedDirectAudio</string>
     <string name="pref_key_default_forced_direct_containers" translatable="false">forcedDirectContainers</string>
     <string name="pref_key_show_playback_debug_info" translatable="false">playback.showDebugInfo</string>
+    <string name="pref_key_media_keys_skip_markers" translatable="false">playback.mediaKeysSkipMarkers</string>
     <string name="pref_key_experimental_features" translatable="false">playback.experimentalFeatures</string>
     <string name="pref_key_playback_save_effects" translatable="false">playback.saveEffects</string>
     <string name="pref_key_playback_track_activity" translatable="false">playback.trackActivity</string>

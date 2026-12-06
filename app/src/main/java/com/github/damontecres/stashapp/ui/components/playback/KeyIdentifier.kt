@@ -29,6 +29,31 @@ fun isMedia(event: KeyEvent): Boolean =
         event.key == Key.MediaNext ||
         event.key == Key.MediaPrevious
 
+/** Channel/Page keys used by the player to jump between scene markers */
+fun isMarkerChannelKey(event: KeyEvent): Boolean =
+    event.key == Key.ChannelUp ||
+        event.key == Key.ChannelDown ||
+        event.key == Key.PageUp ||
+        event.key == Key.PageDown
+
+/** Returns 0-9 for number row or numpad digit keys, otherwise null */
+fun digitKeyValue(event: KeyEvent): Int? = digitKeyValue(event.key)
+
+fun digitKeyValue(key: Key): Int? =
+    when (key) {
+        Key.Zero, Key.NumPad0 -> 0
+        Key.One, Key.NumPad1 -> 1
+        Key.Two, Key.NumPad2 -> 2
+        Key.Three, Key.NumPad3 -> 3
+        Key.Four, Key.NumPad4 -> 4
+        Key.Five, Key.NumPad5 -> 5
+        Key.Six, Key.NumPad6 -> 6
+        Key.Seven, Key.NumPad7 -> 7
+        Key.Eight, Key.NumPad8 -> 8
+        Key.Nine, Key.NumPad9 -> 9
+        else -> null
+    }
+
 fun isBackwardButton(event: KeyEvent): Boolean =
     event.key == Key.PageUp ||
         event.key == Key.ChannelUp ||

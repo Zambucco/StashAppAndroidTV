@@ -6,14 +6,14 @@ import org.junit.Test
 
 class SettingsCategoriesTest {
     @Test
-    fun `settingsCategories has expected 8 categories with exact counts summing to 82`() {
+    fun `settingsCategories has expected 8 categories with exact counts summing to 83`() {
         val counts = settingsCategories.map { it.id to it.settingCount }
         Assert.assertEquals(
             listOf(
                 SettingsCategoryId.SERVER to 9,
                 SettingsCategoryId.APPEARANCE to 11,
                 SettingsCategoryId.NAVIGATION to 14,
-                SettingsCategoryId.PLAYBACK to 14,
+                SettingsCategoryId.PLAYBACK to 15,
                 SettingsCategoryId.STREAMING to 12,
                 SettingsCategoryId.SLIDESHOW to 5,
                 SettingsCategoryId.STORAGE to 6,
@@ -21,14 +21,14 @@ class SettingsCategoriesTest {
             ),
             counts,
         )
-        Assert.assertEquals(82, settingsCategories.sumOf { it.settingCount })
+        Assert.assertEquals(83, settingsCategories.sumOf { it.settingCount })
     }
 
     @Test
     fun `settingsCategories has zero duplicate preferences including SidebarTabs`() {
         val allPrefs = settingsCategories.flatMap { cat -> cat.groups.flatMap { it.preferences } }
-        Assert.assertEquals(82, allPrefs.size)
-        Assert.assertEquals(82, allPrefs.toSet().size)
+        Assert.assertEquals(83, allPrefs.size)
+        Assert.assertEquals(83, allPrefs.toSet().size)
         Assert.assertEquals(1, allPrefs.count { it === StashPreference.SidebarTabs })
     }
 

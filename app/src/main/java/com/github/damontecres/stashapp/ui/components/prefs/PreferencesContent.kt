@@ -208,6 +208,7 @@ val advancedPreferences =
                 StashPreference.SavePlayHistory,
                 StashPreference.DPadSkipping,
                 StashPreference.DPadSkipIndicator,
+                StashPreference.MediaKeysSkipMarkers,
                 StashPreference.MobileTouchGestures,
                 StashPreference.ControllerTimeout,
                 StashPreference.StartPlaybackMuted,

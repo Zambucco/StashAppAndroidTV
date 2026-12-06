@@ -138,6 +138,8 @@ message PlaybackPreferences {
   PlaybackBackend playback_backend = 19;
   bool mobile_touch_gestures = 20;
   MpvPreferences mpv_preferences = 21;
+  // Unset means true: Media Next/Previous jump between scene markers in single-scene playback
+  optional bool media_keys_skip_markers = 22;
 }
 
 message CachePreferences {

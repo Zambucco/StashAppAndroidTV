@@ -17,6 +17,7 @@ import com.github.damontecres.stashapp.proto.InterfacePreferences
 import com.github.damontecres.stashapp.proto.PlaybackBackend
 import com.github.damontecres.stashapp.proto.PlaybackFinishBehavior
 import com.github.damontecres.stashapp.proto.PlaybackHttpClient
+import com.github.damontecres.stashapp.proto.PlaybackPreferences
 import com.github.damontecres.stashapp.proto.Resolution
 import com.github.damontecres.stashapp.proto.StashPreferences
 import com.github.damontecres.stashapp.proto.StreamChoice
@@ -970,6 +971,19 @@ sealed interface StashPreference<T> {
                 summaryOff = R.string.dpad_skipping_summary_off,
             )
 
+        val MediaKeysSkipMarkers =
+            StashSwitchPreference(
+                title = R.string.media_keys_skip_markers,
+                prefKey = R.string.pref_key_media_keys_skip_markers,
+                defaultValue = true,
+                getter = { it.playbackPreferences.mediaKeysSkipMarkersOrDefault },
+                setter = { prefs, value ->
+                    prefs.updatePlaybackPreferences { mediaKeysSkipMarkers = value }
+                },
+                summaryOn = R.string.media_keys_skip_markers_summary_on,
+                summaryOff = R.string.media_keys_skip_markers_summary_off,
+            )
+
         val DPadSkipIndicator =
             StashSwitchPreference(
                 title = R.string.dpad_skip_indicator,
@@ -1766,3 +1780,6 @@ class StashSliderPreference(
  */
 val InterfacePreferences.showInteractiveHeatmapsOrDefault: Boolean
     get() = if (hasShowInteractiveHeatmaps()) showInteractiveHeatmaps else StashPreference.ShowInteractiveHeatmaps.defaultValue
+
+val PlaybackPreferences.mediaKeysSkipMarkersOrDefault: Boolean
+    get() = if (hasMediaKeysSkipMarkers()) mediaKeysSkipMarkers else StashPreference.MediaKeysSkipMarkers.defaultValue

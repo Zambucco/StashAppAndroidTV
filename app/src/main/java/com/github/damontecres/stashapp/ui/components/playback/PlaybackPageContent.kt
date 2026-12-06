@@ -123,7 +123,11 @@ import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.image.DRAG_THROTTLE_DELAY
 import com.github.damontecres.stashapp.ui.components.image.ImageFilterDialog
+import com.github.damontecres.stashapp.ui.components.prefs.mediaKeysSkipMarkersOrDefault
 import com.github.damontecres.stashapp.ui.components.prefs.showInteractiveHeatmapsOrDefault
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
 import com.github.damontecres.stashapp.ui.indexOfFirstOrNull
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -1029,6 +1033,16 @@ fun PlaybackPageContent(
     LaunchedEffect(Unit) {
         focusRequester.tryRequestFocus()
     }
+    // Brief non-focusable "marker jumped" OSD (G11); a new jump restarts the timer
+    var markerJumpOsd by remember { mutableStateOf<MarkerJumpOsd?>(null) }
+    LaunchedEffect(markerJumpOsd) {
+        if (markerJumpOsd != null) {
+            delay(2_000L)
+            markerJumpOsd = null
+        }
+    }
+    // The key handler is remembered once, so it reads the latest markers through this state
+    val currentMarkers by rememberUpdatedState(if (isMarkerPlaylist) emptyList() else markers)
     val playbackKeyHandler =
         remember {
             PlaybackKeyHandler(
@@ -1039,6 +1053,13 @@ fun PlaybackPageContent(
                 nextWithUpDown = nextWithUpDown,
                 controllerViewState = controllerViewState,
                 updateSkipIndicator = updateSkipIndicator,
+                markers = { currentMarkers },
+                isPlaylist = playlistPager != null,
+                mediaKeysSkipMarkers = uiConfig.preferences.playbackPreferences.mediaKeysSkipMarkersOrDefault,
+                isZoomActive = { videoZoomState.active },
+                onMarkerJump = { marker, index, count ->
+                    markerJumpOsd = MarkerJumpOsd(marker.title, index + 1, count)
+                },
             )
         }
     val mobileTouchGesturesEnabled = isNotTvDevice && uiConfig.preferences.playbackPreferences.mobileTouchGestures
@@ -1118,6 +1139,23 @@ fun PlaybackPageContent(
                     ) {}
                 }
             }
+        }
+
+        markerJumpOsd?.let { osd ->
+            // Plain Text, never focusable (R5), and does not show the controls
+            Text(
+                text = stringResource(R.string.marker_jump_osd, osd.title, osd.position, osd.count),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 27.dp, start = 48.dp, end = 48.dp)
+                        .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
         }
 
         if (videoZoomState.active && !controllerViewState.controlsVisible) {
@@ -1545,6 +1583,15 @@ fun Player.setupFinishedBehavior(
     }
 }
 
+/** State of the marker-jump OSD, e.g. "▶ title (3/12)" */
+data class MarkerJumpOsd(
+    val title: String,
+    val position: Int,
+    val count: Int,
+    /** Makes repeated jumps to the same marker distinct, so the 2 s timer restarts */
+    val shownAtNanos: Long = System.nanoTime(),
+)
+
 class PlaybackKeyHandler(
     private val isTvDevice: Boolean,
     private val player: Player,
@@ -1553,14 +1600,63 @@ class PlaybackKeyHandler(
     private val nextWithUpDown: Boolean,
     private val controllerViewState: ControllerViewState,
     private val updateSkipIndicator: (Long) -> Unit,
+    private val markers: () -> List<BasicMarker> = { emptyList() },
+    private val isPlaylist: Boolean = false,
+    private val mediaKeysSkipMarkers: Boolean = true,
+    private val isZoomActive: () -> Boolean = { false },
+    private val onMarkerJump: (marker: BasicMarker, index: Int, count: Int) -> Unit = { _, _, _ -> },
 ) {
     private var keyDownKey: Key? = null
     private var holdActionTriggered = false
+
+    /**
+     * Seek to the next/previous scene marker. Returns false if there are no markers or no marker in that
+     * direction, so the caller can fall back to other behaviour.
+     */
+    private fun jumpToMarker(forward: Boolean): Boolean {
+        val sorted = sortMarkersByStart(markers())
+        if (sorted.isEmpty()) return false
+        val index =
+            nextMarkerIndex(
+                positionMs = player.currentPosition,
+                startsMs = sorted.map { it.seconds.inWholeMilliseconds },
+                forward = forward,
+            ) ?: return false
+        val marker = sorted[index]
+        player.seekTo(marker.seconds.inWholeMilliseconds)
+        onMarkerJump(marker, index, sorted.size)
+        return true
+    }
+
+    /** Whether this key event is a key this handler acts on regardless of the D-Pad/media handling below */
+    private fun isExtraKey(event: KeyEvent): Boolean =
+        (isMarkerChannelKey(event) && markers().isNotEmpty()) ||
+            (digitKeyValue(event) != null && !isZoomActive())
+
+    private fun handleExtraKey(event: KeyEvent) {
+        val digit = digitKeyValue(event)
+        if (digit != null) {
+            val duration = player.duration
+            if (duration != C.TIME_UNSET && duration > 0) {
+                val current = player.currentPosition
+                val target = digitSeekTargetMs(digit, duration)
+                player.seekTo(target)
+                updateSkipIndicator(target - current)
+            }
+        } else {
+            // Channel/Page keys only ever move between markers, never between playlist items
+            jumpToMarker(forward = event.key == Key.ChannelDown || event.key == Key.PageDown)
+        }
+    }
 
     fun onKeyEvent(it: KeyEvent): Boolean {
         var result = true
         if (!controlsEnabled) {
             result = false
+        } else if (isExtraKey(it)) {
+            if (it.type == KeyEventType.KeyUp) {
+                handleExtraKey(it)
+            }
         } else if (it.type == KeyEventType.KeyDown && !controllerViewState.controlsVisible) {
             if (nextWithUpDown && (it.key == Key.DirectionUp || it.key == Key.DirectionDown)) {
                 val repeatCount = it.nativeKeyEvent.repeatCount
@@ -1636,11 +1732,19 @@ class PlaybackKeyHandler(
                 }
 
                 Key.MediaNext -> {
-                    if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) player.seekToNext()
+                    if (!(!isPlaylist && mediaKeysSkipMarkers && jumpToMarker(forward = true)) &&
+                        player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)
+                    ) {
+                        player.seekToNext()
+                    }
                 }
 
                 Key.MediaPrevious -> {
-                    if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) player.seekToPrevious()
+                    if (!(!isPlaylist && mediaKeysSkipMarkers && jumpToMarker(forward = false)) &&
+                        player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    ) {
+                        player.seekToPrevious()
+                    }
                 }
 
                 else -> {
