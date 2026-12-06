@@ -18,7 +18,7 @@ class ImageDataSupplier(
         imageFilter,
     )
 
-    override val dataType: DataType get() = DataType.TAG
+    override val dataType: DataType get() = DataType.IMAGE
 
     override fun createQuery(filter: FindFilterType?): Query<FindImagesQuery.Data> =
         FindImagesQuery(

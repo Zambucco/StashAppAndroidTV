@@ -29,6 +29,42 @@ data class VideoFilter(
     companion object {
         const val COLOR_DEFAULT = 100
         const val HUE_DEFAULT = 0
+
+        /**
+         * Luminance-preserving hue rotation as a 4x5 row-major colour matrix (same layout as
+         * [android.graphics.ColorMatrix] and [androidx.compose.ui.graphics.ColorMatrix]).
+         * Uses the same coefficients as the CSS/SVG hue-rotate filter.
+         */
+        fun hueRotationMatrix(degrees: Float): FloatArray {
+            val radians = Math.toRadians(degrees.toDouble())
+            val cos = kotlin.math.cos(radians).toFloat()
+            val sin = kotlin.math.sin(radians).toFloat()
+            val lr = 0.213f
+            val lg = 0.715f
+            val lb = 0.072f
+            return floatArrayOf(
+                lr + cos * (1 - lr) - sin * lr,
+                lg - cos * lg - sin * lg,
+                lb - cos * lb + sin * (1 - lb),
+                0f,
+                0f,
+                lr - cos * lr + sin * 0.143f,
+                lg + cos * (1 - lg) + sin * 0.140f,
+                lb - cos * lb - sin * 0.283f,
+                0f,
+                0f,
+                lr - cos * lr - sin * (1 - lr),
+                lg - cos * lg + sin * lg,
+                lb + cos * (1 - lb) + sin * lb,
+                0f,
+                0f,
+                0f,
+                0f,
+                0f,
+                1f,
+                0f,
+            )
+        }
     }
 
     fun isRotated(): Boolean = rotation != 0 && rotation % 360 != 0
@@ -43,7 +79,12 @@ data class VideoFilter(
 
     fun hasBlur(): Boolean = blur > 0
 
-    fun hasImageFilter(): Boolean = hasRgb() || hasBrightness() || hasContrast() || saturation != COLOR_DEFAULT
+    fun hasHue(): Boolean = hue != HUE_DEFAULT && hue % 360 != 0
+
+    fun hasImageFilter(): Boolean = hasRgb() || hasBrightness() || hasContrast() || saturation != COLOR_DEFAULT || hasHue()
+
+    /** Blur can't be expressed as a colour matrix, so images apply it separately (API 31+) */
+    fun hasImageBlur(): Boolean = blur > 0
 
     @OptIn(UnstableApi::class)
     private fun rgbAdjustment(): RgbAdjustment =
@@ -170,8 +211,11 @@ data class VideoFilter(
             tempMatrix.set(m)
             matrix.postConcat(tempMatrix)
         }
-        // TODO hue
-        // TODO blur
+        if (hasHue()) {
+            tempMatrix.set(hueRotationMatrix(hue.toFloat()))
+            matrix.postConcat(tempMatrix)
+        }
+        // Blur is applied separately, see hasImageBlur()
         return matrix
     }
 
@@ -212,8 +256,13 @@ data class VideoFilter(
                     .ColorMatrix(m)
             matrix.timesAssign(tempMatrix)
         }
-        // TODO hue
-        // TODO blur
+        if (hasHue()) {
+            matrix.timesAssign(
+                androidx.compose.ui.graphics
+                    .ColorMatrix(hueRotationMatrix(hue.toFloat())),
+            )
+        }
+        // Blur is applied separately, see hasImageBlur()
         return matrix
     }
 }

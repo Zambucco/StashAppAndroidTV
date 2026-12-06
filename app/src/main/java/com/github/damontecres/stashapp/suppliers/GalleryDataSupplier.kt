@@ -17,7 +17,7 @@ class GalleryDataSupplier(
     private val findFilter: FindFilterType?,
     private val galleryFilter: GalleryFilterType?,
 ) : StashPagingSource.DataSupplier<FindGalleriesQuery.Data, GalleryData, CountGalleriesQuery.Data> {
-    override val dataType: DataType get() = DataType.TAG
+    override val dataType: DataType get() = DataType.GALLERY
 
     override fun createQuery(filter: FindFilterType?): Query<FindGalleriesQuery.Data> =
         FindGalleriesQuery(

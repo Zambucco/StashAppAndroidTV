@@ -38,14 +38,19 @@ import com.github.damontecres.stashapp.suppliers.DataSupplierFactory
 import com.github.damontecres.stashapp.suppliers.StashPagingSource
 import com.github.damontecres.stashapp.ui.AppTheme
 import com.github.damontecres.stashapp.ui.components.screensaver.ScreensaverContent
+import com.github.damontecres.stashapp.ui.components.screensaver.ScreensaverPreviewUtils
 import com.github.damontecres.stashapp.ui.components.screensaver.resolveActiveScreensaverFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class StashDreamService :
@@ -67,7 +72,11 @@ class StashDreamService :
     /** Status text shown when there is no image to display yet. */
     private val statusMessage = mutableStateOf<String?>("Loading…")
 
+    /** Per-image display time, from the slideshow interval preference (clamped like the preview dialog). */
+    private val slideIntervalMs = mutableStateOf(ScreensaverPreviewUtils.DEFAULT_INTERVAL_MS)
+
     private var slideshowJob: Job? = null
+    private var intervalJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -126,9 +135,10 @@ class StashDreamService :
                         ) {
                             val image by currentImage
                             val message by statusMessage
+                            val intervalMs by slideIntervalMs
                             ScreensaverContent(
                                 imageData = image,
-                                duration = 60.seconds,
+                                duration = intervalMs.milliseconds,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (image == null && message != null) {
@@ -152,6 +162,9 @@ class StashDreamService :
     override fun onDreamingStarted() {
         super.onDreamingStarted()
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        if (intervalJob?.isActive != true) {
+            intervalJob = lifecycleScope.launch { observeSlideInterval() }
+        }
         if (slideshowJob?.isActive != true) {
             slideshowJob = lifecycleScope.launch { runSlideshow() }
         }
@@ -161,12 +174,16 @@ class StashDreamService :
         super.onDreamingStopped()
         slideshowJob?.cancel()
         slideshowJob = null
+        intervalJob?.cancel()
+        intervalJob = null
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         slideshowJob?.cancel()
         slideshowJob = null
+        intervalJob?.cancel()
+        intervalJob = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
     }
 
@@ -233,7 +250,7 @@ class StashDreamService :
                         consecutiveFailures = 0
                         currentImage.value = imageData
                         statusMessage.value = null
-                        delay(60.seconds)
+                        delay(slideIntervalMs.value.milliseconds)
                     } else {
                         consecutiveFailures++
                         delay(5.seconds)
@@ -250,6 +267,18 @@ class StashDreamService :
                 delay(15.seconds)
             }
         }
+    }
+
+    /** Keeps [slideIntervalMs] in sync with the slideshow interval preference while dreaming. */
+    private suspend fun observeSlideInterval() {
+        preferences.data
+            .map { ScreensaverPreviewUtils.resolvePreviewIntervalMs(it.interfacePreferences.slideShowIntervalMs) }
+            .distinctUntilChanged()
+            .catch { ex -> Log.w(TAG, "Error reading slideshow interval", ex) }
+            .collect {
+                Log.v(TAG, "Slide interval: ${it}ms")
+                slideIntervalMs.value = it
+            }
     }
 
     /** Fetches the image into Coil's cache so it cross-fades in fully loaded. */

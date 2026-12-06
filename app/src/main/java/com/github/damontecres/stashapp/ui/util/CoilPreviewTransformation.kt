@@ -5,7 +5,7 @@ import androidx.core.graphics.scale
 import coil3.size.Size
 import coil3.size.pxOrElse
 import coil3.transform.Transformation
-import com.github.damontecres.stashapp.ui.components.playback.SpriteData
+import com.github.damontecres.stashapp.util.SpriteData
 
 class CoilPreviewTransformation(
     val s: SpriteData,

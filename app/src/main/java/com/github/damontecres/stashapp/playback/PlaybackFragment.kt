@@ -617,12 +617,19 @@ abstract class PlaybackFragment(
                             "Sprite URL check isSuccessful=${it.isSuccessful}, code=${it.code}",
                         )
                         if (it.isSuccessful) {
+                            // Exact cue regions from the sprite VTT; empty means 9x9 grid fallback
+                            val sprites =
+                                StashPreviewLoader.loadSprites(
+                                    serverViewModel.requireServer(),
+                                    scene.vttUrl,
+                                )
                             previewTimeBar.isPreviewEnabled = true
                             previewTimeBar.setPreviewLoader(
                                 StashPreviewLoader(
                                     requireContext(),
                                     previewImageView,
                                     scene,
+                                    sprites,
                                 ),
                             )
                         }

@@ -1,7 +1,10 @@
 package com.github.damontecres.stashapp.image
 
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -74,6 +77,17 @@ class ImageViewFragment :
                 mainImage.colorFilter = ColorMatrixColorFilter(videoFilter.createColorMatrix())
             } else {
                 mainImage.clearColorFilter()
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Blur isn't a colour matrix, so apply it as a RenderEffect (API 31+ only)
+                mainImage.setRenderEffect(
+                    if (videoFilter != null && videoFilter.hasImageBlur()) {
+                        val radius = videoFilter.blur / 10f * resources.displayMetrics.density
+                        RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+                    } else {
+                        null
+                    },
+                )
             }
         }
     }

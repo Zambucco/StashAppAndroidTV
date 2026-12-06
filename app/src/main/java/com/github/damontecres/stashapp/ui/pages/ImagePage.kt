@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -550,7 +551,15 @@ fun ImagePage(
                                     }
 
                                     transformOrigin = TransformOrigin(xTransform, yTransform)
-                                }.rotate(rotateAnimation),
+                                }.rotate(rotateAnimation)
+                                .then(
+                                    // Blur isn't a colour matrix; Modifier.blur works on API 31+ and is a no-op below
+                                    if (imageFilter.hasImageBlur()) {
+                                        Modifier.blur((imageFilter.blur / 10f).dp)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         model =
                             ImageRequest
                                 .Builder(LocalContext.current)

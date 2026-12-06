@@ -142,7 +142,7 @@ class ImageDetailsViewModel : ViewModel() {
                                 .getDatabase()
                                 .playbackEffectsDao()
                                 .getPlaybackEffect(server.url, galleryId, DataType.GALLERY)
-                        if (vf != null && vf.videoFilter.hasImageFilter()) {
+                        if (vf != null && (vf.videoFilter.hasImageFilter() || vf.videoFilter.hasImageBlur())) {
                             Log.d(
                                 TAG,
                                 "Loaded VideoFilter for gallery $galleryId",
@@ -207,7 +207,7 @@ class ImageDetailsViewModel : ViewModel() {
                                         .getDatabase()
                                         .playbackEffectsDao()
                                         .getPlaybackEffect(server!!.url, image.id, DataType.IMAGE)
-                                if (vf != null && vf.videoFilter.hasImageFilter()) {
+                                if (vf != null && (vf.videoFilter.hasImageFilter() || vf.videoFilter.hasImageBlur())) {
                                     Log.d(
                                         TAG,
                                         "Loaded VideoFilter for image ${image.id}",
