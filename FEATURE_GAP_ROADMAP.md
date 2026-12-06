@@ -385,3 +385,22 @@ Sizes assume one developer familiar with the codebase: **S** ≤ 3 days, **M** 4
 8. **Quick-rate with digits on Scene details:** worth it (most Android TV remotes lack digits), or keep rating to the on-screen picker only?
 9. **Target devices:** which low-end device should be the performance baseline for seek-bar drawing and previews (e.g. Chromecast HD, Fire TV Stick Lite, Shield)?
 10. **Phase order:** Phase 3's saved-filter management and Continue Watching may be higher value than parts of Phase 2. Do you want those two pulled forward?
+
+---
+
+## 8. Decisions (approved by user at Gate 1, 2026-12-06)
+
+The user approved the roadmap and accepted all recommendations:
+
+1. **Existing admin features:** frozen as they are (not removed, not expanded). No new admin surfaces.
+2. **Leanback fallback:** Phases 2–4 are **Compose-only**; `UseNewUI = false` is maintenance-only. Phase 1 bug fixes still cover legacy where listed.
+3. **Shared server UI config:** TV changes to default filters / home rows stay **local to the device** by default (no writes to `ui.defaultFilters` / `ui.frontPageContent`) unless the user explicitly chooses "Save to server".
+4. **Premade rows (Continue Watching etc.):** implemented as **client-only row types**, not server saved filters.
+5. **Media Next/Prev during single-scene playback:** next/prev **marker** (as proposed), with a setting to restore the old Media3 `seekToNext/Previous` behaviour.
+6. **Intro skip (G18):** deferred; optional "auto-skip to custom field `starts_at`" setting only, off by default.
+7. **Interactive heatmaps (G2):** kept; rendered only when the scene is interactive / heatmap exists.
+8. **Digit quick-rate on Scene details:** not added; on-screen picker only (digits remain player seek keys).
+9. **Performance baseline device:** Chromecast with Google TV (HD) class hardware.
+10. **Phase order:** **saved-filter management and Continue Watching are pulled forward into Phase 2.** Phase 3 keeps the rest of smart browsing.
+
+Pre-work: all prior uncommitted work was committed as snapshot `7f36fd80` so each phase is reviewable/revertable on its own.
