@@ -157,7 +157,12 @@ fun GalleryCard(
             )
         },
         imageOverlay = {
-            ImageOverlay(uiConfig.ratingAsStars, rating100 = item?.rating100) {
+            ImageOverlay(
+                uiConfig.ratingAsStars,
+                rating100 = item?.rating100,
+                organized = item?.organized == true,
+            ) {
+                // Studio sits at BottomEnd so the TopEnd corner stays free for the status glyphs
                 item?.studio?.let { studio ->
                     val studioImageUrl = studio.image_path
                     if (!uiConfig.showStudioAsText &&
@@ -167,7 +172,7 @@ fun GalleryCard(
                         AsyncImage(
                             modifier =
                                 Modifier
-                                    .align(Alignment.TopEnd)
+                                    .align(Alignment.BottomEnd)
                                     .padding(4.dp)
                                     .fillMaxWidth(.4f),
                             model = studioImageUrl,
@@ -178,7 +183,7 @@ fun GalleryCard(
                         Box(
                             modifier =
                                 Modifier
-                                    .align(Alignment.TopEnd)
+                                    .align(Alignment.BottomEnd)
                                     .padding(6.dp)
                                     .background(Color(0xA8000000), RoundedCornerShape(6.dp))
                                     .padding(horizontal = 6.dp, vertical = 3.dp),

@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,7 +29,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -44,6 +40,7 @@ import com.github.damontecres.stashapp.presenters.ScenePresenter
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.prefs.showInteractiveHeatmapsOrDefault
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
@@ -101,6 +98,13 @@ fun SceneCard(
             null
         }
     val showStudioRow = studioLogoUrl != null || studioName != null || ratingLabel != null
+    val heatmapUrl =
+        interactiveHeatmapUrlForCard(
+            interactive = item?.interactive,
+            interactiveSpeed = item?.interactive_speed,
+            heatmapUrl = item?.paths?.interactive_heatmap,
+            showHeatmaps = uiConfig.preferences.interfacePreferences.showInteractiveHeatmapsOrDefault,
+        )
 
     RootCard(
         item = item,
@@ -275,18 +279,11 @@ fun SceneCard(
                     )
                 }
 
-                if (item?.isFavourite == true) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = stringResource(R.string.filter_favourites),
-                        tint = tokens.favoriteTint,
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(7.dp)
-                                .size(15.dp),
-                    )
-                }
+                CardCornerGlyphs(
+                    favorite = item?.isFavourite == true,
+                    organized = item?.organized == true,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
 
                 if (videoFile != null) {
                     val hasProgress = (effectiveResumeTime ?: 0.0) > 0.0 && uiConfig.showCardProgress
@@ -326,7 +323,7 @@ fun SceneCard(
                                 Modifier
                                     .align(Alignment.BottomStart)
                                     .fillMaxWidth()
-                                    .height(3.dp)
+                                    .height(SCENE_CARD_PROGRESS_HEIGHT)
                                     .background(tokens.progressTrack),
                         ) {
                             Box(
@@ -341,5 +338,45 @@ fun SceneCard(
                 }
             }
         },
+        focusedImageFooter =
+            if (heatmapUrl != null) {
+                {
+                    // Interactive (funscript) heatmap strip, sits directly above the resume progress bar if shown
+                    val hasProgress =
+                        item?.files?.firstOrNull()?.videoFile != null &&
+                            (effectiveResumeTime ?: 0.0) > 0.0 &&
+                            uiConfig.showCardProgress
+                    AsyncImage(
+                        model = heatmapUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = if (hasProgress) SCENE_CARD_PROGRESS_HEIGHT else 0.dp)
+                                .fillMaxWidth()
+                                .height(4.dp),
+                    )
+                }
+            } else {
+                null
+            },
     )
 }
+
+private val SCENE_CARD_PROGRESS_HEIGHT = 3.dp
+
+/**
+ * Returns the interactive heatmap URL to show on a focused scene card, or null if the strip should not be shown
+ */
+fun interactiveHeatmapUrlForCard(
+    interactive: Boolean?,
+    interactiveSpeed: Int?,
+    heatmapUrl: String?,
+    showHeatmaps: Boolean,
+): String? =
+    if (showHeatmaps && interactive == true && interactiveSpeed != null && !heatmapUrl.isNullOrBlank()) {
+        heatmapUrl
+    } else {
+        null
+    }

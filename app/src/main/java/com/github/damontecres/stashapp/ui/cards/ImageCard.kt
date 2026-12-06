@@ -81,7 +81,11 @@ fun ImageCard(
             )
         },
         imageOverlay = {
-            ImageOverlay(uiConfig.ratingAsStars, rating100 = item?.rating100)
+            ImageOverlay(
+                uiConfig.ratingAsStars,
+                rating100 = item?.rating100,
+                organized = item?.organized == true,
+            )
         },
     )
 }

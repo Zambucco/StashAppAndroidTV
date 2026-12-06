@@ -81,6 +81,7 @@ fun StudioCard(
                 ImageOverlay(
                     uiConfig.ratingAsStars,
                     favorite = item.favorite,
+                    organized = item.organized,
                     rating100 = item.rating100,
                 )
             }

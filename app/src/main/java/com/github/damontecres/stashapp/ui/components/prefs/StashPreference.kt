@@ -13,6 +13,7 @@ import com.github.damontecres.stashapp.PreferenceScreenOption
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.navigation.Destination
+import com.github.damontecres.stashapp.proto.InterfacePreferences
 import com.github.damontecres.stashapp.proto.PlaybackBackend
 import com.github.damontecres.stashapp.proto.PlaybackFinishBehavior
 import com.github.damontecres.stashapp.proto.PlaybackHttpClient
@@ -772,6 +773,18 @@ sealed interface StashPreference<T> {
                 },
                 summaryOn = R.string.stashapp_actions_show,
                 summaryOff = R.string.stashapp_actions_hide,
+            )
+
+        val ShowInteractiveHeatmaps =
+            StashSwitchPreference(
+                title = R.string.show_interactive_heatmaps,
+                prefKey = R.string.pref_key_show_interactive_heatmaps,
+                defaultValue = true,
+                getter = { it.interfacePreferences.showInteractiveHeatmapsOrDefault },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { showInteractiveHeatmaps = value }
+                },
+                summary = R.string.show_interactive_heatmaps_summary,
             )
 
         val PlayCardAudio =
@@ -1747,3 +1760,9 @@ class StashSliderPreference(
             ?: summary?.let { context.getString(it) }
             ?: value?.toString()
 }
+
+/**
+ * Whether to show the interactive heatmap strip on focused scene cards. Defaults to true when never set.
+ */
+val InterfacePreferences.showInteractiveHeatmapsOrDefault: Boolean
+    get() = if (hasShowInteractiveHeatmaps()) showInteractiveHeatmaps else StashPreference.ShowInteractiveHeatmaps.defaultValue

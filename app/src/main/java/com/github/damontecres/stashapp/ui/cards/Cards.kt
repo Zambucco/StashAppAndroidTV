@@ -16,14 +16,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -50,7 +57,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.common.C
@@ -66,6 +72,7 @@ import androidx.tv.material3.CardBorder
 import androidx.tv.material3.CardColors
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Glow
+import androidx.tv.material3.Icon
 import androidx.tv.material3.CardGlow
 import androidx.tv.material3.CardScale
 import androidx.tv.material3.CardShape
@@ -117,6 +124,7 @@ fun ImageOverlay(
     modifier: Modifier = Modifier,
     rating100: Int? = null,
     favorite: Boolean = false,
+    organized: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val tokens = LocalAppDesignTokens.current
@@ -148,19 +156,75 @@ fun ImageOverlay(
                 )
             }
         }
+        CardCornerGlyphs(
+            favorite = favorite,
+            organized = organized,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+        content.invoke(this)
+    }
+}
+
+/**
+ * Tint used for the "organized" corner glyph on cards
+ */
+val OrganizedGlyphTint = Color(0xFF66BB6A)
+
+/**
+ * Small, non-focusable status glyphs (♥ favourite, ✓ organized) shown in the top-end corner of a card's image.
+ *
+ * The caller is responsible for aligning this (typically [Alignment.TopEnd]). The inner padding keeps the glyphs
+ * inside the card bounds and away from the focus border. Renders nothing if neither flag is set.
+ */
+@Composable
+fun CardCornerGlyphs(
+    favorite: Boolean,
+    organized: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!favorite && !organized) return
+    val tokens = LocalAppDesignTokens.current
+    Row(
+        modifier = modifier.padding(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (favorite) {
-            Text(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                color = tokens.favoriteTint,
-                text = stringResource(R.string.fa_heart),
-                fontSize = 18.sp,
-                fontFamily = FontAwesome,
+            CornerGlyph(
+                imageVector = Icons.Default.Favorite,
+                contentDescription = stringResource(R.string.stashapp_favourite),
+                tint = tokens.favoriteTint,
             )
         }
-        content.invoke(this)
+        if (organized) {
+            CornerGlyph(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = stringResource(R.string.stashapp_organized),
+                tint = OrganizedGlyphTint,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CornerGlyph(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(24.dp)
+                .background(Color(0xA6000000), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -259,6 +323,7 @@ fun RootCard(
     imageContent: @Composable (BoxScope.() -> Unit)? = null,
     videoUrl: String? = null,
     imageOverlay: @Composable AnimatedVisibilityScope.() -> Unit = {},
+    focusedImageFooter: (@Composable BoxScope.() -> Unit)? = null,
     subtitle: @Composable (focused: Boolean) -> Unit = {},
     description: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     footerBadges: (@Composable () -> Unit)? = null,
@@ -450,6 +515,11 @@ fun RootCard(
                 exit = fadeOut(),
             ) {
                 imageOverlay.invoke(this)
+            }
+            // Non-focusable decoration shown only while the card is focused; it stays visible over the
+            // video preview (no fade), unlike imageOverlay
+            if (focused && focusedImageFooter != null) {
+                focusedImageFooter.invoke(this)
             }
         }
         Column(

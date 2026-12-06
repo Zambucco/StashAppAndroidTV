@@ -178,6 +178,8 @@
     <string name="scroll_to_top_back">Scroll to top on back</string>
     <string name="grid_position_footer">Show position footer on grids</string>
     <string name="show_card_rating">Show rating on cards</string>
+    <string name="show_interactive_heatmaps">Show interactive heatmaps</string>
+    <string name="show_interactive_heatmaps_summary">Show the funscript heatmap strip on focused interactive scene cards</string>
     <string name="play_preview_audio">Play audio for video previews</string>
     <string name="page_with_remote_buttons">Page up/down with remote buttons</string>
     <string name="page_with_remote_buttons_summary_on">Fast-forward/rewind/channel buttons will page</string>

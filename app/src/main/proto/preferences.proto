@@ -48,6 +48,8 @@ message InterfacePreferences {
   repeated string sidebar_tabs = 23;
   bool sidebar_tabs_customized = 24;
   int32 home_card_size = 25;
+  // optional so that existing installs (field unset) can default to true
+  optional bool show_interactive_heatmaps = 26;
 }
 
 enum TabType {
