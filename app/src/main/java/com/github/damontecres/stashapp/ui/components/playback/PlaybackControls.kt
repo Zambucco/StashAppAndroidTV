@@ -393,6 +393,8 @@ fun LeftPlaybackButtons(
                 onPlaybackActionClick.invoke(action)
             },
             gravity = Gravity.START,
+            // "Delete scene" stays at the top, but is never the default focus target
+            initialFocusIndex = moreButtonOptions.defaultFocusIndex(options),
         )
     }
 }
@@ -768,7 +770,9 @@ private fun BottomDialog(
     onSelectChoice: (Int, String) -> Unit,
     gravity: Int,
     currentChoice: Int? = null,
+    initialFocusIndex: Int? = null,
 ) {
+    val initialFocusRequester = remember { FocusRequester() }
     // TODO enforcing a width ends up ignore the gravity
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -835,8 +839,19 @@ private fun BottomDialog(
                             )
                         },
                         interactionSource = interactionSource,
+                        modifier =
+                            if (index == initialFocusIndex) {
+                                Modifier.focusRequester(initialFocusRequester)
+                            } else {
+                                Modifier
+                            },
                     )
                 }
+            }
+        }
+        if (initialFocusIndex != null && initialFocusIndex in choices.indices) {
+            LaunchedEffect(Unit) {
+                initialFocusRequester.tryRequestFocus()
             }
         }
     }
@@ -889,4 +904,13 @@ private fun RightPlaybackButtonsPreview() {
 
 data class MoreButtonOptions(
     val options: Map<String, PlaybackAction>,
-)
+) {
+    /** Whether selecting [choice] performs a destructive action (never focused by default). */
+    fun isDestructive(choice: String): Boolean = options[choice] == PlaybackAction.DeleteScene
+
+    /** Index of the first non-destructive entry in [choices], falling back to 0 (or -1 if empty). */
+    fun defaultFocusIndex(choices: List<String>): Int {
+        val idx = choices.indexOfFirst { !isDestructive(it) }
+        return if (idx >= 0) idx else if (choices.isEmpty()) -1 else 0
+    }
+}

@@ -2198,7 +2198,8 @@ val LocalAppDesignTokens = compositionLocalOf { stashUiMidnightDarkTokens }
  *
  * Interactive and text content must stay at least [horizontal] from the left/right edges and
  * [vertical] from the top/bottom edges. Full-bleed backgrounds and hero art may extend past it.
- * The collapsed nav drawer rail (48 dp) already provides the left inset for drawer pages.
+ * The nav drawer rail pads its items by [horizontal], so the rail already provides the left inset
+ * for drawer pages (content next to it needs no extra start padding).
  * Mirrored for legacy View layouts by `@dimen/safe_area_horizontal` / `@dimen/safe_area_vertical`.
  */
 object SafeArea {

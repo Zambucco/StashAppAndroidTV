@@ -139,6 +139,7 @@ fun ItemDetails(
                                                     tint = Color.Red,
                                                 )
                                             },
+                                            isDestructive = true,
                                         ),
                                     )
                                 }

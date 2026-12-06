@@ -88,8 +88,12 @@ internal fun drawerPageKey(page: DrawerPage): String =
 internal fun resolveNavDrawerFocusTarget(pages: List<DrawerPage>): DrawerPage? =
     if (DrawerPage.HomePage in pages) DrawerPage.HomePage else pages.firstOrNull()
 
-internal val NAV_DRAWER_COLLAPSED_WIDTH = 48.dp
-internal val NAV_DRAWER_EXPANDED_WIDTH = 168.dp
+/**
+ * The rail insets its items by [SafeArea.horizontal] so no focusable entry sits inside the 5%
+ * left overscan band; the widths below include that inset plus the visible item width.
+ */
+internal val NAV_DRAWER_COLLAPSED_WIDTH = SafeArea.horizontal + COMPACT_NAV_DRAWER_ITEM_WIDTH
+internal val NAV_DRAWER_EXPANDED_WIDTH = SafeArea.horizontal + 168.dp
 
 internal fun resolveNavDrawerWidth(drawerValue: DrawerValue): Dp =
     if (drawerValue == DrawerValue.Open) {
@@ -107,8 +111,8 @@ internal fun destinationDrawsOwnSafeArea(destination: Destination): Boolean =
         (destination is Destination.Item && destination.dataType == DataType.SCENE)
 
 /**
- * Container-level overscan inset for content next to the nav drawer. The collapsed drawer rail
- * ([NAV_DRAWER_COLLAPSED_WIDTH] = [SafeArea.horizontal]) already provides the start inset.
+ * Container-level overscan inset for content next to the nav drawer. The drawer rail pads its
+ * items by [SafeArea.horizontal] and therefore already provides the start inset.
  */
 internal fun resolveDestinationSafeAreaPadding(destination: Destination): PaddingValues =
     if (destinationDrawsOwnSafeArea(destination)) {
@@ -216,7 +220,12 @@ fun NavDrawer(
                         }
                         // Background and divider stay full-height; the items' viewport is inset so the
                         // first/last entries (Search, Settings) stay inside the vertical overscan-safe area
-                        .padding(vertical = SafeArea.vertical)
+                        // and every entry starts outside the left 5% overscan band
+                        .padding(
+                            start = SafeArea.horizontal,
+                            top = SafeArea.vertical,
+                            bottom = SafeArea.vertical,
+                        )
                         .focusGroup()
                         .focusProperties {
                             onExit = {

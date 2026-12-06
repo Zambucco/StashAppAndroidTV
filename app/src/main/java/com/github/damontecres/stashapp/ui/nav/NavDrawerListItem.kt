@@ -52,6 +52,12 @@ import com.github.damontecres.stashapp.ui.theme.StashUiHatchedBar
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
 
+/**
+ * Width of a [CompactNavDrawerItem] in the collapsed rail: 24dp icon + 8dp row padding and 4dp
+ * surface padding on each side.
+ */
+internal val COMPACT_NAV_DRAWER_ITEM_WIDTH = 48.dp
+
 @Composable
 fun CompactNavDrawerItem(
     selected: Boolean,

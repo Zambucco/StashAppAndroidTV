@@ -726,7 +726,7 @@ class DefaultLongClicker(
                                     MutationEngine(server).clearSceneResume(item.id)
                                     context.getString(R.string.resume_cleared)
                                 }
-                            }.copy(column = DialogActionColumn.LEFT),
+                            }.copy(column = DialogActionColumn.LEFT, isDestructive = true),
                         )
                     }
                     val favLabel =
@@ -1014,6 +1014,7 @@ class DefaultLongClicker(
                                                             tint = Color.Red,
                                                         )
                                                     },
+                                                    isDestructive = true,
                                                 ),
                                                 DialogItem(
                                                     onClick = {
@@ -1041,6 +1042,7 @@ class DefaultLongClicker(
                                                             contentDescription = context.getString(R.string.delete_keep_files),
                                                         )
                                                     },
+                                                    isDestructive = true,
                                                 ),
                                             ),
                                     ),
@@ -1175,6 +1177,7 @@ class DefaultLongClicker(
                                                             tint = Color.Red,
                                                         )
                                                     },
+                                                    isDestructive = true,
                                                 ),
                                             ),
                                     ),
@@ -1190,6 +1193,7 @@ class DefaultLongClicker(
                                     tint = Color.Red,
                                 )
                             },
+                            isDestructive = true,
                         ),
                     )
                 }
@@ -1303,6 +1307,7 @@ class DefaultLongClicker(
                                                             contentDescription = context.getString(R.string.delete_keep_files),
                                                         )
                                                     },
+                                                    isDestructive = true,
                                                 ),
                                                 DialogItem(
                                                     onClick = {
@@ -1331,6 +1336,7 @@ class DefaultLongClicker(
                                                             tint = Color.Red,
                                                         )
                                                     },
+                                                    isDestructive = true,
                                                 ),
                                             ),
                                     ),
@@ -1346,6 +1352,7 @@ class DefaultLongClicker(
                                     tint = Color.Red,
                                 )
                             },
+                            isDestructive = true,
                         ),
                     )
                 }
@@ -1534,6 +1541,7 @@ class DefaultLongClicker(
                                                             tint = Color.Red,
                                                         )
                                                     },
+                                                    isDestructive = true,
                                                 ),
                                             ),
                                     ),
@@ -1549,6 +1557,7 @@ class DefaultLongClicker(
                                     tint = Color.Red,
                                 )
                             },
+                            isDestructive = true,
                         ),
                     )
                 }

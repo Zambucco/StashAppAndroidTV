@@ -17,8 +17,10 @@ class SafeAreaPaddingTest {
     fun `safe area is 5 percent of a 960x540 dp screen`() {
         assertEquals(48.dp, SafeArea.horizontal)
         assertEquals(27.dp, SafeArea.vertical)
-        // The collapsed drawer rail doubles as the start inset
-        assertEquals(SafeArea.horizontal, NAV_DRAWER_COLLAPSED_WIDTH)
+        // The drawer rail insets its items by the start inset, so both widths include it
+        assertEquals(SafeArea.horizontal + COMPACT_NAV_DRAWER_ITEM_WIDTH, NAV_DRAWER_COLLAPSED_WIDTH)
+        assertTrue(NAV_DRAWER_COLLAPSED_WIDTH - SafeArea.horizontal >= 40.dp)
+        assertTrue(NAV_DRAWER_EXPANDED_WIDTH > SafeArea.horizontal + COMPACT_NAV_DRAWER_ITEM_WIDTH)
     }
 
     @Test

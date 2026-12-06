@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,6 +152,51 @@ data class DialogItem(
     }
 }
 
+/**
+ * Index of the entry that should receive focus when an action dialog opens: the first enabled,
+ * non-destructive [DialogItem], falling back to the first enabled item, else -1.
+ */
+internal fun defaultFocusIndex(items: List<DialogItemEntry>): Int {
+    val safe = items.indexOfFirst { it is DialogItem && it.enabled && !it.isDestructive }
+    if (safe >= 0) return safe
+    return items.indexOfFirst { it is DialogItem && it.enabled }
+}
+
+/**
+ * Default focus target for the two-column layout: a non-destructive item in the LEFT column, then
+ * in the RIGHT column; otherwise any enabled item (LEFT first). Returns null if nothing is enabled.
+ */
+internal fun defaultFocusTarget(
+    left: List<DialogItemEntry>,
+    right: List<DialogItemEntry>,
+): Pair<DialogActionColumn, Int>? {
+    fun safeIndex(items: List<DialogItemEntry>) = items.indexOfFirst { it is DialogItem && it.enabled && !it.isDestructive }
+    safeIndex(left).takeIf { it >= 0 }?.let { return DialogActionColumn.LEFT to it }
+    safeIndex(right).takeIf { it >= 0 }?.let { return DialogActionColumn.RIGHT to it }
+    defaultFocusIndex(left).takeIf { it >= 0 }?.let { return DialogActionColumn.LEFT to it }
+    defaultFocusIndex(right).takeIf { it >= 0 }?.let { return DialogActionColumn.RIGHT to it }
+    return null
+}
+
+/**
+ * Requests focus on the attached item once it is composed. While the dialog is still swallowing
+ * the long press ([waiting]) the item may not be focusable yet, so the request is repeated when
+ * [waiting] flips to false, unless the item already got focus (never steal focus from the user).
+ */
+@Composable
+private fun defaultFocusModifier(waiting: Boolean): Modifier {
+    val focusRequester = remember { FocusRequester() }
+    var hadFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (!hadFocus) {
+            focusRequester.tryRequestFocus()
+        }
+    }
+    return Modifier
+        .focusRequester(focusRequester)
+        .onFocusChanged { if (it.isFocused) hadFocus = true }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DialogPopup(
@@ -216,6 +261,7 @@ fun DialogPopup(
                     dialogItems.filter { it is DialogItem && it.column == DialogActionColumn.LEFT }
                 val rightItems =
                     dialogItems.filter { it is DialogItem && it.column == DialogActionColumn.RIGHT }
+                val focusTarget = defaultFocusTarget(leftItems, rightItems)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier =
@@ -246,6 +292,7 @@ fun DialogPopup(
                             waiting = waiting,
                             dismissOnClick = dismissOnClick,
                             onDismissRequest = onDismissRequest,
+                            focusIndex = focusTarget?.takeIf { it.first == DialogActionColumn.LEFT }?.second ?: -1,
                             modifier = Modifier.weight(1f).focusGroup(),
                         )
                         DialogActionColumnPane(
@@ -253,11 +300,13 @@ fun DialogPopup(
                             waiting = waiting,
                             dismissOnClick = dismissOnClick,
                             onDismissRequest = onDismissRequest,
+                            focusIndex = focusTarget?.takeIf { it.first == DialogActionColumn.RIGHT }?.second ?: -1,
                             modifier = Modifier.weight(1f).focusGroup(),
                         )
                     }
                 }
             } else {
+                val focusIndex = defaultFocusIndex(dialogItems)
                 LazyColumn(
                     modifier =
                         Modifier
@@ -276,7 +325,7 @@ fun DialogPopup(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    items(dialogItems) {
+                    itemsIndexed(dialogItems) { index, it ->
                         when (it) {
                             is DialogItemDivider -> {
                                 HorizontalDivider(Modifier.height(16.dp))
@@ -306,7 +355,12 @@ fun DialogPopup(
                                     supportingContent = it.supportingContent,
                                     leadingContent = it.leadingContent,
                                     trailingContent = it.trailingContent,
-                                    modifier = Modifier,
+                                    modifier =
+                                        if (index == focusIndex) {
+                                            defaultFocusModifier(waiting)
+                                        } else {
+                                            Modifier
+                                        },
                                 )
                             }
                         }
@@ -324,6 +378,7 @@ private fun DialogActionColumnPane(
     dismissOnClick: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    focusIndex: Int = -1,
 ) {
     val tokens = LocalAppDesignTokens.current
     LazyColumn(
@@ -374,7 +429,12 @@ private fun DialogActionColumnPane(
                         supportingContent = entry.supportingContent,
                         leadingContent = entry.leadingContent,
                         trailingContent = entry.trailingContent,
-                        modifier = Modifier,
+                        modifier =
+                            if (index == focusIndex) {
+                                defaultFocusModifier(waiting)
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             }
