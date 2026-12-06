@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +97,7 @@ fun TabPage(
     var showTabRowRaw by rememberSaveable { mutableStateOf(true) }
     val showTabRow by remember { derivedStateOf { showTabRowRaw } }
     val focusRequesters = remember { List(tabs.size) { FocusRequester() } }
+    val tabStateHolder = rememberSaveableStateHolder()
 
     var resolvedTabIndex by remember { mutableIntStateOf(selectedTabIndex) }
     LaunchedEffect(selectedTabIndex) {
@@ -195,12 +197,27 @@ fun TabPage(
         }
         if (tabs.isNotEmpty()) {
 //            Log.i("Tabs", "resolvedTabIndex=$resolvedTabIndex")
-            tabs[resolvedTabIndex].content(this) { columns, position ->
-                showTabRowRaw = position < columns
+            // R2: each tab keeps its own saved state (grid scroll + focused index), both when
+            // switching tabs and when coming Back from a details page. The selected tab itself is
+            // restored via rememberSaveable (and the remember-tab preference across visits).
+            val tab = tabs[resolvedTabIndex]
+            tabStateHolder.SaveableStateProvider(tabStateKey(resolvedTabIndex, tab.name)) {
+                tab.content(this) { columns, position ->
+                    showTabRowRaw = position < columns
+                }
             }
         }
     }
 }
+
+/**
+ * Key for a tab's saved state in [TabPage]. Includes the name so a changed tab list never hands one
+ * tab's saved state to a different tab.
+ */
+internal fun tabStateKey(
+    index: Int,
+    name: String,
+): String = "tab_${index}_$name"
 
 data class TabProvider(
     val name: String,

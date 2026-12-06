@@ -90,6 +90,7 @@ import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.main.MainPageHeader
 import com.github.damontecres.stashapp.ui.components.shouldScrollGridToTopOnBack
 import com.github.damontecres.stashapp.ui.isPlayKeyUp
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.CrossFadeFactory
 import com.github.damontecres.stashapp.ui.util.getPlayDestinationForItem
@@ -545,7 +546,14 @@ fun HomePage(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    // Backdrop above stays full-bleed; rows/text stay inside the overscan-safe
+                    // area (the drawer rail already covers the start inset)
+                    .padding(
+                        start = 20.dp,
+                        end = SafeArea.horizontal,
+                        top = SafeArea.vertical,
+                        bottom = SafeArea.vertical,
+                    ),
         ) {
             focusedItem?.let { item ->
                 MainPageHeader(

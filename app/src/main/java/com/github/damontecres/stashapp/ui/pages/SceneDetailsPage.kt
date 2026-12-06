@@ -128,6 +128,7 @@ import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsViewModel
 import com.github.damontecres.stashapp.ui.components.scene.SceneLoadingState
 import com.github.damontecres.stashapp.ui.components.scene.SceneTechnicalDetailsDialog
 import com.github.damontecres.stashapp.ui.components.scene.sceneDetailsBody
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
@@ -958,6 +959,8 @@ fun SceneDetails(
             createFocusPair = createFocusPair,
             startPadding = startPadding,
             bottomPadding = bottomPadding,
+            // Hero art is full-bleed, but card rows stay inside the right overscan-safe edge
+            endPadding = SafeArea.horizontal,
         )
     }
     showDialog?.let { params ->

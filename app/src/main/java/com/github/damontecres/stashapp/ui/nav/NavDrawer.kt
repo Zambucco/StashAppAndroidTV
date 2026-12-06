@@ -51,6 +51,7 @@ import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 import com.github.damontecres.stashapp.R
+import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationManagerCompose
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -61,6 +62,7 @@ import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.theme.ThemeBrandMark
 import com.github.damontecres.stashapp.ui.theme.themeAmbientBackground
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -94,6 +96,30 @@ internal fun resolveNavDrawerWidth(drawerValue: DrawerValue): Dp =
         NAV_DRAWER_EXPANDED_WIDTH
     } else {
         NAV_DRAWER_COLLAPSED_WIDTH
+    }
+
+/**
+ * Destinations that paint full-bleed hero art behind their content and therefore apply the
+ * [SafeArea] insets to their own text/controls instead of getting a container-level inset.
+ */
+internal fun destinationDrawsOwnSafeArea(destination: Destination): Boolean =
+    destination == Destination.Main ||
+        (destination is Destination.Item && destination.dataType == DataType.SCENE)
+
+/**
+ * Container-level overscan inset for content next to the nav drawer. The collapsed drawer rail
+ * ([NAV_DRAWER_COLLAPSED_WIDTH] = [SafeArea.horizontal]) already provides the start inset.
+ */
+internal fun resolveDestinationSafeAreaPadding(destination: Destination): PaddingValues =
+    if (destinationDrawsOwnSafeArea(destination)) {
+        PaddingValues(0.dp)
+    } else {
+        PaddingValues(
+            start = 0.dp,
+            end = SafeArea.horizontal,
+            top = SafeArea.vertical,
+            bottom = SafeArea.vertical,
+        )
     }
 
 @Composable
@@ -301,7 +327,9 @@ fun NavDrawer(
                     Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
-                        .themeAmbientBackground(tokens),
+                        .themeAmbientBackground(tokens)
+                        // Background stays full-bleed, content is inset to the overscan-safe area
+                        .padding(resolveDestinationSafeAreaPadding(destination)),
                 refreshTrigger = refreshTrigger,
             )
         }

@@ -2192,3 +2192,16 @@ fun resolveBuiltInTheme(themeName: String?): BuiltInThemeDefinition? {
 }
 
 val LocalAppDesignTokens = compositionLocalOf { stashUiMidnightDarkTokens }
+
+/**
+ * Overscan-safe area for 10-foot layouts: 5% of a 960x540 dp TV screen.
+ *
+ * Interactive and text content must stay at least [horizontal] from the left/right edges and
+ * [vertical] from the top/bottom edges. Full-bleed backgrounds and hero art may extend past it.
+ * The collapsed nav drawer rail (48 dp) already provides the left inset for drawer pages.
+ * Mirrored for legacy View layouts by `@dimen/safe_area_horizontal` / `@dimen/safe_area_vertical`.
+ */
+object SafeArea {
+    val horizontal: Dp = 48.dp
+    val vertical: Dp = 27.dp
+}

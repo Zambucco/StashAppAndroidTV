@@ -68,6 +68,7 @@ import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.UpdatedTimestamp
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
@@ -223,7 +224,13 @@ fun MarkerPageContent(
                 Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    // Screenshot hero stays as-is; text/controls stay inside the overscan-safe area
+                    .padding(
+                        start = 16.dp,
+                        end = SafeArea.horizontal,
+                        top = SafeArea.vertical,
+                        bottom = SafeArea.vertical,
+                    ),
         ) {
             markerTitle?.let {
                 Text(

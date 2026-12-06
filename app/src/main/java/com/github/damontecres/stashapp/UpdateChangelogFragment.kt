@@ -28,4 +28,11 @@ class UpdateChangelogFragment : Fragment(R.layout.changelog) {
         val markdown = Markwon.create(requireContext())
         markdown.setMarkdown(textView, changelogText)
     }
+
+    override fun onResume() {
+        super.onResume()
+        // D-pad: give the scroll container initial focus so Up/Down scroll immediately.
+        // Back is handled by the fragment back stack (added via NavigationManager.setFragment).
+        view?.findViewById<View>(R.id.changelog_scroll)?.requestFocus()
+    }
 }

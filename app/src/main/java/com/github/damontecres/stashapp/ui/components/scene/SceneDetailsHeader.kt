@@ -57,6 +57,7 @@ import com.github.damontecres.stashapp.ui.components.Rating100
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.ratingBarHeight
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
@@ -156,7 +157,8 @@ fun SceneDetailsHeader(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 24.dp, bottom = 6.dp),
+                    // Hero art stays full-bleed; text/controls clear the right overscan edge
+                    .padding(start = 16.dp, end = SafeArea.horizontal, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SceneDetailsHeaderInfo(

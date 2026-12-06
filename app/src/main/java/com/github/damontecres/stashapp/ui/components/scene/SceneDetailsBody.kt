@@ -41,6 +41,8 @@ fun LazyListScope.sceneDetailsBody(
     createFocusPair: (Int) -> FocusPair?,
     startPadding: Dp = 24.dp,
     bottomPadding: Dp = 16.dp,
+    // Keeps card rows clear of the right overscan edge (SafeArea.horizontal on TV details)
+    endPadding: Dp = 0.dp,
 ) {
     if (markers.isNotEmpty()) {
         item {
@@ -56,7 +58,7 @@ fun LazyListScope.sceneDetailsBody(
                 focusPair = createFocusPair(0),
                 modifier =
                     androidx.compose.ui.Modifier
-                        .padding(start = startPadding, bottom = bottomPadding),
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
             )
         }
     }
@@ -74,7 +76,7 @@ fun LazyListScope.sceneDetailsBody(
                 focusPair = createFocusPair(1),
                 modifier =
                     androidx.compose.ui.Modifier
-                        .padding(start = startPadding, bottom = bottomPadding),
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
                 itemContent = { uiConfig, item, itemOnClick, longClicker, getFilterAndPosition, cardModifier ->
                     val index =
                         remember { scene.groups.firstOrNull { it.group.groupData.id == item.id }?.scene_index }
@@ -106,7 +108,7 @@ fun LazyListScope.sceneDetailsBody(
                 longClicker = removeLongClicker,
                 modifier =
                     androidx.compose.ui.Modifier
-                        .padding(start = startPadding, bottom = bottomPadding),
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
                 cardOnFocus = { isFocused, index ->
                     cardOnFocus.invoke(isFocused, 2, index)
                 },
@@ -144,7 +146,7 @@ fun LazyListScope.sceneDetailsBody(
                 focusPair = createFocusPair(3),
                 modifier =
                     androidx.compose.ui.Modifier
-                        .padding(start = startPadding, bottom = bottomPadding),
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
             )
         }
     }
@@ -162,7 +164,7 @@ fun LazyListScope.sceneDetailsBody(
                 focusPair = createFocusPair(4),
                 modifier =
                     androidx.compose.ui.Modifier
-                        .padding(start = startPadding, bottom = bottomPadding),
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
             )
         }
     }
@@ -180,13 +182,13 @@ fun LazyListScope.sceneDetailsBody(
                 focusPair = createFocusPair(5),
                 modifier =
                     androidx.compose.ui.Modifier
-                        .padding(start = startPadding, bottom = bottomPadding),
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
             )
         }
     }
     // Read-only custom fields, last so it never sits between card rows
     moreInfoSection(
         entries = customFieldEntries(scene.custom_fields),
-        modifier = androidx.compose.ui.Modifier.padding(start = startPadding, end = startPadding),
+        modifier = androidx.compose.ui.Modifier.padding(start = startPadding, end = maxOf(startPadding, endPadding)),
     )
 }

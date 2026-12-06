@@ -139,6 +139,28 @@ internal fun resolveGridFocusTarget(
     }
 }
 
+private const val RESTORE_FOCUS_MAX_FRAMES = 8
+
+/**
+ * Index to refocus when a grid is recomposed from saved state, or -1 for none.
+ *
+ * [savedFocusedIndex] (set when the focused card lost focus) wins. Depending on disposal order the
+ * card may never report losing focus when navigating away, so on a restore ([isRestoredFromBackStack])
+ * the still-saved [focusedIndex] is used. On a first composition only [savedFocusedIndex] counts, so
+ * grids that don't request focus never steal it.
+ */
+internal fun resolveRestoreFocusIndex(
+    savedFocusedIndex: Int,
+    focusedIndex: Int,
+    itemCount: Int,
+    isRestoredFromBackStack: Boolean,
+): Int =
+    when {
+        savedFocusedIndex in 0..<itemCount -> savedFocusedIndex
+        isRestoredFromBackStack && focusedIndex in 0..<itemCount -> focusedIndex
+        else -> -1
+    }
+
 internal fun resolveFocusedItemIndex(
     focusedIndex: Int,
     savedFocusedIndex: Int,
@@ -583,6 +605,10 @@ fun StashGrid(
     var hasRequestFocusRun by rememberSaveable { mutableStateOf(!requestFocus) }
     var savedFocusedIndex by rememberSaveable { mutableIntStateOf(-1) }
 
+    // True once this grid has been composed before, so a later composition with restored saved
+    // state (Back from a details page, or switching back to a TabPage tab) is a restore
+    var hasComposedBefore by rememberSaveable { mutableStateOf(false) }
+    val isRestoredFromBackStack = remember { hasComposedBefore }
     val activeItemIndex =
         if (onItemFocused != null) {
             resolveFocusedItemIndex(
@@ -628,16 +654,26 @@ fun StashGrid(
                 firstFocus.tryRequestFocus()
             }
         } else {
-            val index = savedFocusedIndex
-            if (DEBUG) Log.d(TAG, "savedFocusedIndex=$index")
-            if (index in 0..<pager.size) {
-                // If this is a recomposition, but not the first
-                // focus on the restored index
-                // gridState.scrollToItem(index, -columns)
-                firstFocus.tryRequestFocus()
+            // R2: returning to this grid (e.g. Back from details) refocuses the last card.
+            // The grid scroll position itself is restored by the saveable LazyGridState.
+            val index =
+                resolveRestoreFocusIndex(
+                    savedFocusedIndex = savedFocusedIndex,
+                    focusedIndex = focusedIndex,
+                    itemCount = pager.size,
+                    isRestoredFromBackStack = isRestoredFromBackStack,
+                )
+            if (DEBUG) Log.d(TAG, "restore focus index=$index, savedFocusedIndex=$savedFocusedIndex")
+            if (index >= 0) {
+                // The lazy item may not be composed on the first frame, so retry briefly
+                for (attempt in 0 until RESTORE_FOCUS_MAX_FRAMES) {
+                    if (firstFocus.tryRequestFocus()) break
+                    withFrameNanos { }
+                }
             }
             savedFocusedIndex = -1
         }
+        hasComposedBefore = true
 //        hasRun = true
     }
 

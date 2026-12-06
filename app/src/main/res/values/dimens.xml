@@ -18,4 +18,8 @@
     <dimen name="jump_button">24dp</dimen>
 
     <item name="focus_zoom_factor_large" type="fraction">118%</item>
+
+    <!-- Overscan-safe area (5% of 960x540 dp), mirrors ui.theme.SafeArea -->
+    <dimen name="safe_area_horizontal">48dp</dimen>
+    <dimen name="safe_area_vertical">27dp</dimen>
 </resources>
