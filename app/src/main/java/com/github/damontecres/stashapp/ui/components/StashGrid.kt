@@ -3,6 +3,7 @@ package com.github.damontecres.stashapp.ui.components
 import android.content.res.Configuration
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,19 +14,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -53,7 +62,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
@@ -74,6 +87,8 @@ import com.github.damontecres.stashapp.ui.cards.CardContext
 import com.github.damontecres.stashapp.ui.cards.StashCard
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
+import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
+import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.components.playback.isBackwardButton
 import com.github.damontecres.stashapp.ui.components.playback.isForwardButton
 import com.github.damontecres.stashapp.ui.isPlayKeyUp
@@ -97,10 +112,47 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlin.math.max
 
 private const val TAG = "StashGrid"
 private const val DEBUG = false
+
+internal fun shouldScrollGridToTopOnBack(
+    scrollTopOnBackEnabled: Boolean,
+    focusedIndex: Int,
+    firstVisibleItemIndex: Int,
+): Boolean = scrollTopOnBackEnabled && (focusedIndex > 0 || firstVisibleItemIndex > 0)
+
+internal fun resolveGridFocusTarget(
+    savedFocusedIndex: Int,
+    focusedIndex: Int,
+    focusedIndexOnExit: Int,
+    itemCount: Int,
+): Int {
+    if (itemCount <= 0) return -1
+    return when {
+        savedFocusedIndex in 0..<itemCount -> savedFocusedIndex
+        focusedIndex in 0..<itemCount -> focusedIndex
+        focusedIndexOnExit in 0..<itemCount -> focusedIndexOnExit
+        else -> 0
+    }
+}
+
+internal fun resolveFocusedItemIndex(
+    focusedIndex: Int,
+    savedFocusedIndex: Int,
+    focusedIndexOnExit: Int,
+    itemCount: Int,
+): Int {
+    if (itemCount <= 0) return -1
+    return when {
+        focusedIndex in 0..<itemCount -> focusedIndex
+        focusedIndexOnExit in 0..<itemCount -> focusedIndexOnExit
+        savedFocusedIndex in 0..<itemCount -> savedFocusedIndex
+        else -> 0
+    }
+}
 
 enum class FilterUiMode {
     SAVED_FILTERS,
@@ -135,7 +187,11 @@ fun StashGridControls(
     subToggleEnabled: Boolean = true,
     cardContext: ((index: Int, item: StashData) -> CardContext)? = null,
     onRefresh: (() -> Unit)? = null,
+    onItemFocused: ((StashData?) -> Unit)? = null,
     topHeader: (@Composable (downFocusRequester: FocusRequester) -> Unit)? = null,
+    inlineTitle: String? = null,
+    leadingControls: (LazyListScope.(rowFocusRequester: FocusRequester, gridFocusRequester: FocusRequester) -> Unit)? = null,
+    extraViewMenuItems: List<DialogItem> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -166,8 +222,9 @@ fun StashGridControls(
 //        }
 //    }
     var showMarkerDialog by rememberSaveable { mutableStateOf(false) }
-    var searchJob by remember { mutableStateOf<Job?>(null) }
-    val searchDelay = uiConfig.preferences.searchPreferences.searchDelayMs
+    var showSearchDialog by remember { mutableStateOf(false) }
+    var showViewDialog by remember { mutableStateOf(false) }
+    var showCardSizeDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
         if (showTopRow) {
@@ -176,7 +233,7 @@ fun StashGridControls(
                 LazyRow(
                     modifier =
                         Modifier
-                            .padding(8.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                             .focusGroup()
                             .onFocusChanged {
                                 if (it.isFocused) rowFocusRequester.tryRequestFocus()
@@ -184,13 +241,29 @@ fun StashGridControls(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (!inlineTitle.isNullOrBlank()) {
+                        item(key = "inline_title") {
+                            Text(
+                                text = inlineTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                        }
+                    }
+                    leadingControls?.invoke(this, rowFocusRequester, gridFocusRequester)
                     if (filterUiMode == FilterUiMode.SAVED_FILTERS) {
-                        item {
+                        item(key = "saved_filters") {
                             SavedFiltersButton(
                                 modifier =
                                     Modifier
-                                        .focusRequester(rowFocusRequester)
-                                        .focusProperties { down = gridFocusRequester },
+                                        .ifElse(
+                                            leadingControls == null,
+                                            Modifier.focusRequester(rowFocusRequester),
+                                        ).focusProperties { down = gridFocusRequester },
                                 dataType = dataType,
                                 onFilterChange = { updateFilter(it) },
                                 onCreateFilter = { createFilter.invoke(CreateFilter.NEW_FILTER) },
@@ -198,12 +271,12 @@ fun StashGridControls(
                             )
                         }
                     }
-                    item {
+                    item(key = "sort_by") {
                         SortByButton(
                             modifier =
                                 Modifier
                                     .ifElse(
-                                        filterUiMode != FilterUiMode.SAVED_FILTERS,
+                                        leadingControls == null && filterUiMode != FilterUiMode.SAVED_FILTERS,
                                         { Modifier.focusRequester(rowFocusRequester) },
                                     ).focusProperties { down = gridFocusRequester },
                             dataType = dataType,
@@ -214,7 +287,7 @@ fun StashGridControls(
                         )
                     }
                     if (dataType.supportsPlaylists || dataType == DataType.IMAGE) {
-                        item {
+                        item(key = "play_all") {
                             Button(
                                 onClick = {
                                     when (dataType) {
@@ -249,134 +322,64 @@ fun StashGridControls(
                             }
                         }
                     }
-                    if (filterUiMode == FilterUiMode.CREATE_FILTER) {
-                        item {
-                            Button(
-                                onClick = {
-                                    createFilter.invoke(CreateFilter.FROM_CURRENT)
-                                },
-                                modifier = Modifier.focusProperties { down = gridFocusRequester },
-                            ) {
-                                Text(text = "Create Filter")
-                            }
-                        }
-                    }
-                    if (subToggleLabel != null) {
-                        item {
-                            SwitchWithLabel(
-                                modifier = Modifier.focusProperties { down = gridFocusRequester },
-                                label = subToggleLabel,
-                                checked = checked,
-                                enabled = subToggleEnabled,
-                                onStateChange = { isChecked ->
-                                    checked = isChecked
-                                    onSubToggleCheck?.invoke(isChecked)
-                                },
+
+                    item(key = "search_btn") {
+                        Button(
+                            onClick = { showSearchDialog = true },
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                            modifier = Modifier.focusProperties { down = gridFocusRequester },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.stashapp_actions_search),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text =
+                                    if (searchQuery.isNotBlank()) {
+                                        "\"$searchQuery\""
+                                    } else {
+                                        stringResource(R.string.stashapp_actions_search)
+                                    },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-
-                    if (onRefresh != null) {
-                        item {
+                    if (searchQuery.isNotBlank()) {
+                        item(key = "clear_search_btn") {
                             Button(
-                                onClick = onRefresh,
+                                onClick = {
+                                    searchQuery = ""
+                                    updateFilter(filterArgs.withQuery(""))
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier.focusProperties { down = gridFocusRequester },
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(R.string.refresh),
-                                )
-                                Text(
-                                    text = stringResource(R.string.refresh),
-                                    modifier = Modifier.padding(start = 6.dp),
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = stringResource(R.string.stashapp_actions_clear),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
                     }
 
-                    val currentCols = uiConfig.cardSettings.columns
-                    item {
+                    item(key = "view_menu_btn") {
                         Button(
-                            enabled = canMakeCardsSmaller(currentCols),
-                            onClick = {
-                                val nextCols = stepCardSize(currentCols, larger = false)
-                                val sizeIdx = CARD_SIZE_COLUMNS.indexOf(nextCols)
-                                val sizeLabel =
-                                    context.resources
-                                        .getStringArray(R.array.card_sizes)
-                                        .getOrNull(sizeIdx) ?: "$nextCols cols"
-                                Toast
-                                    .makeText(
-                                        context,
-                                        "${context.getString(R.string.card_size_title)}: $sizeLabel",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                scope.launch(Dispatchers.IO) {
-                                    context.preferences.updateData { prefs ->
-                                        prefs.updateInterfacePreferences { cardSize = nextCols }
-                                    }
-                                }
-                            },
+                            onClick = { showViewDialog = true },
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                             modifier = Modifier.focusProperties { down = gridFocusRequester },
                         ) {
-                            Text(text = stringResource(R.string.card_size_smaller))
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(text = stringResource(R.string.view_options))
                         }
-                    }
-
-                    item {
-                        Button(
-                            enabled = canMakeCardsLarger(currentCols),
-                            onClick = {
-                                val nextCols = stepCardSize(currentCols, larger = true)
-                                val sizeIdx = CARD_SIZE_COLUMNS.indexOf(nextCols)
-                                val sizeLabel =
-                                    context.resources
-                                        .getStringArray(R.array.card_sizes)
-                                        .getOrNull(sizeIdx) ?: "$nextCols cols"
-                                Toast
-                                    .makeText(
-                                        context,
-                                        "${context.getString(R.string.card_size_title)}: $sizeLabel",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                scope.launch(Dispatchers.IO) {
-                                    context.preferences.updateData { prefs ->
-                                        prefs.updateInterfacePreferences { cardSize = nextCols }
-                                    }
-                                }
-                            },
-                            modifier = Modifier.focusProperties { down = gridFocusRequester },
-                        ) {
-                            Text(text = stringResource(R.string.card_size_larger))
-                        }
-                    }
-
-                    item {
-                        SearchEditTextBox(
-                            modifier =
-                                Modifier.focusProperties { down = gridFocusRequester },
-                            value = searchQuery,
-                            onValueChange = { newQuery ->
-                                shouldRequestFocus = false
-                                searchQuery = newQuery
-                                searchJob?.cancel()
-                                searchJob =
-                                    scope.launch {
-                                        delay(searchDelay)
-                                        if ((filterArgs.findFilter?.q ?: "") != newQuery) {
-                                            updateFilter(filterArgs.withQuery(newQuery))
-                                        }
-                                    }
-                            },
-                            onSearchClick = {
-                                shouldRequestFocus = true
-                                searchJob?.cancel()
-                                if ((filterArgs.findFilter?.q ?: "") != searchQuery) {
-                                    updateFilter(filterArgs.withQuery(searchQuery))
-                                }
-                                gridFocusRequester.tryRequestFocus()
-                            },
-                        )
                     }
                 }
             }
@@ -395,6 +398,7 @@ fun StashGridControls(
             },
             gridFocusRequester = gridFocusRequester,
             cardContext = cardContext,
+            onItemFocused = onItemFocused,
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -419,6 +423,125 @@ fun StashGridControls(
             },
         )
     }
+    if (showSearchDialog) {
+        InputTextDialog(
+            onDismissRequest = { showSearchDialog = false },
+            action =
+                InputTextAction(
+                    title = stringResource(R.string.stashapp_actions_search),
+                    value = searchQuery,
+                    keyboardType = KeyboardType.Text,
+                    onSubmit = { q ->
+                        val trimmed = q.trim()
+                        shouldRequestFocus = true
+                        searchQuery = trimmed
+                        if ((filterArgs.findFilter?.q ?: "") != trimmed) {
+                            updateFilter(filterArgs.withQuery(trimmed))
+                        }
+                        gridFocusRequester.tryRequestFocus()
+                    },
+                ),
+        )
+    }
+    if (showViewDialog) {
+        val currentCols = uiConfig.cardSettings.columns
+        val viewItems =
+            buildList<DialogItemEntry> {
+                if (subToggleLabel != null && subToggleEnabled) {
+                    add(
+                        DialogItem(
+                            headlineContent = { Text(subToggleLabel) },
+                            trailingContent =
+                                if (checked) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
+                            onClick = {
+                                val next = !checked
+                                checked = next
+                                onSubToggleCheck?.invoke(next)
+                            },
+                        ),
+                    )
+                }
+                addAll(extraViewMenuItems)
+                if (extraViewMenuItems.isNotEmpty() || subToggleLabel != null) {
+                    add(DialogItemDivider)
+                }
+                if (onRefresh != null) {
+                    add(
+                        DialogItem(
+                            text = stringResource(R.string.refresh),
+                            icon = Icons.Default.Refresh,
+                        ) { onRefresh() },
+                    )
+                }
+                if (filterUiMode == FilterUiMode.CREATE_FILTER) {
+                    add(
+                        DialogItem(
+                            text = "Create filter",
+                            icon = Icons.Default.Add,
+                        ) { createFilter.invoke(CreateFilter.FROM_CURRENT) },
+                    )
+                }
+                val cardSizeLabels = context.resources.getStringArray(R.array.card_sizes)
+                val currentSizeIdx = CARD_SIZE_COLUMNS.indexOf(currentCols)
+                val currentSizeLabel =
+                    cardSizeLabels.getOrNull(currentSizeIdx) ?: "$currentCols cols"
+                add(
+                    DialogItem(
+                        headlineContent = {
+                            Text("${stringResource(R.string.card_size_title)}: $currentSizeLabel")
+                        },
+                        onClick = { showCardSizeDialog = true },
+                    ),
+                )
+            }
+        DialogPopup(
+            showDialog = true,
+            title = stringResource(R.string.view_options),
+            dialogItems = viewItems,
+            onDismissRequest = { showViewDialog = false },
+            waitToLoad = false,
+        )
+    }
+    if (showCardSizeDialog) {
+        val currentCols = uiConfig.cardSettings.columns
+        val cardSizeLabels = context.resources.getStringArray(R.array.card_sizes)
+        DialogPopup(
+            showDialog = true,
+            title = stringResource(R.string.card_size_title),
+            dialogItems =
+                CARD_SIZE_COLUMNS.mapIndexed { idx, cols ->
+                    val sizeLabel = cardSizeLabels.getOrNull(idx) ?: "$cols cols"
+                    DialogItem(
+                        headlineContent = { Text("$sizeLabel ($cols)") },
+                        trailingContent =
+                            if (currentCols == cols) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else {
+                                null
+                            },
+                        onClick = {
+                            Toast
+                                .makeText(
+                                    context,
+                                    "${context.getString(R.string.card_size_title)}: $sizeLabel",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            scope.launch(Dispatchers.IO) {
+                                context.preferences.updateData { prefs ->
+                                    prefs.updateInterfacePreferences { cardSize = cols }
+                                }
+                            }
+                        },
+                    )
+                },
+            onDismissRequest = { showCardSizeDialog = false },
+            waitToLoad = false,
+        )
+    }
 }
 
 @Composable
@@ -434,6 +557,7 @@ fun StashGrid(
     initialPosition: Int = 0,
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
     cardContext: ((index: Int, item: StashData) -> CardContext)? = null,
+    onItemFocused: ((StashData?) -> Unit)? = null,
 ) {
     val orientation = LocalConfiguration.current.orientation
     val navigationManager = LocalGlobalContext.current.navigationManager
@@ -458,6 +582,29 @@ fun StashGrid(
     // then the first time will never run
     var hasRequestFocusRun by rememberSaveable { mutableStateOf(!requestFocus) }
     var savedFocusedIndex by rememberSaveable { mutableIntStateOf(-1) }
+
+    val activeItemIndex =
+        if (onItemFocused != null) {
+            resolveFocusedItemIndex(
+                focusedIndex = focusedIndex,
+                savedFocusedIndex = savedFocusedIndex,
+                focusedIndexOnExit = focusedIndexOnExit,
+                itemCount = pager.size,
+            )
+        } else {
+            -1
+        }
+    val activeFocusedItem =
+        if (onItemFocused != null && activeItemIndex in 0..<pager.size) {
+            pager[activeItemIndex]
+        } else {
+            null
+        }
+    LaunchedEffect(onItemFocused, pager, activeItemIndex, activeFocusedItem) {
+        if (onItemFocused != null) {
+            onItemFocused(activeFocusedItem)
+        }
+    }
 
     if (DEBUG) {
         Log.d(
@@ -566,15 +713,38 @@ fun StashGrid(
     }
     val jumpToTop = {
         scope.launch(StashCoroutineExceptionHandler()) {
-            if (focusedIndex < (columns * 6)) {
-                // If close, animate the scroll
+            positionCallback?.invoke(columns, 0)
+            savedFocusedIndex = 0
+            val wasClose = focusedIndex < (columns * 6) && gridState.firstVisibleItemIndex < (columns * 6)
+            focusOn(0)
+            if (wasClose) {
                 gridState.animateScrollToItem(0, 0)
             } else {
                 gridState.scrollToItem(0, 0)
             }
-            focusOn(0)
-            zeroFocus.tryRequestFocus()
+            repeat(4) {
+                withFrameNanos { }
+                if (zeroFocus.tryRequestFocus()) return@launch
+            }
         }
+    }
+    RegisterScrollToTop(
+        isAtTop = {
+            focusedIndex <= 0 &&
+                gridState.firstVisibleItemIndex == 0 &&
+                gridState.firstVisibleItemScrollOffset == 0
+        },
+        scrollToTop = { jumpToTop() },
+    )
+    BackHandler(
+        enabled =
+            shouldScrollGridToTopOnBack(
+                scrollTopOnBackEnabled = useBackToJump,
+                focusedIndex = focusedIndex,
+                firstVisibleItemIndex = gridState.firstVisibleItemIndex,
+            ),
+    ) {
+        jumpToTop()
     }
     val server = LocalGlobalContext.current.server
 
@@ -607,9 +777,6 @@ fun StashGrid(
                     }
                     if (it.type != KeyEventType.KeyUp) {
                         return@onKeyEvent false
-                    } else if (useBackToJump && it.key == Key.Back && focusedIndex > 0) {
-                        jumpToTop()
-                        return@onKeyEvent true
                     } else if (isPlayKeyUp(it)) {
                         val destination =
                             getPlayDestinationForItem(
@@ -658,27 +825,41 @@ fun StashGrid(
                         .focusRequester(gridFocusRequester)
                         .focusProperties {
                             onExit = {
-                                // Leaving the grid, so "forget" the position
-                                focusedIndexOnExit = focusedIndex
+                                // Leaving the grid, remember last focused index so returning restores it
+                                if (focusedIndex >= 0) {
+                                    focusedIndexOnExit = focusedIndex
+                                }
                                 focusedIndex = -1
                                 savedFocusedIndex = -1
                             }
                             onEnter = {
+                                val restoreIndex = focusedIndexOnExit
                                 focusedIndexOnExit = -1
-                                if (focusedIndex < 0 && gridState.firstVisibleItemIndex <= startPosition) {
-                                    focusedIndex = startPosition
-                                    firstFocus.tryRequestFocus()
+                                if (focusedIndex < 0) {
+                                    if (restoreIndex in 0..<pager.size &&
+                                        gridState.layoutInfo.visibleItemsInfo.any { it.index == restoreIndex }
+                                    ) {
+                                        focusedIndex = restoreIndex
+                                        firstFocus.tryRequestFocus()
+                                    } else if (gridState.firstVisibleItemIndex <= startPosition) {
+                                        focusedIndex = startPosition
+                                        firstFocus.tryRequestFocus()
+                                    }
                                 }
                             }
                         },
             ) {
+                val targetFocusIndex =
+                    resolveGridFocusTarget(
+                        savedFocusedIndex = savedFocusedIndex,
+                        focusedIndex = focusedIndex,
+                        focusedIndexOnExit = focusedIndexOnExit,
+                        itemCount = pager.size,
+                    )
                 items(pager.size) { index ->
                     val mod =
-                        if (index == savedFocusedIndex) {
-                            if (DEBUG) Log.d(TAG, "Adding firstFocus to itemClickedIndex $index")
-                            Modifier.focusRequester(firstFocus)
-                        } else if ((index == focusedIndex) or (focusedIndex < 0 && index == 0)) {
-                            if (DEBUG) Log.d(TAG, "Adding firstFocus to focusedIndex $index")
+                        if (index == targetFocusIndex) {
+                            if (DEBUG) Log.d(TAG, "Adding firstFocus to targetFocusIndex $index")
                             Modifier.focusRequester(firstFocus)
                         } else {
                             Modifier
@@ -738,6 +919,7 @@ fun StashGrid(
                         cardContext =
                             item?.let { cardContext?.invoke(index, item) }
                                 ?: CardContext.None,
+                        placeholderDataType = filterArgs.dataType,
                     )
                 }
             }

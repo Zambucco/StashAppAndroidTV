@@ -19,7 +19,6 @@ import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.scene.SceneDescriptionDialog
-import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsFooter
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsHeaderInfo
 import com.github.damontecres.stashapp.ui.components.scene.sceneDetailsBody
 import com.github.damontecres.stashapp.util.StashServer
@@ -73,12 +72,6 @@ fun SceneDetailsOverlay(
             cardOnFocus = { _, _, _ -> },
             createFocusPair = { null },
         )
-        item {
-            SceneDetailsFooter(
-                scene = scene,
-                modifier = Modifier,
-            )
-        }
     }
     SceneDescriptionDialog(
         show = showDetailsDialog,

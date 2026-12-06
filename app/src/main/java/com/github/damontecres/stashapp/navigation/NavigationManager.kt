@@ -238,8 +238,20 @@ class NavigationManagerLeanback(
                     throw IllegalArgumentException("ChooseTheme not supported unless using Compose")
                 }
 
+                Destination.CustomiseHome -> {
+                    throw IllegalArgumentException("CustomiseHome not supported unless using Compose")
+                }
+
                 Destination.Utilities -> {
                     throw IllegalArgumentException("Utilities not supported unless using Compose")
+                }
+
+                Destination.Browse -> {
+                    throw IllegalArgumentException("Browse not supported unless using Compose")
+                }
+
+                Destination.Discover -> {
+                    throw IllegalArgumentException("Discover not supported unless using Compose")
                 }
             }
 

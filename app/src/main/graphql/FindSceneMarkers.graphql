@@ -76,6 +76,14 @@ fragment VideoSceneData on Scene {
     captions {
         ...Caption
     }
+    studio {
+        id
+        name
+    }
+    performers {
+        id
+        name
+    }
 }
 
 fragment MarkerData on SceneMarker {

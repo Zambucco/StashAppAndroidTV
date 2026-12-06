@@ -15,18 +15,15 @@ import org.junit.Test
 
 class SidebarTabsTest {
     @Test
-    fun `default sidebar order matches requested order and excludes images and markers`() {
+    fun `default sidebar order matches slim 7-item tv rail`() {
         val expected =
             listOf(
-                SidebarTab.SEARCH,
                 SidebarTab.HOME,
+                SidebarTab.SEARCH,
                 SidebarTab.SCENES,
-                SidebarTab.GALLERIES,
                 SidebarTab.PERFORMERS,
-                SidebarTab.STUDIOS,
-                SidebarTab.TAGS,
-                SidebarTab.GROUPS,
-                SidebarTab.UTILITIES,
+                SidebarTab.DISCOVER,
+                SidebarTab.BROWSE,
                 SidebarTab.SETTINGS,
             )
         Assert.assertEquals(expected, DEFAULT_SIDEBAR_TABS)
@@ -36,6 +33,7 @@ class SidebarTabsTest {
         )
         Assert.assertFalse(SidebarTab.IMAGES in DEFAULT_SIDEBAR_TABS)
         Assert.assertFalse(SidebarTab.MARKERS in DEFAULT_SIDEBAR_TABS)
+        Assert.assertTrue(SidebarTab.BROWSE in DEFAULT_SIDEBAR_TABS)
     }
 
     @Test

@@ -42,6 +42,7 @@ import com.github.damontecres.stashapp.ui.components.ItemDetails
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.StashGridTab
+import com.github.damontecres.stashapp.ui.components.StudioStashBoxDialog
 import com.github.damontecres.stashapp.ui.components.TabPage
 import com.github.damontecres.stashapp.ui.components.TabProvider
 import com.github.damontecres.stashapp.ui.components.TableRow
@@ -50,12 +51,14 @@ import com.github.damontecres.stashapp.ui.components.tabFindFilter
 import com.github.damontecres.stashapp.ui.filterArgsSaver
 import com.github.damontecres.stashapp.ui.showAddTag
 import com.github.damontecres.stashapp.ui.showSetStudio
+import com.github.damontecres.stashapp.util.DiscoverEngine
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PageFilterKey
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.StudioStashLink
 import com.github.damontecres.stashapp.util.getUiTabs
 import com.github.damontecres.stashapp.util.showSetRatingToast
 import kotlinx.coroutines.launch
@@ -80,7 +83,15 @@ fun StudioPage(
     var rating100 by remember { mutableIntStateOf(0) }
     var tags by remember { mutableStateOf<List<TagData>>(listOf()) }
     var parentStudio by remember { mutableStateOf<StudioData.Parent_studio?>(null) }
+    var stashLinks by remember(id) { mutableStateOf<List<StudioStashLink>>(emptyList()) }
+    var showStashBoxDialog by remember(id) { mutableStateOf(false) }
+    val navigationManager = LocalGlobalContext.current.navigationManager
     LaunchedEffect(id) {
+        launch {
+            stashLinks =
+                runCatching { DiscoverEngine(server).getStudioStashLinks(id) }
+                    .getOrDefault(emptyList())
+        }
         try {
             val queryEngine = QueryEngine(server)
             studio = queryEngine.getStudio(id)
@@ -198,6 +209,8 @@ fun StudioPage(
                     },
                     itemOnClick = itemOnClick,
                     longClicker = longClicker,
+                    stashLinks = stashLinks,
+                    onStashBoxClick = if (stashLinks.isNotEmpty()) { { showStashBoxDialog = true } } else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -476,6 +489,18 @@ fun StudioPage(
             modifier,
             onUpdateTitle == null,
         )
+        if (showStashBoxDialog && stashLinks.isNotEmpty()) {
+            StudioStashBoxDialog(
+                server = server,
+                studioName = studio.name,
+                studioLinks = stashLinks,
+                onOpenLocalScene = { sceneId ->
+                    showStashBoxDialog = false
+                    navigationManager.navigate(Destination.Item(DataType.SCENE, sceneId))
+                },
+                onDismissRequest = { showStashBoxDialog = false },
+            )
+        }
     }
 }
 
@@ -493,10 +518,23 @@ fun StudioDetails(
     longClicker: LongClicker<Any>,
     onEdit: (EditItem) -> Unit,
     modifier: Modifier = Modifier,
+    stashLinks: List<StudioStashLink> = emptyList(),
+    onStashBoxClick: (() -> Unit)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     val rows =
         buildList {
+            if (onStashBoxClick != null) {
+                stashLinks.forEach { link ->
+                    add(
+                        TableRow(
+                            key = link.boxName,
+                            value = "${link.stashId.take(8)}… (Browse Scenes)",
+                            onClick = onStashBoxClick,
+                        ),
+                    )
+                }
+            }
             add(TableRow.from(R.string.stashapp_description, studio.details))
             add(
                 TableRow.from(R.string.stashapp_parent_studio, parentStudio?.name) {
@@ -531,6 +569,8 @@ fun StudioDetails(
         longClicker = longClicker,
         tags = tags,
         onEdit = onEdit,
+        stashBoxLabel = stashLinks.firstOrNull()?.boxName,
+        onStashBoxClick = onStashBoxClick,
         editableTypes = setOf(DataType.TAG, DataType.STUDIO),
     )
 }

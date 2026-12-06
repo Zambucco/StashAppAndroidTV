@@ -1,8 +1,10 @@
 package com.github.damontecres.stashapp
 
 import com.github.damontecres.stashapp.playback.CodecSupport
+import com.github.damontecres.stashapp.playback.TranscodeDecision
 import com.github.damontecres.stashapp.playback.VideoDecoderCapability
 import com.github.damontecres.stashapp.playback.resolveTranscodeStreamKey
+import com.github.damontecres.stashapp.playback.shouldFallbackFromSoftwareDecoder
 import com.github.damontecres.stashapp.proto.Resolution
 import org.junit.Assert
 import org.junit.Test
@@ -182,6 +184,65 @@ class CodecSupportTest {
         )
         Assert.assertNull(
             resolveTranscodeStreamKey(mapOf("direct stream" to "http://stash/direct"), "HLS"),
+        )
+    }
+
+    @Test
+    fun `H264 Level 5_1 hardware decoder rejects 4K 60fps while allowing 4K 30fps and 1080p 60fps`() {
+        val level51H264Only =
+            CodecSupport(
+                videoCodecs = setOf("h264"),
+                audioCodecs = setOf("aac"),
+                containers = setOf("mp4"),
+                videoCapabilities =
+                    mapOf(
+                        "h264" to
+                            listOf(
+                                VideoDecoderCapability(
+                                    codecName = "c2.amlogic.avc.decoder",
+                                    isHardwareAccelerated = true,
+                                    maxWidth = 3840,
+                                    maxHeight = 2160,
+                                    maxBitrate = 80_000_000,
+                                    supportsResolution = { w, h -> w <= 3840 && h <= 2160 },
+                                    supportsSizeAndRate = null,
+                                    maxLevel = CodecSupport.AVC_LEVEL_51,
+                                ),
+                            ),
+                    ),
+            )
+
+        Assert.assertFalse(level51H264Only.isVideoSupported("h264", 3840, 2160, 59.94, 42_000_000))
+        Assert.assertTrue(level51H264Only.isVideoSupported("h264", 3840, 2160, 30.0, 42_000_000))
+        Assert.assertTrue(level51H264Only.isVideoSupported("h264", 1920, 1080, 59.94, 42_000_000))
+    }
+
+    @Test
+    fun `shouldFallbackFromSoftwareDecoder triggers only for UHD DirectPlay on software decoders`() {
+        Assert.assertTrue(
+            shouldFallbackFromSoftwareDecoder("c2.android.avc.decoder", 3840, 2160, TranscodeDecision.DirectPlay),
+        )
+        Assert.assertTrue(
+            shouldFallbackFromSoftwareDecoder("c2.android.hevc.decoder", 2160, 3840, TranscodeDecision.DirectPlay),
+        )
+        Assert.assertTrue(
+            shouldFallbackFromSoftwareDecoder("OMX.google.h264.decoder", 3840, 2160, TranscodeDecision.DirectPlay),
+        )
+
+        Assert.assertFalse(
+            shouldFallbackFromSoftwareDecoder("c2.amlogic.hevc.decoder", 3840, 2160, TranscodeDecision.DirectPlay),
+        )
+        Assert.assertFalse(
+            shouldFallbackFromSoftwareDecoder("c2.android.avc.decoder", 1920, 1080, TranscodeDecision.DirectPlay),
+        )
+        Assert.assertFalse(
+            shouldFallbackFromSoftwareDecoder("c2.android.avc.decoder", 3840, 2160, TranscodeDecision.ForcedDirectPlay),
+        )
+        Assert.assertFalse(
+            shouldFallbackFromSoftwareDecoder("c2.android.avc.decoder", 3840, 2160, TranscodeDecision.Transcode),
+        )
+        Assert.assertFalse(
+            shouldFallbackFromSoftwareDecoder(null, 3840, 2160, TranscodeDecision.DirectPlay),
         )
     }
 }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,11 +47,12 @@ import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
+import com.github.damontecres.stashapp.util.SceneWatchStateStore
 import com.github.damontecres.stashapp.util.formatCompactCardRating
 import com.github.damontecres.stashapp.util.hasCaptions
 import com.github.damontecres.stashapp.util.isFavourite
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
-import com.github.damontecres.stashapp.util.isWatched
+import com.github.damontecres.stashapp.util.isSceneWatched
 import com.github.damontecres.stashapp.util.resolutionName
 import com.github.damontecres.stashapp.util.titleOrFilename
 import com.github.damontecres.stashapp.views.durationToString
@@ -66,6 +69,10 @@ fun SceneCard(
     cardContext: CardContext.SceneCardContext? = null,
 ) {
     val tokens = LocalAppDesignTokens.current
+    val watchOverrides by SceneWatchStateStore.overrides.collectAsState()
+    val watchOverlay = item?.id?.let { watchOverrides[it] }
+    val effectivePlayCount = SceneWatchStateStore.resolvePlayCount(item?.play_count, watchOverlay)
+    val effectiveResumeTime = SceneWatchStateStore.resolveResumeTime(item?.resume_time, watchOverlay)
     val dataTypeMap =
         remember(item) {
             EnumMap<DataType, Int>(DataType::class.java).apply {
@@ -199,8 +206,8 @@ fun SceneCard(
                 leadingIcons =
                     if (item != null) {
                         {
-                            val watched = item.isWatched
-                            val playCount = item.play_count ?: 0
+                            val watched = isSceneWatched(effectivePlayCount)
+                            val playCount = effectivePlayCount ?: 0
                             if (watched) {
                                 withStyle(
                                     SpanStyle(
@@ -282,7 +289,7 @@ fun SceneCard(
                 }
 
                 if (videoFile != null) {
-                    val hasProgress = item.resume_time != null && uiConfig.showCardProgress
+                    val hasProgress = (effectiveResumeTime ?: 0.0) > 0.0 && uiConfig.showCardProgress
                     val bottomPad = if (hasProgress) 8.dp else 6.dp
                     Text(
                         text = videoFile.resolutionName().toString(),
@@ -313,7 +320,7 @@ fun SceneCard(
                                 .padding(end = 8.dp, bottom = bottomPad),
                     )
                     if (hasProgress) {
-                        val percentWatched = (item.resume_time!! / videoFile.duration).toFloat().coerceIn(0f, 1f)
+                        val percentWatched = (effectiveResumeTime!! / videoFile.duration).toFloat().coerceIn(0f, 1f)
                         Box(
                             modifier =
                                 Modifier

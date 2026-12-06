@@ -14,6 +14,7 @@ import com.github.damontecres.stashapp.views.getRatingAsDecimalString
 
 const val FAVOURITE_TAG_NAME = "Favourite"
 const val SUBTITLES_TAG_NAME = "Subtitles"
+const val NEEDS_UPSCALING_TAG_NAME = "Needs Upscaling"
 
 enum class SceneQuickFilter {
     ALL,
@@ -150,7 +151,19 @@ val FullSceneData.isWatched: Boolean
 val FullSceneData.isFavourite: Boolean
     get() = tags.any { it.tagData.name.equals(FAVOURITE_TAG_NAME, ignoreCase = true) }
 
-suspend fun findFavouriteTagId(server: StashServer): String? {
+fun isNeedsUpscalingTagName(name: String?): Boolean =
+    name?.trim().equals(NEEDS_UPSCALING_TAG_NAME, ignoreCase = true)
+
+val SlimSceneData.needsUpscaling: Boolean
+    get() = tags.any { isNeedsUpscalingTagName(it.slimTagData.name) }
+
+val FullSceneData.needsUpscaling: Boolean
+    get() = tags.any { isNeedsUpscalingTagName(it.tagData.name) }
+
+suspend fun findTagIdByName(
+    server: StashServer,
+    tagName: String,
+): String? {
     val tags =
         QueryEngine(server).findTags(
             tagFilter =
@@ -158,13 +171,46 @@ suspend fun findFavouriteTagId(server: StashServer): String? {
                     name =
                         Optional.present(
                             StringCriterionInput(
-                                value = FAVOURITE_TAG_NAME,
+                                value = tagName,
                                 modifier = CriterionModifier.EQUALS,
                             ),
                         ),
                 ),
         )
-    return tags.firstOrNull { it.name.equals(FAVOURITE_TAG_NAME, ignoreCase = true) }?.id
+    return tags.firstOrNull { it.name.equals(tagName, ignoreCase = true) }?.id
+}
+
+suspend fun findFavouriteTagId(server: StashServer): String? =
+    findTagIdByName(server, FAVOURITE_TAG_NAME)
+
+/**
+ * Toggles [tagName] on [sceneId], creating the tag if needed.
+ * Returns `true` if the tag is now present on the scene, `false` if removed.
+ */
+suspend fun toggleSceneTagByName(
+    server: StashServer,
+    sceneId: String,
+    tagName: String,
+): Boolean {
+    val queryEngine = QueryEngine(server)
+    val mutationEngine = MutationEngine(server)
+    val tagId =
+        findTagIdByName(server, tagName)
+            ?: mutationEngine.createTag(TagCreateInput(name = tagName))?.id
+            ?: throw IllegalStateException("Could not resolve $tagName tag")
+
+    val freshScene =
+        queryEngine.getScene(sceneId)
+            ?: throw IllegalStateException("Scene $sceneId not found")
+    val currentTagIds = freshScene.tags.map { it.tagData.id }
+
+    return if (tagId in currentTagIds) {
+        mutationEngine.setTagsOnScene(sceneId, currentTagIds.filterNot { it == tagId })
+        false
+    } else {
+        mutationEngine.setTagsOnScene(sceneId, currentTagIds + tagId)
+        true
+    }
 }
 
 /**
@@ -174,24 +220,14 @@ suspend fun findFavouriteTagId(server: StashServer): String? {
 suspend fun toggleSceneFavourite(
     server: StashServer,
     sceneId: String,
-): Boolean {
-    val queryEngine = QueryEngine(server)
-    val mutationEngine = MutationEngine(server)
-    val favTagId =
-        findFavouriteTagId(server)
-            ?: mutationEngine.createTag(TagCreateInput(name = FAVOURITE_TAG_NAME))?.id
-            ?: throw IllegalStateException("Could not resolve $FAVOURITE_TAG_NAME tag")
+): Boolean = toggleSceneTagByName(server, sceneId, FAVOURITE_TAG_NAME)
 
-    val freshScene =
-        queryEngine.getScene(sceneId)
-            ?: throw IllegalStateException("Scene $sceneId not found")
-    val currentTagIds = freshScene.tags.map { it.tagData.id }
+/**
+ * Toggles the [NEEDS_UPSCALING_TAG_NAME] tag on [sceneId], creating the tag if needed.
+ * Returns `true` if the scene is now queued for upscaling, `false` if removed.
+ */
+suspend fun toggleSceneNeedsUpscaling(
+    server: StashServer,
+    sceneId: String,
+): Boolean = toggleSceneTagByName(server, sceneId, NEEDS_UPSCALING_TAG_NAME)
 
-    return if (favTagId in currentTagIds) {
-        mutationEngine.setTagsOnScene(sceneId, currentTagIds.filterNot { it == favTagId })
-        false
-    } else {
-        mutationEngine.setTagsOnScene(sceneId, currentTagIds + favTagId)
-        true
-    }
-}

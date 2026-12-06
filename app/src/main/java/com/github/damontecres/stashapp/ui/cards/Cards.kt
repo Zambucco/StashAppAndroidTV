@@ -553,12 +553,13 @@ fun StashCard(
     getFilterAndPosition: ((item: Any) -> FilterAndPosition)?,
     modifier: Modifier = Modifier,
     cardContext: CardContext = CardContext.None,
+    placeholderDataType: DataType? = null,
 ) {
-    when (item) {
-        is SlimSceneData? -> {
+    when {
+        item is SlimSceneData || (item == null && (placeholderDataType == null || placeholderDataType == DataType.SCENE)) -> {
             SceneCard(
                 uiConfig,
-                item,
+                item as? SlimSceneData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -567,11 +568,11 @@ fun StashCard(
             )
         }
 
-        is FullSceneData? -> {
+        item is FullSceneData -> {
             SceneCard(
                 uiConfig,
-                item?.asSlimeSceneData,
-                onClick = { item?.let(itemOnClick) },
+                item.asSlimeSceneData,
+                onClick = { itemOnClick(item) },
                 longClicker,
                 getFilterAndPosition,
                 modifier,
@@ -579,10 +580,10 @@ fun StashCard(
             )
         }
 
-        is PerformerData? -> {
+        item is PerformerData || (item == null && placeholderDataType == DataType.PERFORMER) -> {
             PerformerCard(
                 uiConfig,
-                item,
+                item as? PerformerData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -590,10 +591,10 @@ fun StashCard(
             )
         }
 
-        is ImageData? -> {
+        item is ImageData || (item == null && placeholderDataType == DataType.IMAGE) -> {
             ImageCard(
                 uiConfig,
-                item,
+                item as? ImageData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -601,10 +602,10 @@ fun StashCard(
             )
         }
 
-        is GalleryData? -> {
+        item is GalleryData || (item == null && placeholderDataType == DataType.GALLERY) -> {
             GalleryCard(
                 uiConfig,
-                item,
+                item as? GalleryData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -612,10 +613,10 @@ fun StashCard(
             )
         }
 
-        is MarkerData? -> {
+        item is MarkerData || (item == null && placeholderDataType == DataType.MARKER) -> {
             MarkerCard(
                 uiConfig,
-                item,
+                item as? MarkerData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -623,10 +624,10 @@ fun StashCard(
             )
         }
 
-        is GroupData? -> {
+        item is GroupData || (item == null && placeholderDataType == DataType.GROUP) -> {
             GroupCard(
                 uiConfig,
-                item,
+                item as? GroupData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -635,22 +636,22 @@ fun StashCard(
             )
         }
 
-        is GroupRelationshipData? -> {
+        item is GroupRelationshipData -> {
             GroupCard(
                 uiConfig,
-                item?.group,
-                onClick = { item?.let(itemOnClick) },
+                item.group,
+                onClick = { itemOnClick(item) },
                 longClicker,
                 getFilterAndPosition,
                 modifier,
-                subtitle = item?.description,
+                subtitle = item.description,
             )
         }
 
-        is StudioData? -> {
+        item is StudioData || (item == null && placeholderDataType == DataType.STUDIO) -> {
             StudioCard(
                 uiConfig,
-                item,
+                item as? StudioData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -658,10 +659,10 @@ fun StashCard(
             )
         }
 
-        is TagData? -> {
+        item is TagData || (item == null && placeholderDataType == DataType.TAG) -> {
             TagCard(
                 uiConfig,
-                item,
+                item as? TagData,
                 onClick = { item?.let(itemOnClick) },
                 longClicker,
                 getFilterAndPosition,
@@ -669,7 +670,7 @@ fun StashCard(
             )
         }
 
-        is FilterArgs -> {
+        item is FilterArgs -> {
             ViewAllCard(
                 filter = item,
                 itemOnClick = itemOnClick,
@@ -680,7 +681,7 @@ fun StashCard(
             )
         }
 
-        is CreateNew -> {
+        item is CreateNew -> {
             RootCard(
                 item = item,
                 title = AnnotatedString(StashAction.CREATE_NEW.actionName),

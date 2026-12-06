@@ -6,6 +6,10 @@ import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.ApolloResponse
 import com.apollographql.apollo.api.Mutation
 import com.apollographql.apollo.api.Optional
+import com.github.damontecres.stashapp.api.ConfigurationUIQuery
+import com.github.damontecres.stashapp.api.ConfigurePluginMutation
+import com.github.damontecres.stashapp.api.ConfigureUIMutation
+import com.github.damontecres.stashapp.api.ConfigureUISettingMutation
 import com.github.damontecres.stashapp.api.CreateGroupMutation
 import com.github.damontecres.stashapp.api.CreateMarkerMutation
 import com.github.damontecres.stashapp.api.CreatePerformerMutation
@@ -79,6 +83,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.util.concurrent.atomic.AtomicInteger
 
+internal fun normalizeEditedName(raw: String?): String? =
+    raw
+        ?.replace(Regex("[\r\n]+"), " ")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+internal fun isValidEditedName(raw: String?): Boolean = normalizeEditedName(raw) != null
+
 /**
  * Class for sending graphql mutations
  */
@@ -142,14 +154,24 @@ class MutationEngine(
                 play_duration = playDuration,
             )
         val result = executeMutation(mutation, true)
-        return result.data!!.sceneSaveActivity
+        val ok = result.data!!.sceneSaveActivity
+        if (ok) {
+            if (position <= 0L) {
+                SceneWatchStateStore.recordResumeCleared(sceneId)
+            } else {
+                SceneWatchStateStore.recordProgress(sceneId, resumeTime)
+            }
+        }
+        return ok
     }
 
     suspend fun incrementPlayCount(sceneId: String): Int {
         Log.v(TAG, "incrementPlayCount on $sceneId")
         val mutation = SceneAddPlayCountMutation(sceneId, emptyList())
         val result = executeMutation(mutation, true)
-        return result.data!!.sceneAddPlay.count
+        val count = result.data!!.sceneAddPlay.count
+        SceneWatchStateStore.recordPlayCount(sceneId, count)
+        return count
     }
 
     suspend fun resetSceneActivity(
@@ -164,13 +186,19 @@ class MutationEngine(
                 reset_resume = resetResume,
                 reset_duration = resetDuration,
             )
-        return executeMutation(mutation, true).data?.sceneResetActivity == true
+        val ok = executeMutation(mutation, true).data?.sceneResetActivity == true
+        if (ok && resetResume) {
+            SceneWatchStateStore.recordResumeCleared(sceneId)
+        }
+        return ok
     }
 
     suspend fun resetPlayCount(sceneId: String): Int {
         Log.v(TAG, "resetPlayCount on $sceneId")
         val mutation = SceneResetPlayCountMutation(scene_id = sceneId)
-        return executeMutation(mutation, true).data?.sceneResetPlayCount ?: 0
+        val count = executeMutation(mutation, true).data?.sceneResetPlayCount ?: 0
+        SceneWatchStateStore.recordPlayCount(sceneId, count)
+        return count
     }
 
     suspend fun markSceneWatched(sceneId: String) {
@@ -267,6 +295,55 @@ class MutationEngine(
                 args_map = argsMap,
             )
         return executeMutation(mutation).data!!.runPluginTask
+    }
+
+    suspend fun configurePlugin(
+        pluginId: String,
+        settings: Map<String, Any?>,
+    ): Map<String, Any?> {
+        val mutation =
+            ConfigurePluginMutation(
+                plugin_id = pluginId,
+                input = settings,
+            )
+        val raw = executeMutation(mutation).data?.configurePlugin as? Map<*, *>
+        return buildMap {
+            raw?.forEach { (k, v) ->
+                if (k is String) {
+                    put(k, v)
+                }
+            }
+        }
+    }
+
+    /**
+     * Saves the home screen rows (the server UI config key `frontPageContent`, shared with the Stash web UI).
+     *
+     * Uses `configureUISetting` so only that one key is changed. If the server does not support it
+     * (older Stash), falls back to reading the full current UI config and writing it back with only
+     * `frontPageContent` replaced, so other UI settings are preserved.
+     */
+    suspend fun setFrontPageContent(content: List<Map<String, Any?>>) {
+        try {
+            executeMutation(ConfigureUISettingMutation(key = "frontPageContent", value = content))
+            return
+        } catch (ex: MutationException) {
+            Log.w(TAG, "configureUISetting failed, falling back to full configureUI write", ex)
+        }
+        val current =
+            client
+                .query(ConfigurationUIQuery())
+                .execute()
+                .data
+                ?.configuration
+                ?.ui as? Map<*, *>
+                ?: throw IllegalStateException("Could not read current UI configuration from server")
+        val updated = LinkedHashMap<String, Any?>()
+        current.forEach { (k, v) -> if (k is String) updated[k] = v }
+        // Replace case-insensitively in case the key is stored with a different case
+        updated.keys.filter { it.equals("frontPageContent", ignoreCase = true) }.forEach { updated.remove(it) }
+        updated["frontPageContent"] = content
+        executeMutation(ConfigureUIMutation(input = updated))
     }
 
     suspend fun setTagsOnScene(
@@ -441,6 +518,25 @@ class MutationEngine(
         return executeMutation(mutation).data?.sceneUpdate
     }
 
+    suspend fun updateScene(input: SceneUpdateInput): SceneUpdateMutation.SceneUpdate? {
+        val mutation = SceneUpdateMutation(input = input)
+        return executeMutation(mutation).data?.sceneUpdate
+    }
+
+    suspend fun updateSceneTitle(
+        sceneId: String,
+        title: String,
+    ): SceneUpdateMutation.SceneUpdate? {
+        val normalized = normalizeEditedName(title) ?: return null
+        Log.v(TAG, "updateSceneTitle sceneId=$sceneId, title=$normalized")
+        return updateScene(
+            SceneUpdateInput(
+                id = sceneId,
+                title = Optional.present(normalized),
+            ),
+        )
+    }
+
     suspend fun deleteScene(
         sceneId: String,
         deleteFiles: Boolean,
@@ -508,10 +604,18 @@ class MutationEngine(
         favorite: Boolean? = null,
         rating100: Int? = null,
         tagIds: List<String>? = null,
+        name: String? = null,
     ): PerformerData? {
+        val normalizedName =
+            if (name != null) {
+                normalizeEditedName(name) ?: return null
+            } else {
+                null
+            }
         val input =
             PerformerUpdateInput(
                 id = performerId,
+                name = Optional.presentIfNotNull(normalizedName),
                 favorite = Optional.presentIfNotNull(favorite),
                 rating100 = Optional.presentIfNotNull(rating100),
                 tag_ids = Optional.presentIfNotNull(tagIds),
@@ -739,6 +843,10 @@ class MutationEngine(
 
     suspend fun createStudio(name: String): StudioData? {
         val input = StudioCreateInput(name = name)
+        return createStudio(input)
+    }
+
+    suspend fun createStudio(input: StudioCreateInput): StudioData? {
         val mutation = CreateStudioMutation(input)
         return executeMutation(mutation).data?.studioCreate?.studioData
     }

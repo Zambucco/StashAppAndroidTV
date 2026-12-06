@@ -5,7 +5,8 @@
             <item>
                 <ripple android:color="@color/selected_background">
                     <item>
-                        <shape android:shape="oval">
+                        <shape android:shape="rectangle">
+                            <corners android:radius="8dp" />
                             <solid android:color="@color/selected_background"/>
                         </shape>
                     </item>
@@ -17,7 +18,8 @@
     <item android:state_focused="true">
         <layer-list>
             <item>
-                <shape android:shape="oval">
+                <shape android:shape="rectangle">
+                    <corners android:radius="8dp" />
                     <solid android:color="@color/selected_background"/>
                 </shape>
             </item>

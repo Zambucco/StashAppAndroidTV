@@ -4,17 +4,21 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +78,11 @@ fun ItemDetails(
     tags: List<TagData>? = null,
     performers: List<PerformerData>? = null,
     onDelete: (() -> Unit)? = null,
+    onTagClick: (() -> Unit)? = null,
+    tagButtonFocusRequester: FocusRequester? = null,
+    stashBoxLabel: String? = null,
+    onStashBoxClick: (() -> Unit)? = null,
+    extraEditItems: List<DialogItem> = emptyList(),
     bodyContent: (LazyListScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -180,13 +191,14 @@ fun ItemDetails(
                             }
                         }
                     }
-                    if (uiConfig.readOnlyModeDisabled && editableTypes.isNotEmpty()) {
+                    if (uiConfig.readOnlyModeDisabled && (editableTypes.isNotEmpty() || extraEditItems.isNotEmpty())) {
                         EditButton(
                             onClick = {
                                 val baseItems =
-                                    buildEditList(context, editableTypes) {
-                                        searchForDataType = it
-                                    }
+                                    extraEditItems +
+                                        buildEditList(context, editableTypes) {
+                                            searchForDataType = it
+                                        }
                                 val allItems =
                                     if (DataType.PERFORMER in editableTypes && !performers.isNullOrEmpty()) {
                                         baseItems +
@@ -242,6 +254,44 @@ fun ItemDetails(
                                     )
                             },
                         )
+                    }
+                    if (uiConfig.readOnlyModeDisabled && onTagClick != null) {
+                        Button(
+                            onClick = onTagClick,
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                            modifier =
+                                if (tagButtonFocusRequester != null) {
+                                    Modifier.focusRequester(tagButtonFocusRequester)
+                                } else {
+                                    Modifier
+                                },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.tag_performer),
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                text = stringResource(R.string.tagger_button),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                    }
+                    if (onStashBoxClick != null) {
+                        Button(
+                            onClick = onStashBoxClick,
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = stashBoxLabel ?: stringResource(R.string.performer_stashdb_scenes),
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                text = stashBoxLabel ?: stringResource(R.string.performer_stashdb_scenes),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
                     }
                     if (uiConfig.readOnlyModeDisabled && onDelete != null) {
                         Button(

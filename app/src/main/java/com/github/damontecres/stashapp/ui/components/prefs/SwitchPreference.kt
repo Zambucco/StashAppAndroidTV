@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.github.damontecres.stashapp.ui.compat.ListItem
+import com.github.damontecres.stashapp.ui.compat.isTvDevice
 
 @Composable
 fun SwitchPreference(
@@ -38,7 +39,7 @@ fun SwitchPreference(
 ) {
     ListItem(
         selected = false,
-        dense = true,
+        dense = !isTvDevice,
         onClick = onClick,
         onLongClick = onLongClick,
         headlineContent = {

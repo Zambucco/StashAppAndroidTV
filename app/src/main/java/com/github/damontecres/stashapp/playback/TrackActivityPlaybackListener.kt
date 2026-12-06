@@ -8,16 +8,47 @@ import com.github.damontecres.stashapp.data.Scene
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
-import com.github.damontecres.stashapp.util.toSeconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Timer
 import java.util.TimerTask
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
+
+object PlaybackCompletionPolicy {
+    fun shouldIncrementPlayCount(
+        reachedEnd: Boolean,
+        totalPlayDurationMs: Long,
+        sceneDurationSec: Double?,
+        minimumPlayPercent: Int,
+        alreadyIncremented: Boolean,
+    ): Boolean {
+        if (alreadyIncremented) return false
+        if (reachedEnd) return true
+        if (sceneDurationSec == null || sceneDurationSec <= 0.0) return false
+        val totalPlayPercent = ((totalPlayDurationMs / 1000.0) / sceneDurationSec) * 100.0
+        return totalPlayPercent >= minimumPlayPercent
+    }
+
+    fun shouldClearResumeOnSave(
+        reachedEnd: Boolean,
+        positionMs: Long,
+        sceneDurationSec: Double?,
+        maxPlayPercent: Int = 98,
+    ): Boolean {
+        if (reachedEnd) return true
+        if (sceneDurationSec == null || sceneDurationSec <= 0.0) return false
+        val playedPercent = ((positionMs / 1000.0) / sceneDurationSec) * 100.0
+        return playedPercent >= maxPlayPercent
+    }
+}
 
 /**
  * Listens to playback and periodically saves playback activity to the server
@@ -30,7 +61,8 @@ class TrackActivityPlaybackListener(
     private val getCurrentPosition: () -> Long,
 ) : Player.Listener {
     private val mutationEngine = MutationEngine(server)
-    private val coroutineScope = CoroutineScope(dispatcher)
+    private val activityScope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val saveMutex = Mutex()
     private val task: TimerTask
     private val minimumPlayPercent = server.serverPreferences.minimumPlayPercent
     private val maxPlayPercent: Int = 98
@@ -39,6 +71,7 @@ class TrackActivityPlaybackListener(
     private var currentDurationMilliseconds = AtomicLong(0)
     private var isPlaying = AtomicBoolean(false)
     private var incrementedPlayCount = AtomicBoolean(false)
+    private var hasCompleted = AtomicBoolean(false)
 
     init {
         val saveActivityInterval = 10.seconds.inWholeMilliseconds
@@ -82,76 +115,115 @@ class TrackActivityPlaybackListener(
     fun release(position: Long) {
         Log.v(TAG, "release: scene=${scene.id}, position=$position")
         release()
-        if (position >= 0) {
-            saveSceneActivity(position, currentDurationMilliseconds.getAndSet(0))
+        if (!hasCompleted.get() && position >= 0) {
+            saveSceneActivity(position, currentDurationMilliseconds.getAndSet(0), reachedEnd = false)
         }
+    }
+
+    fun markCompleted(markTerminal: Boolean = true) {
+        if (markTerminal && hasCompleted.getAndSet(true)) {
+            return
+        }
+        val diff = currentDurationMilliseconds.getAndSet(0)
+        totalPlayDurationMilliseconds.addAndGet(diff)
+        saveSceneActivity(
+            position = scene.durationPosition ?: 0L,
+            duration = diff,
+            reachedEnd = true,
+        )
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         this.isPlaying.set(isPlaying)
-        if (!isPlaying) {
+        if (!isPlaying && !hasCompleted.get()) {
             val diff = currentDurationMilliseconds.getAndSet(0)
             if (diff > 0) {
                 totalPlayDurationMilliseconds.addAndGet(diff)
-                saveSceneActivity(-1, diff)
+                saveSceneActivity(-1L, diff, reachedEnd = false)
             }
         }
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState == Player.STATE_ENDED) {
-            Log.v(TAG, "onPlaybackStateChanged STATE_ENDED")
-            val sceneDuration = scene.durationPosition
-            val diff = currentDurationMilliseconds.getAndSet(0)
-            totalPlayDurationMilliseconds.addAndGet(diff)
-            if (sceneDuration != null) {
-                saveSceneActivity(sceneDuration, diff)
-            }
+            Log.i(TAG, "Scene ${scene.id} reached STATE_ENDED; marking watched")
+            markCompleted(markTerminal = true)
+        }
+    }
+
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int,
+    ) {
+        if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+            oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+            oldPosition.positionMs > 0L
+        ) {
+            Log.i(TAG, "Scene ${scene.id} looped via REPEAT_MODE_ONE; marking watched")
+            markCompleted(markTerminal = false)
         }
     }
 
     private fun saveSceneActivity(
         position: Long,
         duration: Long,
+        reachedEnd: Boolean = false,
     ) {
-        coroutineScope.launch(StashCoroutineExceptionHandler()) {
+        activityScope.launch(StashCoroutineExceptionHandler()) {
+            // Read player position on the caller's dispatcher (Dispatchers.Main) before IO work.
+            val calcPosition =
+                if (position >= 0L) {
+                    position
+                } else {
+                    runCatching { getCurrentPosition() }.getOrDefault(-1L)
+                }
             val sceneDuration = scene.duration
             val totalDuration = totalPlayDurationMilliseconds.get()
-            val calcPosition = if (position >= 0) position else getCurrentPosition()
-            Log.v(
-                TAG,
-                "saveSceneActivity: scene=${scene.id}, position=$position, duration=$duration, " +
-                    "calcPosition=$calcPosition, totalDuration=$totalDuration",
-            )
-            if (sceneDuration != null) {
-                val playedPercent = (calcPosition.toSeconds / sceneDuration) * 100
-                val positionToSave =
-                    if (playedPercent >= maxPlayPercent) {
-                        Log.v(
-                            TAG,
-                            "Setting position to 0 since $playedPercent >= $maxPlayPercent",
-                        )
-                        0L
-                    } else {
-                        calcPosition
+            withContext(Dispatchers.IO) {
+                saveMutex.withLock {
+                    if (!reachedEnd && hasCompleted.get()) {
+                        return@withLock
                     }
-                mutationEngine.saveSceneActivity(scene.id, positionToSave, duration)
-                val totalPlayPercent = (totalDuration.toSeconds / sceneDuration) * 100
-                Log.v(
-                    TAG,
-                    "totalPlayPercent=$totalPlayPercent, minimumPlayPercent=$minimumPlayPercent",
-                )
-                if (totalPlayPercent >= minimumPlayPercent) {
-                    // If the current session hasn't incremented the play count yet, do it
-                    val shouldIncrement = !incrementedPlayCount.getAndSet(true)
-                    if (shouldIncrement) {
-                        Log.v(TAG, "Incrementing play count for ${scene.id}")
-                        mutationEngine.incrementPlayCount(scene.id)
+                    Log.v(
+                        TAG,
+                        "saveSceneActivity: scene=${scene.id}, position=$position, duration=$duration, " +
+                            "calcPosition=$calcPosition, totalDuration=$totalDuration, reachedEnd=$reachedEnd",
+                    )
+                    val clearResume =
+                        PlaybackCompletionPolicy.shouldClearResumeOnSave(
+                            reachedEnd = reachedEnd,
+                            positionMs = calcPosition.coerceAtLeast(0L),
+                            sceneDurationSec = sceneDuration,
+                            maxPlayPercent = maxPlayPercent,
+                        )
+                    if (clearResume) {
+                        if (duration > 0L) {
+                            mutationEngine.saveSceneActivity(scene.id, 0L, duration)
+                        }
+                        mutationEngine.resetSceneActivity(
+                            sceneId = scene.id,
+                            resetResume = true,
+                            resetDuration = false,
+                        )
+                    } else if (calcPosition >= 0L) {
+                        mutationEngine.saveSceneActivity(scene.id, calcPosition, duration)
+                    }
+                    if (PlaybackCompletionPolicy.shouldIncrementPlayCount(
+                            reachedEnd = reachedEnd,
+                            totalPlayDurationMs = totalDuration,
+                            sceneDurationSec = sceneDuration,
+                            minimumPlayPercent = minimumPlayPercent,
+                            alreadyIncremented = incrementedPlayCount.get(),
+                        )
+                    ) {
+                        val shouldIncrement = !incrementedPlayCount.getAndSet(true)
+                        if (shouldIncrement) {
+                            val count = mutationEngine.incrementPlayCount(scene.id)
+                            Log.i(TAG, "Marked scene ${scene.id} watched (play_count=$count, reachedEnd=$reachedEnd)")
+                        }
                     }
                 }
-            } else {
-                // No scene duration
-                mutationEngine.saveSceneActivity(scene.id, calcPosition, duration)
             }
         }
     }

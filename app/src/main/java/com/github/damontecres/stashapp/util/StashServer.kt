@@ -8,6 +8,7 @@ import com.github.damontecres.stashapp.SettingsFragment
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.StashExoPlayer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * Represents a server
@@ -35,7 +36,14 @@ data class StashServer(
 
     val okHttpClient by lazy { StashClient.createOkHttpClient(this) }
     val apolloClient by lazy { StashClient.createApolloClient(this) }
-    val streamingOkHttpClient by lazy { okHttpClient.newBuilder().cache(null).build() }
+    val streamingOkHttpClient by lazy {
+        okHttpClient
+            .newBuilder()
+            .cache(null)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
 
     /**
      * Query the server for preferences

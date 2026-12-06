@@ -540,6 +540,8 @@ val FullSceneData.asVideoSceneData: VideoSceneData
             ),
             sceneStreams.map { VideoSceneData.SceneStream(it.url, it.mime_type, it.label) },
             captions?.map { VideoSceneData.Caption("", it.caption) },
+            studio?.let { VideoSceneData.Studio(it.studioData.id, it.studioData.name) },
+            performers.map { VideoSceneData.Performer(it.id, it.name) },
         )
 
 val FullSceneData.asMinimalSceneData: MinimalSceneData

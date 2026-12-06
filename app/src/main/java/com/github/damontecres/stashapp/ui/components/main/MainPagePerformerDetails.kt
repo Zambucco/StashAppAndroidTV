@@ -53,22 +53,24 @@ fun MainPagePerformerDetails(
                 modifier = Modifier,
                 text = perf.name,
                 color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.displayMedium,
+                style = MaterialTheme.typography.headlineLarge,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (perf.disambiguation.isNotNullOrBlank()) {
                 Text(
                     modifier = Modifier,
                     text = "(${perf.disambiguation})",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // Rating
             Row(
@@ -109,7 +111,7 @@ fun MainPagePerformerDetails(
                     "${perf.weight} kg ($pounds lbs)"
                 }
             DotSeparatedRow(
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 2.dp),
                 textStyle =
                     MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
@@ -131,14 +133,14 @@ fun MainPagePerformerDetails(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 )
             }
             // Key-Values
             Row(
                 modifier =
                     Modifier
-                        .padding(top = 4.dp)
+                        .padding(top = 2.dp)
                         .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {

@@ -94,6 +94,13 @@ fun SceneDetailsHeader(
     showRatingBar: Boolean = true,
     markerCount: Int = 0,
     markersOnClick: (() -> Unit)? = null,
+    externalPlayerLabel: String? = null,
+    externalPlayOnClick: (() -> Unit)? = null,
+    externalPlayOnLongClick: (() -> Unit)? = null,
+    isFavourite: Boolean = false,
+    onToggleFavourite: (() -> Unit)? = null,
+    isWatched: Boolean = false,
+    onToggleWatched: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -195,10 +202,18 @@ fun SceneDetailsHeader(
                         modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp),
                         markerCount = markerCount,
                         markersOnClick = markersOnClick,
+                        externalPlayerLabel = externalPlayerLabel,
+                        externalPlayOnClick = externalPlayOnClick,
+                        externalPlayOnLongClick = externalPlayOnLongClick,
+                        isFavourite = isFavourite,
+                        onToggleFavourite = onToggleFavourite,
+                        isWatched = isWatched,
+                        onToggleWatched = onToggleWatched,
                     )
                     SceneMetadataBar(
                         scene = scene,
                         studio = studio,
+                        oCount = oCount,
                         uiConfig = uiConfig,
                         itemOnClick = itemOnClick,
                         bringIntoViewRequester = bringIntoViewRequester,
@@ -226,6 +241,13 @@ fun SceneDetailsHeader(
                     modifier = Modifier.padding(vertical = 8.dp),
                     markerCount = markerCount,
                     markersOnClick = markersOnClick,
+                    externalPlayerLabel = externalPlayerLabel,
+                    externalPlayOnClick = externalPlayOnClick,
+                    externalPlayOnLongClick = externalPlayOnLongClick,
+                    isFavourite = isFavourite,
+                    onToggleFavourite = onToggleFavourite,
+                    isWatched = isWatched,
+                    onToggleWatched = onToggleWatched,
                 )
             }
         }
@@ -499,6 +521,7 @@ private fun SceneMetadataBar(
     bringIntoViewRequester: BringIntoViewRequester,
     removeLongClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
+    oCount: Int = scene.o_counter ?: 0,
 ) {
     val scope = rememberCoroutineScope()
     val tokens = LocalAppDesignTokens.current
@@ -539,18 +562,6 @@ private fun SceneMetadataBar(
                     },
                 )
             }
-            if (scene.code.isNotNullOrBlank()) {
-                TitleValueText(
-                    stringResource(R.string.stashapp_scene_code),
-                    scene.code,
-                )
-            }
-            if (scene.director.isNotNullOrBlank()) {
-                TitleValueText(
-                    stringResource(R.string.stashapp_director),
-                    scene.director,
-                )
-            }
             TitleValueText(
                 stringResource(R.string.stashapp_play_count),
                 (scene.play_count ?: 0).toString(),
@@ -559,6 +570,12 @@ private fun SceneMetadataBar(
                 stringResource(R.string.stashapp_play_duration),
                 durationToString(scene.play_duration ?: 0.0),
             )
+            if (!uiConfig.sfwMode && oCount > 0) {
+                TitleValueText(
+                    stringResource(R.string.stashapp_o_count),
+                    oCount.toString(),
+                )
+            }
         }
     }
 }

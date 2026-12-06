@@ -116,3 +116,25 @@ query PluginTasks {
         }
     }
 }
+
+query PluginConfiguration($include: [ID!]) {
+    configuration {
+        plugins(include: $include)
+    }
+    plugins {
+        id
+        name
+    }
+}
+
+mutation ConfigurePlugin($plugin_id: ID!, $input: Map!) {
+    configurePlugin(plugin_id: $plugin_id, input: $input)
+}
+
+mutation ConfigureUISetting($key: String!, $value: Any) {
+    configureUISetting(key: $key, value: $value)
+}
+
+mutation ConfigureUI($input: Map) {
+    configureUI(input: $input)
+}

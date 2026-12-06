@@ -11,7 +11,9 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,6 +87,7 @@ fun NavScaffold(
                         when (selectedScreen) {
                             is DrawerPage.HomePage,
                             is DrawerPage.SearchPage,
+                            is DrawerPage.DiscoverPage,
                             -> AnnotatedString(stringResource(selectedScreen.name))
 
                             else -> title
@@ -241,6 +244,20 @@ fun NavDropdownMenu(
                         is DrawerPage.UtilitiesPage -> {
                             Icon(
                                 imageVector = Icons.Default.Build,
+                                contentDescription = null,
+                            )
+                        }
+
+                        is DrawerPage.DiscoverPage -> {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                            )
+                        }
+
+                        is DrawerPage.BrowsePage -> {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
                                 contentDescription = null,
                             )
                         }

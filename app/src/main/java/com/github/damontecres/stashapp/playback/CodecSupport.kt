@@ -26,10 +26,16 @@ data class VideoDecoderCapability(
         height: Int?,
         frameRate: Double?,
         bitRate: Int?,
+        normalizedCodec: String? = null,
     ): Boolean {
         if (bitRate != null && bitRate > 0 && maxBitrate != null && maxBitrate > 0) {
             // Allow 15% headroom above reported peak bitrate
             if (bitRate > (maxBitrate * 1.15).toLong()) {
+                return false
+            }
+        }
+        if (normalizedCodec == "h264" && maxLevel > 0 && CodecSupport.requiresAvcLevel52(width, height, frameRate)) {
+            if (maxLevel < CodecSupport.AVC_LEVEL_52) {
                 return false
             }
         }
@@ -92,7 +98,7 @@ data class CodecSupport(
         }
 
         val hardwareDecoders = decoders.filter { it.isHardwareAccelerated }
-        if (hardwareDecoders.any { it.supports(width, height, frameRate, bitRate) }) {
+        if (hardwareDecoders.any { it.supports(width, height, frameRate, bitRate, normalized) }) {
             return true
         }
 
@@ -110,7 +116,7 @@ data class CodecSupport(
         val swSupported =
             swFpsOk &&
                 decoders.any {
-                    !it.isHardwareAccelerated && it.supports(width, height, frameRate, bitRate)
+                    !it.isHardwareAccelerated && it.supports(width, height, frameRate, bitRate, normalized)
                 }
         if (!swSupported) {
             Log.d(
@@ -127,6 +133,23 @@ data class CodecSupport(
 
     companion object {
         private const val TAG = "CodecSupport"
+        const val AVC_LEVEL_51 = 0x10000
+        const val AVC_LEVEL_52 = 0x20000
+        private const val AVC_LEVEL_51_MAX_MB_PER_SEC = 983_040.0
+
+        fun requiresAvcLevel52(
+            width: Int?,
+            height: Int?,
+            frameRate: Double?,
+        ): Boolean {
+            if (width == null || height == null || width <= 0 || height <= 0 || frameRate == null || frameRate <= 0.0) {
+                return false
+            }
+            val mbWidth = (width + 15) / 16
+            val mbHeight = (height + 15) / 16
+            val mbPerSec = mbWidth.toDouble() * mbHeight.toDouble() * frameRate
+            return mbPerSec > AVC_LEVEL_51_MAX_MB_PER_SEC * 1.03
+        }
 
         private val softwareCodecPrefixes =
             listOf(

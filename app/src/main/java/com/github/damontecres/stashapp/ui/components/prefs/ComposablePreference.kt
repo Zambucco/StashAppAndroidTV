@@ -44,6 +44,7 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.SettingsFragment
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.EditTextBox
@@ -266,7 +267,7 @@ fun <T> ComposablePreference(
                     }
                 },
                 interactionSource = interactionSource,
-                modifier = Modifier,
+                modifier = modifier,
             )
         }
 
@@ -549,12 +550,22 @@ fun <T> ComposablePreference(
 }
 
 val PreferenceTitleStyle: TextStyle
-    @Composable @ReadOnlyComposable
-    get() = MaterialTheme.typography.titleSmall
+    @Composable
+    get() =
+        if (isTvDevice) {
+            MaterialTheme.typography.titleMedium
+        } else {
+            MaterialTheme.typography.titleSmall
+        }
 
 val PreferenceSummaryStyle: TextStyle
-    @Composable @ReadOnlyComposable
-    get() = MaterialTheme.typography.bodySmall
+    @Composable
+    get() =
+        if (isTvDevice) {
+            MaterialTheme.typography.bodyMedium
+        } else {
+            MaterialTheme.typography.bodySmall
+        }
 
 @Composable
 fun PreferenceTitle(

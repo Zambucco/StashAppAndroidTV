@@ -3,19 +3,22 @@
     <item android:state_pressed="true">
         <ripple android:color="@android:color/black">
             <item>
-                <shape android:shape="oval">
+                <shape android:shape="rectangle">
+                    <corners android:radius="8dp" />
                     <solid android:color="@android:color/transparent"/>
                 </shape>
             </item>
         </ripple>
     </item>
     <item android:state_focused="true">
-        <shape android:shape="oval">
+        <shape android:shape="rectangle">
+            <corners android:radius="8dp" />
             <solid android:color="@color/selected_background"/>
         </shape>
     </item>
     <item>
-        <shape android:shape="oval">
+        <shape android:shape="rectangle">
+            <corners android:radius="8dp" />
             <solid android:color="@color/transparent_black_25" />
         </shape>
     </item>

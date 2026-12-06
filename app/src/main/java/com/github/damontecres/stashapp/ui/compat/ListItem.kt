@@ -35,7 +35,9 @@ fun ListItem(
     tonalElevation: Dp = ListItemDefaults.TonalElevation,
     shape: ListItemShape = ListItemDefaults.shape(),
     colors: ListItemColors = ListItemDefaults.colors(),
-    scale: ListItemScale = ListItemDefaults.scale(),
+    // No zoom on focus: full-width rows would otherwise grow past their container's edges.
+    // Focus is still shown by the highlight colour.
+    scale: ListItemScale = ListItemDefaults.scale(focusedScale = 1f),
     border: ListItemBorder = ListItemDefaults.border(),
     glow: ListItemGlow = ListItemDefaults.glow(),
     interactionSource: MutableInteractionSource? = null,

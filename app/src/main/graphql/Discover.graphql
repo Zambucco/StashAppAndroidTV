@@ -1,0 +1,108 @@
+query DiscoverStashBoxes {
+    configuration {
+        general {
+            stashBoxes {
+                endpoint
+                name
+                api_key
+            }
+        }
+    }
+}
+
+query LocalScenesByStashIds($endpoint: String!, $stashIds: [String]) {
+    findScenes(
+        filter: { per_page: -1 }
+        scene_filter: {
+            stash_ids_endpoint: {
+                endpoint: $endpoint
+                stash_ids: $stashIds
+                modifier: INCLUDES
+            }
+        }
+    ) {
+        scenes {
+            id
+            stash_ids {
+                endpoint
+                stash_id
+            }
+        }
+    }
+}
+
+query LocalPerformersWithStashIds($endpoint: String!, $favoriteOnly: Boolean) {
+    findPerformers(
+        filter: { per_page: 1000, sort: "scenes_count", direction: DESC }
+        performer_filter: {
+            filter_favorites: $favoriteOnly
+            stash_ids_endpoint: {
+                endpoint: $endpoint
+                modifier: NOT_NULL
+            }
+        }
+    ) {
+        performers {
+            id
+            name
+            gender
+            favorite
+            image_path
+            stash_ids {
+                endpoint
+                stash_id
+            }
+        }
+    }
+}
+
+query LocalStudiosWithStashIds($endpoint: String!, $favoriteOnly: Boolean) {
+    findStudios(
+        filter: { per_page: 250, sort: "scenes_count", direction: DESC }
+        studio_filter: {
+            favorite: $favoriteOnly
+            stash_ids_endpoint: {
+                endpoint: $endpoint
+                modifier: NOT_NULL
+            }
+        }
+    ) {
+        studios {
+            id
+            name
+            favorite
+            scene_count
+            image_path
+            stash_ids {
+                endpoint
+                stash_id
+            }
+        }
+    }
+}
+
+query StudioStashIds($id: ID!) {
+    findStudio(id: $id) {
+        id
+        stash_ids {
+            endpoint
+            stash_id
+        }
+    }
+}
+
+# Fallback ownership check for scenes without a StashDB ID: match local files by fingerprint.
+# The filter is an OR-chain built in code (oshash / md5 checksum / phash distance).
+query LocalScenesByFingerprintFilter($sceneFilter: SceneFilterType!) {
+    findScenes(filter: { per_page: -1 }, scene_filter: $sceneFilter) {
+        scenes {
+            id
+            files {
+                fingerprints {
+                    type
+                    value
+                }
+            }
+        }
+    }
+}

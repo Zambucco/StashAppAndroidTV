@@ -12,8 +12,11 @@ import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.filter.CreateFilterScreen
 import com.github.damontecres.stashapp.ui.components.server.ManageServers
+import com.github.damontecres.stashapp.ui.pages.BrowsePage
 import com.github.damontecres.stashapp.ui.pages.ChooseThemePage
+import com.github.damontecres.stashapp.ui.pages.CustomiseHomePage
 import com.github.damontecres.stashapp.ui.pages.DebugPage
+import com.github.damontecres.stashapp.ui.pages.DiscoverPage
 import com.github.damontecres.stashapp.ui.pages.FilterPage
 import com.github.damontecres.stashapp.ui.pages.GalleryPage
 import com.github.damontecres.stashapp.ui.pages.GroupPage
@@ -164,6 +167,15 @@ fun DestinationContent(
             )
         }
 
+        Destination.CustomiseHome -> {
+            CustomiseHomePage(
+                server = server,
+                navigationManager = navManager,
+                uiConfig = composeUiConfig,
+                modifier = modifier,
+            )
+        }
+
         is Destination.CreateFilter -> {
             CreateFilterScreen(
                 uiConfig = composeUiConfig,
@@ -196,6 +208,25 @@ fun DestinationContent(
         Destination.Utilities -> {
             UtilitiesPage(
                 server = server,
+                uiConfig = composeUiConfig,
+                modifier = modifier,
+                onUpdateTitle = onUpdateTitle,
+            )
+        }
+
+        Destination.Discover -> {
+            DiscoverPage(
+                server = server,
+                navigationManager = navManager,
+                modifier = modifier,
+                onUpdateTitle = onUpdateTitle,
+            )
+        }
+
+        Destination.Browse -> {
+            BrowsePage(
+                server = server,
+                navigationManager = navManager,
                 uiConfig = composeUiConfig,
                 modifier = modifier,
                 onUpdateTitle = onUpdateTitle,

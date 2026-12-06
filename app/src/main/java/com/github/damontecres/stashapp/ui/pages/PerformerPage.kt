@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -19,12 +20,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
@@ -78,25 +81,34 @@ import com.github.damontecres.stashapp.ui.components.ItemDetails
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.PerformerStashBoxDialog
+import com.github.damontecres.stashapp.ui.components.PerformerTaggerDialog
 import com.github.damontecres.stashapp.ui.components.StashGridTab
 import com.github.damontecres.stashapp.ui.components.TabPage
 import com.github.damontecres.stashapp.ui.components.TabProvider
 import com.github.damontecres.stashapp.ui.components.TableRow
 import com.github.damontecres.stashapp.ui.components.createTabFunc
+import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
+import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.components.scene.AddRemove
 import com.github.damontecres.stashapp.ui.components.tabFindFilter
 import com.github.damontecres.stashapp.ui.performerPreview
 import com.github.damontecres.stashapp.ui.tagPreview
 import com.github.damontecres.stashapp.ui.titleCount
+import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.uiConfigPreview
+import com.github.damontecres.stashapp.util.DiscoverEngine
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PageFilterKey
+import com.github.damontecres.stashapp.util.PerformerStashLink
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.ageInYears
 import com.github.damontecres.stashapp.util.getUiTabs
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.isValidEditedName
+import com.github.damontecres.stashapp.util.normalizeEditedName
 import com.github.damontecres.stashapp.util.showSetRatingToast
 import com.github.damontecres.stashapp.views.careerString
 import kotlinx.coroutines.launch
@@ -107,11 +119,12 @@ import kotlin.math.roundToInt
 private const val TAG = "PerformerPage"
 
 class PerformerDetailsViewModel(
-    server: StashServer,
+    private val server: StashServer,
     val performerId: String,
 ) : ViewModel() {
     private val queryEngine = QueryEngine(server)
     private val mutationEngine = MutationEngine(server)
+    private val discoverEngine = DiscoverEngine(server)
     private val exceptionHandler = LoggingCoroutineExceptionHandler(server, viewModelScope)
 
     private var performer: PerformerData? = null
@@ -119,6 +132,7 @@ class PerformerDetailsViewModel(
     val loadingState = MutableLiveData<PerformerLoadingState>(PerformerLoadingState.Loading)
     val tags = MutableLiveData<List<TagData>>(listOf())
     val studios = MutableLiveData<List<StudioData>>(listOf())
+    val stashLinks = MutableLiveData<List<PerformerStashLink>>(listOf())
 
     val favorite = MutableLiveData(false)
     val rating100 = MutableLiveData(0)
@@ -145,6 +159,12 @@ class PerformerDetailsViewModel(
         this@PerformerDetailsViewModel.performer = performer
 
         loadingState.value = PerformerLoadingState.Success(performer)
+
+        viewModelScope.launch {
+            stashLinks.value =
+                runCatching { discoverEngine.getPerformerStashLinks(performer.id) }
+                    .getOrDefault(emptyList())
+        }
 
         tags.value = queryEngine.getTags(performer.tags.map { it.slimTagData.id })
         Log.v(TAG, "Got ${tags.value?.size} tags")
@@ -210,6 +230,26 @@ class PerformerDetailsViewModel(
         }
     }
 
+    fun updateName(
+        newName: String,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val normalized = normalizeEditedName(newName)
+        if (normalized == null) {
+            onResult?.invoke(false)
+            return
+        }
+        viewModelScope.launch(exceptionHandler) {
+            val updated = mutationEngine.updatePerformer(performerId, name = normalized)
+            if (updated != null) {
+                refresh(updated)
+                onResult?.invoke(true)
+            } else {
+                onResult?.invoke(false)
+            }
+        }
+    }
+
     fun deletePerformer(onDeleted: (Boolean) -> Unit) {
         loadingState.value = PerformerLoadingState.Loading
         viewModelScope.launch(exceptionHandler) {
@@ -267,11 +307,26 @@ fun PerformerPage(
     val loadingState by viewModel.loadingState.observeAsState()
     val tags by viewModel.tags.observeAsState(listOf())
     val studios by viewModel.studios.observeAsState(listOf())
+    val stashLinks by viewModel.stashLinks.observeAsState(listOf())
     val favorite by viewModel.favorite.observeAsState(false)
     val rating100 by viewModel.rating100.observeAsState(0)
     val context = LocalContext.current
     val navigationManager = LocalGlobalContext.current.navigationManager
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showTaggerDialog by remember { mutableStateOf(false) }
+    var wasTaggerOpen by remember { mutableStateOf(false) }
+    val tagButtonFocusRequester = remember { FocusRequester() }
+    var showStashBoxDialog by remember { mutableStateOf(false) }
+    var showEditNameDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showTaggerDialog) {
+        if (showTaggerDialog) {
+            wasTaggerOpen = true
+        } else if (wasTaggerOpen) {
+            wasTaggerOpen = false
+            tagButtonFocusRequester.tryRequestFocus()
+        }
+    }
 
     when (val state = loadingState) {
         PerformerLoadingState.Error -> {
@@ -314,8 +369,61 @@ fun PerformerPage(
                     }
                 },
                 onDelete = { showDeleteDialog = true },
+                onTagClick = { showTaggerDialog = true },
+                tagButtonFocusRequester = tagButtonFocusRequester,
+                stashLinks = stashLinks,
+                onStashBoxClick = if (stashLinks.isNotEmpty()) { { showStashBoxDialog = true } } else null,
+                onEditNameClick = { showEditNameDialog = true },
                 modifier = modifier.fillMaxSize(),
             )
+            if (showEditNameDialog) {
+                InputTextDialog(
+                    onDismissRequest = { showEditNameDialog = false },
+                    action =
+                        InputTextAction(
+                            title = stringResource(R.string.edit_performer_name),
+                            value = state.performer.name,
+                            keyboardType = KeyboardType.Text,
+                            isValid = ::isValidEditedName,
+                            onSubmit = { newName ->
+                                viewModel.updateName(newName) { ok ->
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            context.getString(
+                                                if (ok) {
+                                                    R.string.performer_name_updated
+                                                } else {
+                                                    R.string.error_updating_performer_name
+                                                },
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            },
+                        ),
+                )
+            }
+            if (showStashBoxDialog && stashLinks.isNotEmpty()) {
+                PerformerStashBoxDialog(
+                    server = server,
+                    performerName = state.performer.name,
+                    performerLinks = stashLinks,
+                    onOpenLocalScene = { sceneId ->
+                        showStashBoxDialog = false
+                        navigationManager.navigate(Destination.Item(DataType.SCENE, sceneId))
+                    },
+                    onDismissRequest = { showStashBoxDialog = false },
+                )
+            }
+            if (showTaggerDialog) {
+                PerformerTaggerDialog(
+                    server = server,
+                    performer = state.performer,
+                    onDismissRequest = { showTaggerDialog = false },
+                    onApplied = { viewModel.init() },
+                )
+            }
             if (showDeleteDialog) {
                 DeleteDialog(
                     onDismissRequest = { showDeleteDialog = false },
@@ -368,6 +476,11 @@ fun PerformerDetailsPage(
     onEdit: (EditItem) -> Unit,
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
+    onTagClick: (() -> Unit)? = null,
+    tagButtonFocusRequester: FocusRequester? = null,
+    stashLinks: List<PerformerStashLink> = emptyList(),
+    onStashBoxClick: (() -> Unit)? = null,
+    onEditNameClick: (() -> Unit)? = null,
     onUpdateTitle: ((AnnotatedString) -> Unit)? = null,
 ) {
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
@@ -399,6 +512,11 @@ fun PerformerDetailsPage(
                     onShowDialog = { dialogParams = it },
                     onEdit = onEdit,
                     onDelete = onDelete,
+                    onTagClick = onTagClick,
+                    tagButtonFocusRequester = tagButtonFocusRequester,
+                    stashLinks = stashLinks,
+                    onStashBoxClick = onStashBoxClick,
+                    onEditNameClick = onEditNameClick,
                     modifier = Modifier.fillMaxSize(),
                 )
             },
@@ -565,6 +683,11 @@ fun PerformerDetails(
     onEdit: (EditItem) -> Unit,
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
+    onTagClick: (() -> Unit)? = null,
+    tagButtonFocusRequester: FocusRequester? = null,
+    stashLinks: List<PerformerStashLink> = emptyList(),
+    onStashBoxClick: (() -> Unit)? = null,
+    onEditNameClick: (() -> Unit)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     val context = LocalContext.current
@@ -583,8 +706,19 @@ fun PerformerDetails(
         }
 
     val tableRows =
-        remember {
+        remember(perf, stashLinks, onStashBoxClick) {
             buildList {
+                if (onStashBoxClick != null) {
+                    stashLinks.forEach { link ->
+                        add(
+                            TableRow(
+                                key = link.boxName,
+                                value = "${link.stashId.take(8)}… (Browse Scenes)",
+                                onClick = onStashBoxClick,
+                            ),
+                        )
+                    }
+                }
                 if (perf.alias_list.isNotEmpty()) {
                     add(
                         TableRow.from(
@@ -712,6 +846,22 @@ fun PerformerDetails(
         tags = tags,
         onEdit = onEdit,
         onDelete = onDelete,
+        onTagClick = onTagClick,
+        tagButtonFocusRequester = tagButtonFocusRequester,
+        stashBoxLabel = stashLinks.firstOrNull()?.boxName,
+        onStashBoxClick = onStashBoxClick,
+        extraEditItems =
+            if (onEditNameClick != null) {
+                listOf(
+                    DialogItem(
+                        context.getString(R.string.edit_performer_name),
+                        Icons.Default.Edit,
+                        onClick = onEditNameClick,
+                    ),
+                )
+            } else {
+                emptyList()
+            },
         editableTypes = setOf(DataType.TAG),
     ) {
         if (studios.isNotEmpty()) {

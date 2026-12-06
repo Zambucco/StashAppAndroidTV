@@ -15,3 +15,7 @@
 -keepclassmembers class com.github.damontecres.stashapp.api.type.** {
   <fields>;
 }
+
+-keep class * extends androidx.lifecycle.ViewModel {
+  public <init>();
+}

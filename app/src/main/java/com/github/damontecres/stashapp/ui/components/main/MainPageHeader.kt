@@ -16,8 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.api.fragment.ImageData
-import com.github.damontecres.stashapp.api.fragment.PerformerData
-import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
@@ -39,8 +37,6 @@ fun MainPageHeader(
         }
     val height =
         when (dataType) {
-            DataType.SCENE -> 200.dp
-            DataType.PERFORMER -> 160.dp
             DataType.IMAGE -> 200.dp
             else -> 0.dp
         }
@@ -55,25 +51,7 @@ fun MainPageHeader(
                 modifier
                     .padding(bottom = 4.dp),
         ) {
-            if (item is SlimSceneData) {
-                MainPageSceneDetails(
-                    scene = item,
-                    uiConfig = uiConfig,
-                    modifier =
-                        Modifier
-                            .height(height)
-                            .fillMaxWidth(),
-                )
-            } else if (item is PerformerData) {
-                MainPagePerformerDetails(
-                    perf = item,
-                    uiConfig = uiConfig,
-                    modifier =
-                        Modifier
-                            .height(height)
-                            .fillMaxWidth(),
-                )
-            } else if (item is ImageData) {
+            if (item is ImageData) {
                 MainPageImageDetails(
                     image = item,
                     uiConfig = uiConfig,

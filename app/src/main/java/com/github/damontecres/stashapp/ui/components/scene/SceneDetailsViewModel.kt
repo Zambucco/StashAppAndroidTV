@@ -33,6 +33,7 @@ import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.asMarkerData
 import com.github.damontecres.stashapp.util.createSceneSuggestionFilter
+import com.github.damontecres.stashapp.util.normalizeEditedName
 import com.github.damontecres.stashapp.util.showSetRatingToast
 import com.github.damontecres.stashapp.util.toLongMilliseconds
 import kotlinx.coroutines.launch
@@ -303,6 +304,34 @@ class SceneDetailsViewModel(
                 mutationEngine.setRating(sceneId, rating100)?.rating100 ?: 0
             this@SceneDetailsViewModel.rating100.value = newRating
             showSetRatingToast(StashApplication.getApplication(), newRating)
+        }
+    }
+
+    fun updateTitle(
+        newTitle: String,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val normalized = normalizeEditedName(newTitle)
+        if (normalized == null) {
+            onResult?.invoke(false)
+            return
+        }
+        viewModelScope.launch(exceptionHandler) {
+            val updated = mutationEngine.updateSceneTitle(sceneId, normalized)
+            if (updated != null) {
+                val updatedTitle = updated.title ?: normalized
+                val current = scene
+                if (current != null) {
+                    val updatedScene = current.copy(title = updatedTitle)
+                    scene = updatedScene
+                    loadingState.value = SceneLoadingState.Success(updatedScene)
+                } else {
+                    init()
+                }
+                onResult?.invoke(true)
+            } else {
+                onResult?.invoke(false)
+            }
         }
     }
 

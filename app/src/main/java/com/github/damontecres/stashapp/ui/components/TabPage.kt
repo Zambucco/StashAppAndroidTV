@@ -52,7 +52,8 @@ import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.cards.CardContext
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.filterArgsSaver
-import com.github.damontecres.stashapp.ui.pages.SceneQuickFilterBar
+import com.github.damontecres.stashapp.ui.pages.SceneQuickFilterPickerDialog
+import com.github.damontecres.stashapp.ui.pages.sceneQuickFilterToolbarItems
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.OneTimeLaunchedEffect
 import com.github.damontecres.stashapp.util.PageFilterKey
@@ -313,6 +314,7 @@ fun StashGridTab(
     }
     val pager by viewModel.pager.observeAsState()
     pager?.let { newPager ->
+        var showQuickFilterDialog by remember { mutableStateOf(false) }
         StashGridControls(
             server = server,
             pager = newPager,
@@ -349,23 +351,28 @@ fun StashGridTab(
             requestFocus = false,
             cardContext = cardContext,
             onRefresh = { viewModel.refresh() },
-            topHeader =
+            leadingControls =
                 if (isSceneTab) {
-                    { downFocusRequester ->
-                        SceneQuickFilterBar(
+                    { rowFocusRequester, gridFocusRequester ->
+                        sceneQuickFilterToolbarItems(
                             selected = selectedQuickFilter,
-                            onSelect = { selectedQuickFilter = it },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .focusGroup()
-                                    .focusProperties { down = downFocusRequester },
+                            rowFocusRequester = rowFocusRequester,
+                            gridFocusRequester = gridFocusRequester,
+                            onOpenPicker = { showQuickFilterDialog = true },
                         )
                     }
                 } else {
                     null
                 },
         )
+        if (isSceneTab) {
+            SceneQuickFilterPickerDialog(
+                show = showQuickFilterDialog,
+                selected = selectedQuickFilter,
+                onSelect = { selectedQuickFilter = it },
+                onDismissRequest = { showQuickFilterDialog = false },
+            )
+        }
     }
 }
 

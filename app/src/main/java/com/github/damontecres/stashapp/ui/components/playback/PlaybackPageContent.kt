@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.stringResource
+import androidx.tv.material3.Text
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +87,7 @@ import coil3.size.Scale
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.StashExoPlayer
+import com.github.damontecres.stashapp.isReleased
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.StashData
@@ -107,6 +111,7 @@ import com.github.damontecres.stashapp.playback.chooseDefaultSubtitleIndex
 import com.github.damontecres.stashapp.playback.getStreamDecision
 import com.github.damontecres.stashapp.playback.label
 import com.github.damontecres.stashapp.playback.maybeMuteAudio
+import com.github.damontecres.stashapp.playback.shouldFallbackFromSoftwareDecoder
 import com.github.damontecres.stashapp.playback.switchToTranscode
 import com.github.damontecres.stashapp.proto.PlaybackFinishBehavior
 import com.github.damontecres.stashapp.proto.Resolution
@@ -115,6 +120,7 @@ import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.compat.detectTvDevice
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
+import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.image.DRAG_THROTTLE_DELAY
 import com.github.damontecres.stashapp.ui.components.image.ImageFilterDialog
@@ -127,13 +133,19 @@ import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashClient
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
+import com.github.damontecres.stashapp.util.launchGenerateSubtitles
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.findActivity
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.launchDefault
 import com.github.damontecres.stashapp.util.launchIO
+import com.github.damontecres.stashapp.util.isFavourite
+import com.github.damontecres.stashapp.util.needsUpscaling
+import com.github.damontecres.stashapp.util.titleOrFilename
+import com.github.damontecres.stashapp.util.toggleSceneFavourite
 import com.github.damontecres.stashapp.util.showSetRatingToast
 import com.github.damontecres.stashapp.util.toLongMilliseconds
+import com.github.damontecres.stashapp.util.toggleSceneNeedsUpscaling
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -212,7 +224,8 @@ class PlaybackViewModel :
         if (trackActivity) {
             addCloseable("tracking") {
                 trackActivityListener?.let {
-                    it.release(player.currentPosition)
+                    val pos = runCatching { if (!player.isReleased) player.currentPosition else -1L }.getOrDefault(-1L)
+                    it.release(pos)
                     StashExoPlayer.removeListener(it)
                 }
             }
@@ -431,8 +444,80 @@ class PlaybackViewModel :
         }
     }
 
+    fun toggleNeedsUpscaling(sceneId: String) {
+        viewModelScope.launchIO(exceptionHandler) {
+            val queued = toggleSceneNeedsUpscaling(server, sceneId)
+            refreshScene(sceneId)
+            withContext(Dispatchers.Main) {
+                val appContext = StashApplication.getApplication()
+                Toast
+                    .makeText(
+                        appContext,
+                        appContext.getString(
+                            if (queued) R.string.queued_for_upscaling else R.string.removed_from_upscale_queue,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+            }
+        }
+    }
+
     fun updateVideoFilter(newFilter: VideoFilter?) {
         _state.update { it.copy(videoFilter = newFilter) }
+    }
+
+    fun toggleFavourite(sceneId: String) {
+        viewModelScope.launchIO(exceptionHandler) {
+            val nowFav = toggleSceneFavourite(server, sceneId)
+            refreshScene(sceneId)
+            withContext(Dispatchers.Main) {
+                val appContext = StashApplication.getApplication()
+                Toast
+                    .makeText(
+                        appContext,
+                        appContext.getString(
+                            if (nowFav) R.string.added_to_favourites else R.string.removed_from_favourites,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+            }
+        }
+    }
+
+    /**
+     * Deletes the scene on the server. [onDeleted] is invoked on the main thread only if the delete succeeded.
+     */
+    fun deleteScene(
+        sceneId: String,
+        sceneTitle: String,
+        deleteFiles: Boolean,
+        deleteGenerated: Boolean,
+        onDeleted: () -> Unit,
+        onFailed: () -> Unit = {},
+    ) {
+        viewModelScope.launchIO(exceptionHandler) {
+            val success =
+                try {
+                    MutationEngine(server).deleteScene(sceneId, deleteFiles, deleteGenerated)
+                } catch (ex: Exception) {
+                    Timber.e(ex, "Error deleting scene %s", sceneId)
+                    false
+                }
+            withContext(Dispatchers.Main) {
+                val appContext = StashApplication.getApplication()
+                Toast
+                    .makeText(
+                        appContext,
+                        if (success) {
+                            appContext.getString(R.string.stashapp_actions_delete) + ": $sceneTitle"
+                        } else {
+                            appContext.getString(R.string.error_deleting_scene)
+                        },
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                if (success) onDeleted() else onFailed()
+            }
+        }
     }
 
     fun saveVideoFilter() {
@@ -534,6 +619,9 @@ class PlaybackViewModel :
         mediaItem: MediaItem?,
         reason: Int,
     ) {
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+            trackActivityListener?.markCompleted(markTerminal = true)
+        }
         _info.update { PlaybackInfo(currentPlaylistIndex = player.currentMediaItemIndex) }
         if (mediaItem != null) {
             changeScene(mediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag)
@@ -647,6 +735,7 @@ fun PlaybackPageContent(
 
     var showFilterDialog by rememberSaveable { mutableStateOf(false) }
     var showSceneDetails by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     AmbientPlayerListener(player)
 
@@ -732,10 +821,78 @@ fun PlaybackPageContent(
                 controllerViewState.showControls()
             }
         }
+        val applyRecoveryMediaItem: (Int, Long, MediaItem, Int) -> Unit = { targetIndex, resumePos, newMediaItem, toastRes ->
+            val newTag =
+                newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag
+            Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
+            viewModel.changeScene(newTag)
+            player.replaceMediaItem(targetIndex, newMediaItem)
+            player.prepare()
+            if (resumePos != C.TIME_UNSET) {
+                player.seekTo(resumePos)
+            }
+            player.play()
+        }
+        val triggerTranscodeFallback: (Int, Long, MediaItem, PlaylistFragment.MediaItemTag, (() -> Unit)?) -> Unit =
+            { targetIndex, resumePos, current, tag, onFailed ->
+                transcodeFallbackSceneIds.add(tag.item.id)
+                val fallbackMaxRes =
+                    if (maxOf(tag.item.videoWidth ?: 0, tag.item.videoHeight ?: 0) > 1080) {
+                        Resolution.RES_1080P
+                    } else {
+                        Resolution.UNSPECIFIED
+                    }
+                playbackScope.launch {
+                    val freshScene =
+                        try {
+                            withContext(Dispatchers.IO) {
+                                QueryEngine(server).getScene(tag.item.id)
+                            }?.let { Scene.fromFullSceneData(it) }
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "Failed to refresh scene %s before transcode fallback", tag.item.id)
+                            null
+                        }
+                    val newMediaItem =
+                        switchToTranscode(
+                            context = context,
+                            current = current,
+                            prefs = uiConfig.preferences.playbackPreferences,
+                            freshScene = freshScene,
+                            maxResolution = fallbackMaxRes,
+                        )
+                    if (newMediaItem != null) {
+                        Timber.d("Using new transcoding media item: ${(newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag).streamDecision}")
+                        applyRecoveryMediaItem(targetIndex, resumePos, newMediaItem, R.string.switching_to_transcode)
+                    } else {
+                        onFailed?.invoke()
+                    }
+                }
+            }
+
         StashExoPlayer.addListener(
             StashAnalyticsListener { audio, video ->
                 audioDecoder = audio
                 videoDecoder = video
+                val current = player.currentMediaItem
+                val tag = current?.localConfiguration?.tag as? PlaylistFragment.MediaItemTag
+                if (tag != null &&
+                    tag.item.id !in transcodeFallbackSceneIds &&
+                    shouldFallbackFromSoftwareDecoder(
+                        decoderName = video,
+                        videoWidth = tag.item.videoWidth,
+                        videoHeight = tag.item.videoHeight,
+                        decision = tag.streamDecision.transcodeDecision,
+                    )
+                ) {
+                    Timber.w(
+                        "4K software decoder %s detected on scene %s; switching to 1080p transcode",
+                        video,
+                        tag.item.id,
+                    )
+                    val currentIndex = player.currentMediaItemIndex
+                    val resumePos = player.currentPosition.takeIf { it > 0L } ?: savedStartPosition
+                    triggerTranscodeFallback(currentIndex, resumePos, current, tag, null)
+                }
             },
         )
         StashExoPlayer.addListener(
@@ -759,18 +916,6 @@ fun PlaybackPageContent(
                                 Toast.LENGTH_LONG,
                             ).show()
                     }
-                    val applyRecoveryMediaItem: (MediaItem, Int) -> Unit = { newMediaItem, toastRes ->
-                        val newTag =
-                            newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag
-                        Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
-                        viewModel.changeScene(newTag)
-                        player.replaceMediaItem(currentIndex, newMediaItem)
-                        player.prepare()
-                        if (resumePos != C.TIME_UNSET) {
-                            player.seekTo(resumePos)
-                        }
-                        player.play()
-                    }
 
                     when (error.errorCode) {
                         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
@@ -787,38 +932,7 @@ fun PlaybackPageContent(
                                 tag.item.id !in transcodeFallbackSceneIds &&
                                 tag.streamDecision.transcodeDecision == TranscodeDecision.DirectPlay
                             ) {
-                                transcodeFallbackSceneIds.add(tag.item.id)
-                                val fallbackMaxRes =
-                                    if ((tag.item.videoHeight ?: 0) > 1080) {
-                                        Resolution.RES_1080P
-                                    } else {
-                                        Resolution.UNSPECIFIED
-                                    }
-                                playbackScope.launch {
-                                    val freshScene =
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                QueryEngine(server).getScene(tag.item.id)
-                                            }?.let { Scene.fromFullSceneData(it) }
-                                        } catch (ex: Exception) {
-                                            Timber.w(ex, "Failed to refresh scene %s before transcode fallback", tag.item.id)
-                                            null
-                                        }
-                                    val newMediaItem =
-                                        switchToTranscode(
-                                            context = context,
-                                            current = current,
-                                            prefs = uiConfig.preferences.playbackPreferences,
-                                            freshScene = freshScene,
-                                            maxResolution = fallbackMaxRes,
-                                        )
-                                    if (newMediaItem != null) {
-                                        Timber.d("Using new transcoding media item: ${(newMediaItem.localConfiguration!!.tag as PlaylistFragment.MediaItemTag).streamDecision}")
-                                        applyRecoveryMediaItem(newMediaItem, R.string.switching_to_transcode)
-                                    } else {
-                                        showErrorToast()
-                                    }
-                                }
+                                triggerTranscodeFallback(currentIndex, resumePos, current, tag, showErrorToast)
                             } else {
                                 showErrorToast()
                             }
@@ -885,7 +999,7 @@ fun PlaybackPageContent(
                                                     setClippingConfiguration(current.clippingConfiguration)
                                                 }
                                             }
-                                        applyRecoveryMediaItem(newMediaItem, R.string.reloading_scene)
+                                        applyRecoveryMediaItem(currentIndex, resumePos, newMediaItem, R.string.reloading_scene)
                                     } else {
                                         showErrorToast()
                                     }
@@ -949,6 +1063,7 @@ fun PlaybackPageContent(
     val seekBarState = rememberSeekBarState(player, scope)
 
     val focusRequester = remember { FocusRequester() }
+    val videoZoomState = rememberVideoZoomState()
     LaunchedEffect(Unit) {
         focusRequester.tryRequestFocus()
     }
@@ -969,8 +1084,13 @@ fun PlaybackPageContent(
     Box(
         modifier
             .background(Color.Black)
-            .onKeyEvent(playbackKeyHandler::onKeyEvent)
-            .focusRequester(focusRequester)
+            .onKeyEvent {
+                if (!controllerViewState.controlsVisible && videoZoomState.onKeyEvent(it)) {
+                    true
+                } else {
+                    playbackKeyHandler.onKeyEvent(it)
+                }
+            }.focusRequester(focusRequester)
             .focusable(),
     ) {
         if (mobileTouchGesturesEnabled) {
@@ -987,17 +1107,20 @@ fun PlaybackPageContent(
                     ),
             )
         } else {
+            // SurfaceView can't be scaled by Compose, so switch to a TextureView only while zoomed
             PlayerSurface(
                 player = player,
-                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                surfaceType = if (videoZoomState.active) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                 modifier =
-                    scaledModifier.clickable(
-                        enabled = !isTvDevice,
-                        indication = null,
-                        interactionSource = null,
-                    ) {
-                        controllerViewState.toggleControls()
-                    },
+                    scaledModifier
+                        .videoZoom(videoZoomState)
+                        .clickable(
+                            enabled = !isTvDevice,
+                            indication = null,
+                            interactionSource = null,
+                        ) {
+                            controllerViewState.toggleControls()
+                        },
             )
         }
         if (presentationState.coverSurface) {
@@ -1033,6 +1156,24 @@ fun PlaybackPageContent(
                     ) {}
                 }
             }
+        }
+
+        if (videoZoomState.active && !controllerViewState.controlsVisible) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.zoom_video_hint,
+                        String.format(java.util.Locale.getDefault(), "%.1f×", videoZoomState.zoom),
+                    ),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 16.dp)
+                        .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
         }
 
         if (!controllerViewState.controlsVisible && subtitleIndex != null && skipIndicatorDuration == 0L) {
@@ -1092,6 +1233,10 @@ fun PlaybackPageContent(
                                 viewModel.incrementOCount(currentScene.item.id)
                             }
 
+                            PlaybackAction.ToggleNeedsUpscaling -> {
+                                viewModel.toggleNeedsUpscaling(currentScene.item.id)
+                            }
+
                             PlaybackAction.ShowDebug -> {
                                 showDebugInfo = !showDebugInfo
                             }
@@ -1127,6 +1272,71 @@ fun PlaybackPageContent(
                             PlaybackAction.ShowSceneDetails -> {
                                 showSceneDetails = true
                             }
+
+                            PlaybackAction.ToggleFavourite -> {
+                                viewModel.toggleFavourite(currentScene.item.id)
+                            }
+
+                            PlaybackAction.ZoomVideo -> {
+                                controllerViewState.hideControls()
+                                videoZoomState.enter()
+                            }
+
+                            PlaybackAction.GenerateSubtitles -> {
+                                val sceneId = currentScene.item.id
+                                launchGenerateSubtitles(
+                                    context = context,
+                                    server = server,
+                                    sceneId = sceneId,
+                                    sceneTitle = currentScene.item.title ?: sceneId,
+                                    onSceneMutated = {
+                                        // Reload the scene so the new subtitles show up in the player
+                                        playbackScope.launch(StashCoroutineExceptionHandler()) {
+                                            val current = player.currentMediaItem ?: return@launch
+                                            val tag =
+                                                current.localConfiguration?.tag as? PlaylistFragment.MediaItemTag
+                                                    ?: return@launch
+                                            if (tag.item.id != sceneId) return@launch
+                                            val fresh =
+                                                withContext(Dispatchers.IO) {
+                                                    QueryEngine(server).getScene(sceneId)
+                                                } ?: return@launch
+                                            val isClipped =
+                                                current.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET
+                                            val rawScene = Scene.fromFullSceneData(fresh)
+                                            val freshScene =
+                                                if (isClipped) {
+                                                    rawScene.copy(title = tag.item.title, subtitle = tag.item.subtitle)
+                                                } else {
+                                                    rawScene
+                                                }
+                                            val newTag = PlaylistFragment.MediaItemTag(freshScene, tag.streamDecision)
+                                            val newItem =
+                                                buildMediaItem(context, tag.streamDecision, freshScene) {
+                                                    setTag(newTag)
+                                                    if (isClipped) {
+                                                        setClippingConfiguration(current.clippingConfiguration)
+                                                    }
+                                                }
+                                            val index = player.currentMediaItemIndex
+                                            val position = player.currentPosition
+                                            val wasPlaying = player.isPlaying
+                                            viewModel.changeScene(newTag)
+                                            player.replaceMediaItem(index, newItem)
+                                            player.prepare()
+                                            player.seekTo(position)
+                                            if (wasPlaying) player.play()
+                                        }
+                                    },
+                                )
+                            }
+
+                            PlaybackAction.DeleteScene -> {
+                                playingBeforeDialog = player.isPlaying
+                                player.pause()
+                                controllerViewState.hideControls()
+                                showDeleteDialog = true
+                            }
                         }
                     },
                     onSeekBarChange = seekBarState::onValueChange,
@@ -1140,14 +1350,40 @@ fun PlaybackPageContent(
                     moreButtonOptions =
                         MoreButtonOptions(
                             buildMap {
+                                val canEditScene = uiConfig.readOnlyModeDisabled && !isMarkerPlaylist
+                                if (canEditScene) {
+                                    // Kept at the top: quick "review then delete" workflow
+                                    put(context.getString(R.string.delete_scene), PlaybackAction.DeleteScene)
+                                }
                                 if (markersEnabled) {
-                                    put("Create Marker", PlaybackAction.CreateMarker)
+                                    put("Create marker", PlaybackAction.CreateMarker)
+                                }
+                                if (canEditScene) {
+                                    put(
+                                        context.getString(
+                                            if (scene?.isFavourite == true) R.string.remove_favourite else R.string.add_favourite,
+                                        ),
+                                        PlaybackAction.ToggleFavourite,
+                                    )
+                                    put(
+                                        context.getString(
+                                            if (scene?.needsUpscaling == true) {
+                                                R.string.remove_from_upscale_queue
+                                            } else {
+                                                R.string.queue_for_upscaling
+                                            },
+                                        ),
+                                        PlaybackAction.ToggleNeedsUpscaling,
+                                    )
                                 }
                                 if (playlistPager != null && playlistPager.size > 1) {
-                                    put("Show Playlist", PlaybackAction.ShowPlaylist)
+                                    put("Show playlist", PlaybackAction.ShowPlaylist)
                                 }
                                 if (useVideoFilters) {
                                     put("Set video filters", PlaybackAction.ShowVideoFilterDialog)
+                                }
+                                if (!mobileTouchGesturesEnabled) {
+                                    put(context.getString(R.string.zoom_video), PlaybackAction.ZoomVideo)
                                 }
                                 put("Details", PlaybackAction.ShowSceneDetails)
                             },
@@ -1220,6 +1456,46 @@ fun PlaybackPageContent(
                 )
             }
         }
+        if (showDeleteDialog && currentScene != null) {
+            val deletingId = currentScene.item.id
+            val deletingTitle = scene?.titleOrFilename ?: currentScene.item.title ?: ""
+            val resumeAfterDialog = {
+                showDeleteDialog = false
+                if (playingBeforeDialog) player.play()
+            }
+            DeleteDialog(
+                onDismissRequest = resumeAfterDialog,
+                dataType = DataType.SCENE,
+                name = deletingTitle,
+                files = scene?.takeIf { it.id == deletingId }?.files?.map { it.videoFile.path }.orEmpty(),
+                onDeleteConfirm = { deleteFiles, deleteGenerated ->
+                    showDeleteDialog = false
+                    // Stop streaming the file before the server removes it
+                    player.stop()
+                    viewModel.deleteScene(
+                        sceneId = deletingId,
+                        sceneTitle = deletingTitle,
+                        deleteFiles = deleteFiles,
+                        deleteGenerated = deleteGenerated,
+                        onDeleted = {
+                            if (player.hasNextMediaItem()) {
+                                // Continue with the next item in the playlist
+                                player.seekToNextMediaItem()
+                                player.prepare()
+                                player.play()
+                            } else {
+                                navigationManager.goBack()
+                            }
+                        },
+                        onFailed = {
+                            player.prepare()
+                            if (playingBeforeDialog) player.play()
+                        },
+                    )
+                },
+            )
+        }
+
         AnimatedVisibility(showSceneDetails && scene != null) {
             LaunchedEffect(Unit) {
                 playingBeforeDialog = player.isPlaying

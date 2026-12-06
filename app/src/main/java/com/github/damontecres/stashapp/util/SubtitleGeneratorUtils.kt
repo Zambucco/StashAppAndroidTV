@@ -20,6 +20,28 @@ const val SUBTITLE_GEN_TASK_ENGLISH = "Generate English Subtitles"
 const val SUBTITLE_GEN_TASK_TRANSCRIBE = "Transcribe Original Language"
 const val SUBTITLE_GEN_MODE_TRANSLATE = "translate"
 const val SUBTITLE_GEN_MODE_TRANSCRIBE = "transcribe"
+const val SUBTITLE_GEN_AUTO_NEW_KEY = "auto_new_enabled"
+const val SUBTITLE_GEN_AUTO_NEW_PATH_KEY = "auto_new_path"
+const val SUBTITLE_GEN_DEFAULT_NEW_PATH = "/data/videos/(NEW)"
+
+fun parseAutoSubtitlesEnabled(pluginSettings: Map<String, Any?>?): Boolean {
+    val raw = pluginSettings?.get(SUBTITLE_GEN_AUTO_NEW_KEY) ?: return true
+    if (raw is Boolean) return raw
+    return raw.toString().trim().lowercase() !in setOf("false", "0", "no", "off")
+}
+
+fun buildAutoSubtitlesPluginSettings(
+    existingSettings: Map<String, Any?>,
+    enabled: Boolean,
+): Map<String, Any?> =
+    LinkedHashMap<String, Any?>(existingSettings).apply {
+        put(SUBTITLE_GEN_AUTO_NEW_KEY, enabled)
+    }
+
+fun extractAutoSubtitlesPath(pluginSettings: Map<String, Any?>?): String {
+    val raw = pluginSettings?.get(SUBTITLE_GEN_AUTO_NEW_PATH_KEY)?.toString()?.trim()
+    return raw?.takeIf { it.isNotEmpty() } ?: SUBTITLE_GEN_DEFAULT_NEW_PATH
+}
 
 private val subtitleJobScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 private val inFlightSubtitleSceneIds = ConcurrentHashMap.newKeySet<String>()

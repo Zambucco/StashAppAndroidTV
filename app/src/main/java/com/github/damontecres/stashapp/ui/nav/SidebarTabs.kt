@@ -17,6 +17,8 @@ enum class SidebarTab(
     GROUPS("GROUPS", DrawerPage.DataTypePage(DataType.GROUP)),
     MARKERS("MARKERS", DrawerPage.DataTypePage(DataType.MARKER)),
     IMAGES("IMAGES", DrawerPage.DataTypePage(DataType.IMAGE)),
+    DISCOVER("DISCOVER", DrawerPage.DiscoverPage),
+    BROWSE("BROWSE", DrawerPage.BrowsePage),
     UTILITIES("UTILITIES", DrawerPage.UtilitiesPage),
     SETTINGS("SETTINGS", DrawerPage.SettingPage, required = true),
     ;
@@ -28,15 +30,12 @@ enum class SidebarTab(
 
 val DEFAULT_SIDEBAR_TABS: List<SidebarTab> =
     listOf(
-        SidebarTab.SEARCH,
         SidebarTab.HOME,
+        SidebarTab.SEARCH,
         SidebarTab.SCENES,
-        SidebarTab.GALLERIES,
         SidebarTab.PERFORMERS,
-        SidebarTab.STUDIOS,
-        SidebarTab.TAGS,
-        SidebarTab.GROUPS,
-        SidebarTab.UTILITIES,
+        SidebarTab.DISCOVER,
+        SidebarTab.BROWSE,
         SidebarTab.SETTINGS,
     )
 

@@ -2,24 +2,41 @@ package com.github.damontecres.stashapp.ui.pages
 
 import android.content.Context
 import android.util.Log
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.apollographql.apollo.api.Optional
+import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashExoPlayer
 import com.github.damontecres.stashapp.api.fragment.FullMarkerData
 import com.github.damontecres.stashapp.api.fragment.StashData
@@ -30,6 +47,11 @@ import com.github.damontecres.stashapp.api.type.SceneFilterType
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.Scene
 import com.github.damontecres.stashapp.playback.CodecSupport
+import com.github.damontecres.stashapp.playback.ExternalPlayerConfig
+import com.github.damontecres.stashapp.playback.ExternalPlayerLauncher
+import com.github.damontecres.stashapp.playback.ExternalPlayerPrefsStore
+import com.github.damontecres.stashapp.playback.ExternalPlayerRouting
+import com.github.damontecres.stashapp.playback.InstalledVideoPlayer
 import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.playback.PlaylistFragment
 import com.github.damontecres.stashapp.playback.buildMediaItem
@@ -40,12 +62,15 @@ import com.github.damontecres.stashapp.suppliers.DataSupplierOverride
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FilterViewModel
+import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
+import com.github.damontecres.stashapp.ui.components.playback.ChooseExternalPlayerDialog
 import com.github.damontecres.stashapp.ui.components.playback.PlaybackPageContent
 import com.github.damontecres.stashapp.ui.util.OneTimeLaunchedEffect
 import com.github.damontecres.stashapp.util.AlphabetSearchUtils
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
+import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.SkipParams
 import com.github.damontecres.stashapp.util.StashServer
@@ -72,7 +97,8 @@ fun PlaybackPage(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
 
-    val playbackMode =
+    val requestedChooseMode = playbackMode == PlaybackMode.Choose
+    val resolvedPlaybackMode =
         remember(playbackMode, uiConfig) {
             if (uiConfig.preferences.playbackPreferences.playbackBackend == PlaybackBackend.MPV) {
                 PlaybackMode.ForcedDirectPlay
@@ -80,7 +106,36 @@ fun PlaybackPage(
                 playbackMode
             }
         }
+    val externalConfig = remember(context) { ExternalPlayerPrefsStore.load(context) }
+    val installedPlayers = remember(context) { ExternalPlayerLauncher.discoverInstalledPlayers(context) }
+    var fallbackToBuiltIn by rememberSaveable(sceneId) { mutableStateOf(false) }
+
     state?.let { state ->
+        val playbackScene = state.scene
+        val shouldUseExternal =
+            !fallbackToBuiltIn &&
+                requestedChooseMode &&
+                installedPlayers.isNotEmpty() &&
+                ExternalPlayerRouting.shouldUseExternalPlayer(
+                    mode = externalConfig.mode,
+                    width = playbackScene.videoWidth,
+                    height = playbackScene.videoHeight,
+                ) &&
+                !playbackScene.streamUrl.isNullOrBlank()
+
+        if (shouldUseExternal) {
+            ExternalPlayerPlaybackBridge(
+                server = server,
+                uiConfig = uiConfig,
+                scene = playbackScene,
+                startPosition = startPosition,
+                externalConfig = externalConfig,
+                installedPlayers = installedPlayers,
+                onFallbackToBuiltIn = { fallbackToBuiltIn = true },
+            )
+            return@let
+        }
+
         val player =
             remember {
                 val skipParams =
@@ -103,13 +158,12 @@ fun PlaybackPage(
                         playWhenReady = true
                     }
             }
-        val playbackScene = state.scene
         val decision =
-            remember(playbackScene, playbackMode) {
+            remember(playbackScene, resolvedPlaybackMode) {
                 getStreamDecision(
                     context,
                     playbackScene,
-                    playbackMode,
+                    resolvedPlaybackMode,
                     uiConfig.preferences.playbackPreferences.streamChoice,
                     uiConfig.preferences.playbackPreferences.transcodeAboveResolution,
                     CodecSupport.getSupportedCodecs(uiConfig.preferences.playbackPreferences),
@@ -138,6 +192,132 @@ fun PlaybackPage(
             startPosition = startPosition,
             onClickPlaylistItem = null,
             itemOnClick = itemOnClick,
+        )
+    }
+}
+
+@Composable
+private fun ExternalPlayerPlaybackBridge(
+    server: StashServer,
+    uiConfig: ComposeUiConfig,
+    scene: Scene,
+    startPosition: Long,
+    externalConfig: ExternalPlayerConfig,
+    installedPlayers: List<InstalledVideoPlayer>,
+    onFallbackToBuiltIn: () -> Unit,
+) {
+    val context = LocalContext.current
+    val navigationManager = LocalGlobalContext.current.navigationManager
+
+    val preferredPlayer =
+        remember(externalConfig, installedPlayers) {
+            ExternalPlayerLauncher.resolvePreferredPlayer(context, externalConfig, installedPlayers)
+        }
+    val decision =
+        remember(scene, uiConfig.preferences.playbackPreferences) {
+            getStreamDecision(
+                context,
+                scene,
+                PlaybackMode.Choose,
+                uiConfig.preferences.playbackPreferences.streamChoice,
+                uiConfig.preferences.playbackPreferences.transcodeAboveResolution,
+                CodecSupport.getSupportedCodecs(uiConfig.preferences.playbackPreferences),
+            )
+        }
+    var launchStartedAtMs by rememberSaveable(scene.id) { mutableLongStateOf(0L) }
+    var launchedAuto by rememberSaveable(scene.id) { mutableStateOf(false) }
+
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            ExternalPlayerLauncher.recordPlaybackResult(
+                server = server,
+                uiConfig = uiConfig,
+                sceneId = scene.id,
+                startedAtMs = launchStartedAtMs,
+                resultCode = result.resultCode,
+                resultData = result.data,
+                sceneDurationMs = scene.durationPosition,
+            )
+            navigationManager.goBack()
+        }
+
+    fun launchWithPlayer(target: InstalledVideoPlayer) {
+        val stream =
+            ExternalPlayerRouting.resolveExternalStream(
+                scene = scene,
+                decision = decision,
+                preferredStreamChoice = uiConfig.preferences.playbackPreferences.streamChoice,
+                targetPackage = target.packageName,
+            ) ?: return onFallbackToBuiltIn()
+        if (stream.isTranscoded) {
+            Toast
+                .makeText(
+                    context,
+                    "Exceeds TV 4K decoder — playing ${stream.label} in ${target.label}",
+                    Toast.LENGTH_LONG,
+                ).show()
+        }
+        val authUrl = ExternalPlayerRouting.buildExternalStreamUrl(stream.url, server.url, server.apiKey)
+        val intent =
+            ExternalPlayerLauncher.buildViewIntent(
+                streamUrl = authUrl,
+                title = scene.title,
+                startPositionMs = startPosition,
+                apiKey = server.apiKey,
+                targetPlayer = target,
+            )
+        try {
+            launchStartedAtMs = System.currentTimeMillis()
+            launcher.launch(intent)
+        } catch (ex: Exception) {
+            Log.w("PlaybackPage", "Failed launching external player ${target.packageName}", ex)
+            Toast
+                .makeText(
+                    context,
+                    context.getString(R.string.external_player_launch_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            onFallbackToBuiltIn()
+        }
+    }
+
+    if (preferredPlayer != null) {
+        LaunchedEffect(scene.id, preferredPlayer.packageName) {
+            if (!launchedAuto) {
+                launchedAuto = true
+                launchWithPlayer(preferredPlayer)
+            }
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(24.dp),
+        ) {
+            CircularProgress()
+            Text(
+                text = "Opening in ${preferredPlayer?.label ?: stringResource(R.string.external_player)}…",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+
+    if (preferredPlayer == null) {
+        ChooseExternalPlayerDialog(
+            sceneTitle = scene.title,
+            players = installedPlayers,
+            onSelectPlayer = { chosen -> launchWithPlayer(chosen) },
+            onUseBuiltIn = onFallbackToBuiltIn,
+            onDismissRequest = { navigationManager.goBack() },
         )
     }
 }

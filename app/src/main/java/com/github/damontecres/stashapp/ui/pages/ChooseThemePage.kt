@@ -24,19 +24,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,15 +66,12 @@ import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationListener
 import com.github.damontecres.stashapp.navigation.NavigationManager
-import com.github.damontecres.stashapp.presenters.ScenePresenter
 import com.github.damontecres.stashapp.ui.AppColorScheme
 import com.github.damontecres.stashapp.ui.AppTheme
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.cards.IconRowText
 import com.github.damontecres.stashapp.ui.cards.RootCard
-import com.github.damontecres.stashapp.ui.cards.dataTypeImageHeight
-import com.github.damontecres.stashapp.ui.cards.dataTypeImageWidth
 import com.github.damontecres.stashapp.ui.chooseColorScheme
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.Card
@@ -84,6 +87,7 @@ import com.github.damontecres.stashapp.ui.theme.STASH_UI_MIDNIGHT_THEME_NAME
 import com.github.damontecres.stashapp.ui.theme.StashUiHatchedBar
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.theme.ThemeBrandMark
+import com.github.damontecres.stashapp.ui.theme.ThemeCategory
 import com.github.damontecres.stashapp.ui.theme.ThemePreset
 import com.github.damontecres.stashapp.ui.theme.builtInThemePresets
 import com.github.damontecres.stashapp.ui.theme.resolveBuiltInTheme
@@ -120,6 +124,7 @@ fun ChooseThemePage(
             .ifBlank { STASH_UI_MIDNIGHT_THEME_NAME }
 
     var selectedName by remember { mutableStateOf(initialThemeName) }
+    var previewedName by remember { mutableStateOf(initialThemeName) }
     var previewAppScheme by remember {
         mutableStateOf(
             getTheme(
@@ -135,162 +140,234 @@ fun ChooseThemePage(
     var showDialog by remember { mutableStateOf(false) }
 
     val activeTokens = LocalAppDesignTokens.current
-    val activeBuiltIn = resolveBuiltInTheme(selectedName)
-    val previewTitle = activeBuiltIn?.preset?.displayName ?: selectedName
-    val previewSubtitle =
-        activeBuiltIn?.preset?.subtitle ?: "Custom Stash tag theme"
+    val selectedBuiltIn = resolveBuiltInTheme(selectedName)
+    val selectedTitle = selectedBuiltIn?.preset?.displayName ?: selectedName
+    val selectedSubtitle =
+        selectedBuiltIn?.preset?.subtitle ?: "Custom Stash tag theme"
+    val previewedBuiltIn = resolveBuiltInTheme(previewedName)
+    val previewTitle = previewedBuiltIn?.preset?.displayName ?: previewedName
+    val headerStatusText =
+        if (previewedName.equals(selectedName, ignoreCase = true)) {
+            "Selected: $selectedTitle — $selectedSubtitle"
+        } else {
+            "Selected: $selectedTitle  •  Previewing: $previewTitle"
+        }
 
-    LazyColumn(
+    val stashUiThemes =
+        remember(builtInThemes) {
+            builtInThemes.filter { it.preset.category == ThemeCategory.STASH_UI }
+        }
+    val streamingThemes =
+        remember(builtInThemes) {
+            builtInThemes.filter { it.preset.category == ThemeCategory.STREAMING }
+        }
+    val initialFocusThemeId =
+        remember(builtInThemes, initialThemeName) {
+            resolveBuiltInTheme(initialThemeName)?.preset?.id ?: stashUiThemes.firstOrNull()?.preset?.id
+        }
+    val initialFocusRequester = remember { FocusRequester() }
+    val applyButtonFocusRequester = remember { FocusRequester() }
+    val applySelectedTheme: () -> Unit = {
+        scope.launch(StashCoroutineExceptionHandler()) {
+            context.preferences.updateData {
+                it.updateInterfacePreferences {
+                    theme = selectedName
+                }
+            }
+            onChooseTheme.invoke(selectedName)
+            navigationManager.goToMain()
+        }
+    }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { initialFocusRequester.requestFocus() }
+    }
+
+    Column(
         modifier =
             modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .themeAmbientBackground(activeTokens),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Header + Primary Save CTA
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "Appearance & themes",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = "$previewTitle — $previewSubtitle",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                PrimaryActionButton(
-                    onClick = {
-                        scope.launch(StashCoroutineExceptionHandler()) {
-                            context.preferences.updateData {
-                                it.updateInterfacePreferences {
-                                    theme = selectedName
-                                }
-                            }
-                            onChooseTheme.invoke(selectedName)
-                            navigationManager.goToMain()
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = "Save & apply",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-            }
-        }
-
-        // Built-in Themes Carousel
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Built-in themes",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                ) {
-                    items(builtInThemes, key = { it.preset.id }) { def ->
-                        val isSelected =
-                            selectedName.equals(def.preset.id, ignoreCase = true) ||
-                                (def.preset == ThemePreset.STASH_UI_MIDNIGHT && selectedName.equals("default", ignoreCase = true))
-                        BuiltInThemeSwatchCard(
-                            definition = def,
-                            isSelected = isSelected,
-                            onSelect = {
-                                selectedName = def.preset.id
-                                previewAppScheme =
-                                    chooseColorScheme(
-                                        themeStyle,
-                                        isSystemInDark,
-                                        def.colorSchemeSet,
-                                    )
-                            },
-                        )
-                    }
-                }
-            }
-        }
-
-        // Live Interactive Theme Preview Stage
-        item {
-            ThemeLivePreviewStage(
-                previewAppScheme = previewAppScheme,
-                uiConfig = uiConfig,
+        // Pinned Compact Header
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "Appearance & themes",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = headerStatusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        // Custom JSON Themes
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Custom tag themes",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+        // Pinned Live Interactive Theme Preview Stage at Top (includes Apply button)
+        Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+            ThemeLivePreviewStage(
+                previewAppScheme = previewAppScheme,
+                uiConfig = uiConfig,
+                applyLabel = "Apply $selectedTitle",
+                applyFocusRequester = applyButtonFocusRequester,
+                onApplyFocus = {
+                    previewedName = selectedName
+                    previewAppScheme =
+                        getTheme(
+                            context = context,
+                            themeStyle = themeStyle,
+                            themeName = selectedName,
+                            isSystemInDarkTheme = isSystemInDark,
+                        )
+                },
+                onApplyClick = applySelectedTheme,
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Scrollable Theme Carousels
+        LazyColumn(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Stash UI Themes Carousel
+            item {
+                BuiltInThemeRow(
+                    title = "${ThemeCategory.STASH_UI.label} (${stashUiThemes.size})",
+                    themes = stashUiThemes,
+                    selectedName = selectedName,
+                    initialFocusThemeId = initialFocusThemeId,
+                    initialFocusRequester = initialFocusRequester,
+                    onPreview = { def ->
+                        previewedName = def.preset.id
+                        previewAppScheme =
+                            chooseColorScheme(
+                                themeStyle,
+                                isSystemInDark,
+                                def.colorSchemeSet,
+                            )
+                    },
+                    onSelect = { def ->
+                        selectedName = def.preset.id
+                        previewedName = def.preset.id
+                        previewAppScheme =
+                            chooseColorScheme(
+                                themeStyle,
+                                isSystemInDark,
+                                def.colorSchemeSet,
+                            )
+                        runCatching { applyButtonFocusRequester.requestFocus() }
+                    },
                 )
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item {
-                        Button(
-                            onClick = { showDialog = true },
-                        ) {
-                            Text(
-                                text = "Import from Stash tag",
-                                style = MaterialTheme.typography.labelLarge,
+            }
+
+            // Streaming & Media Themes Carousel
+            item {
+                BuiltInThemeRow(
+                    title = "${ThemeCategory.STREAMING.label} (${streamingThemes.size})",
+                    themes = streamingThemes,
+                    selectedName = selectedName,
+                    initialFocusThemeId = initialFocusThemeId,
+                    initialFocusRequester = initialFocusRequester,
+                    onPreview = { def ->
+                        previewedName = def.preset.id
+                        previewAppScheme =
+                            chooseColorScheme(
+                                themeStyle,
+                                isSystemInDark,
+                                def.colorSchemeSet,
+                            )
+                    },
+                    onSelect = { def ->
+                        selectedName = def.preset.id
+                        previewedName = def.preset.id
+                        previewAppScheme =
+                            chooseColorScheme(
+                                themeStyle,
+                                isSystemInDark,
+                                def.colorSchemeSet,
+                            )
+                        runCatching { applyButtonFocusRequester.requestFocus() }
+                    },
+                )
+            }
+
+            // Custom JSON Themes
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Custom tag themes",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item {
+                            Button(
+                                onClick = { showDialog = true },
+                            ) {
+                                Text(
+                                    text = "Import from Stash tag",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                        items(customThemes, key = { it }) { themeName ->
+                            val isSelected = selectedName == themeName
+                            FilterChipButton(
+                                label = themeName,
+                                selected = isSelected,
+                                modifier =
+                                    Modifier.onFocusChanged {
+                                        if (it.isFocused) {
+                                            previewedName = themeName
+                                            previewAppScheme =
+                                                chooseColorScheme(
+                                                    themeStyle,
+                                                    isSystemInDark,
+                                                    readThemeJson(context, themeName),
+                                                )
+                                        }
+                                    },
+                                onClick = {
+                                    selectedName = themeName
+                                    previewedName = themeName
+                                    val theme = readThemeJson(context, themeName)
+                                    previewAppScheme =
+                                        chooseColorScheme(
+                                            themeStyle,
+                                            isSystemInDark,
+                                            theme,
+                                        )
+                                    runCatching { applyButtonFocusRequester.requestFocus() }
+                                },
                             )
                         }
                     }
-                    items(customThemes, key = { it }) { themeName ->
-                        val isSelected = selectedName == themeName
-                        FilterChipButton(
-                            label = themeName,
-                            selected = isSelected,
-                            onClick = {
-                                selectedName = themeName
-                                val theme = readThemeJson(context, themeName)
-                                previewAppScheme =
-                                    chooseColorScheme(
-                                        themeStyle,
-                                        isSystemInDark,
-                                        theme,
-                                    )
-                            },
+                    if (customThemes.isNotEmpty()) {
+                        Text(
+                            text = "Tip: Long-press a custom theme in the legacy picker or overwrite by re-importing its tag.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                if (customThemes.isNotEmpty()) {
-                    Text(
-                        text = "Tip: Long-press a custom theme in the legacy picker or overwrite by re-importing its tag.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
@@ -332,6 +409,7 @@ fun ChooseThemePage(
                     return@SearchForDialog
                 }
                 selectedName = item.name
+                previewedName = item.name
                 previewAppScheme =
                     chooseColorScheme(
                         themeStyle,
@@ -339,6 +417,7 @@ fun ChooseThemePage(
                         colorSchemeSet,
                     )
                 customThemes = getThemes(context)
+                runCatching { applyButtonFocusRequester.requestFocus() }
             } else {
                 Toast
                     .makeText(context, "Tag description is empty.", Toast.LENGTH_SHORT)
@@ -352,9 +431,58 @@ fun ChooseThemePage(
 }
 
 @Composable
+private fun BuiltInThemeRow(
+    title: String,
+    themes: List<BuiltInThemeDefinition>,
+    selectedName: String,
+    initialFocusThemeId: String? = null,
+    initialFocusRequester: FocusRequester? = null,
+    onPreview: (BuiltInThemeDefinition) -> Unit,
+    onSelect: (BuiltInThemeDefinition) -> Unit,
+) {
+    val initialIndex =
+        remember(themes) {
+            themes
+                .indexOfFirst {
+                    selectedName.equals(it.preset.id, ignoreCase = true) ||
+                        (it.preset == ThemePreset.STASH_UI_MIDNIGHT && selectedName.equals("default", ignoreCase = true))
+                }.coerceAtLeast(0)
+        }
+    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        LazyRow(
+            state = rowState,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 2.dp),
+        ) {
+            items(themes, key = { it.preset.id }) { def ->
+                val isSelected =
+                    selectedName.equals(def.preset.id, ignoreCase = true) ||
+                        (def.preset == ThemePreset.STASH_UI_MIDNIGHT && selectedName.equals("default", ignoreCase = true))
+                BuiltInThemeSwatchCard(
+                    definition = def,
+                    isSelected = isSelected,
+                    focusRequester = if (def.preset.id == initialFocusThemeId) initialFocusRequester else null,
+                    onPreview = { onPreview(def) },
+                    onSelect = { onSelect(def) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun BuiltInThemeSwatchCard(
     definition: BuiltInThemeDefinition,
     isSelected: Boolean,
+    focusRequester: FocusRequester? = null,
+    onPreview: () -> Unit,
     onSelect: () -> Unit,
 ) {
     val tokens = LocalAppDesignTokens.current
@@ -363,10 +491,16 @@ private fun BuiltInThemeSwatchCard(
         onClick = onSelect,
         modifier =
             Modifier
-                .width(230.dp)
-                .onFocusChanged {
+                .width(196.dp)
+                .then(
+                    if (focusRequester != null) {
+                        Modifier.focusRequester(focusRequester)
+                    } else {
+                        Modifier
+                    },
+                ).onFocusChanged {
                     if (it.isFocused) {
-                        onSelect()
+                        onPreview()
                     }
                 },
         shape = CardDefaults.shape(shape = cardShape),
@@ -396,20 +530,20 @@ private fun BuiltInThemeSwatchCard(
             ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     definition.swatchColors.forEach { swatch ->
                         Box(
                             modifier =
                                 Modifier
-                                    .size(18.dp)
+                                    .size(14.dp)
                                     .clip(CircleShape)
                                     .background(swatch)
                                     .border(1.dp, Color(0x44FFFFFF), CircleShape),
@@ -421,14 +555,14 @@ private fun BuiltInThemeSwatchCard(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
                         tint = tokens.accent,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = definition.preset.displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -437,7 +571,7 @@ private fun BuiltInThemeSwatchCard(
                     text = definition.preset.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -449,14 +583,22 @@ private fun BuiltInThemeSwatchCard(
 private fun ThemeLivePreviewStage(
     previewAppScheme: AppColorScheme,
     uiConfig: ComposeUiConfig,
+    applyLabel: String,
+    applyFocusRequester: FocusRequester,
+    onApplyFocus: () -> Unit,
+    onApplyClick: () -> Unit,
 ) {
     AppTheme(colorScheme = previewAppScheme) {
         val tokens = LocalAppDesignTokens.current
         val stageShape = RoundedCornerShape(tokens.dialogCornerRadius)
+        val columnScale = (5f / uiConfig.cardSettings.columns.toFloat().coerceAtLeast(1f)).coerceAtLeast(0.5f)
+        val previewImageWidth = 178.dp / columnScale
+        val previewImageHeight = 100.dp / columnScale
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .height(204.dp)
                     .background(MaterialTheme.colorScheme.background, stageShape)
                     .clip(stageShape)
                     .themeAmbientBackground(tokens)
@@ -466,14 +608,15 @@ private fun ThemeLivePreviewStage(
             Column(
                 modifier =
                     Modifier
-                        .width(190.dp)
+                        .width(164.dp)
+                        .fillMaxHeight()
                         .background(tokens.drawerBackground)
-                        .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ThemeBrandMark(
                     tokens = tokens,
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
                 PreviewNavItem(label = "Home", selected = true)
                 PreviewNavItem(label = "Scenes", selected = false)
@@ -486,7 +629,7 @@ private fun ThemeLivePreviewStage(
                 modifier =
                     Modifier
                         .width(1.dp)
-                        .height(270.dp)
+                        .fillMaxHeight()
                         .background(tokens.drawerDivider),
             )
 
@@ -495,8 +638,9 @@ private fun ThemeLivePreviewStage(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .padding(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        .fillMaxHeight()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val dataTypeMap =
@@ -512,6 +656,7 @@ private fun ThemeLivePreviewStage(
                     item = "",
                     onClick = {},
                     title = AnnotatedString("Midnight Cinema Showcase"),
+                    modifier = Modifier.focusProperties { canFocus = false },
                     imageContent = {
                         Box(
                             modifier =
@@ -577,8 +722,8 @@ private fun ThemeLivePreviewStage(
                         )
                     },
                     uiConfig = uiConfig,
-                    imageWidth = dataTypeImageWidth(DataType.SCENE).dp / 1.6f,
-                    imageHeight = dataTypeImageHeight(DataType.SCENE).dp / 1.6f,
+                    imageWidth = previewImageWidth,
+                    imageHeight = previewImageHeight,
                     longClicker = { _: Any, _ -> },
                     getFilterAndPosition = null,
                     imageOverlay = {
@@ -640,27 +785,65 @@ private fun ThemeLivePreviewStage(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = tokens.preset.displayName,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = tokens.preset.subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChipButton(label = "All", selected = true, onClick = {})
-                        FilterChipButton(label = "Unwatched", selected = false, onClick = {})
+                        FilterChipButton(
+                            label = "All",
+                            selected = true,
+                            onClick = {},
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        )
+                        FilterChipButton(
+                            label = "Unwatched",
+                            selected = false,
+                            onClick = {},
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryActionButton(onClick = {}) {
-                            Text(text = "Play scene", style = MaterialTheme.typography.titleSmall)
+                        PrimaryActionButton(
+                            onClick = onApplyClick,
+                            modifier =
+                                Modifier
+                                    .focusRequester(applyFocusRequester)
+                                    .onFocusChanged {
+                                        if (it.isFocused) {
+                                            onApplyFocus()
+                                        }
+                                    },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                text = applyLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Button(onClick = {}) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        ) {
                             Text(text = "More", style = MaterialTheme.typography.titleSmall)
                         }
                     }
@@ -690,7 +873,7 @@ private fun PreviewNavItem(
             Modifier
                 .fillMaxWidth()
                 .then(bgModifier)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

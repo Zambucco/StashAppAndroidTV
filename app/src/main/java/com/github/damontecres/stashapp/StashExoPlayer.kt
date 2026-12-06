@@ -8,6 +8,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -23,6 +24,7 @@ import com.github.damontecres.stashapp.proto.PlaybackHttpClient
 import com.github.damontecres.stashapp.proto.PlaybackPreferences
 import com.github.damontecres.stashapp.proto.copy
 import com.github.damontecres.stashapp.util.Constants
+import com.github.damontecres.stashapp.util.DiscoverPreviewResolver
 import com.github.damontecres.stashapp.util.SkipParams
 import com.github.damontecres.stashapp.util.StashClient
 import com.github.damontecres.stashapp.util.StashServer
@@ -45,6 +47,69 @@ class StashExoPlayer private constructor() {
 
         @Volatile
         private var playbackPreferences: PlaybackPreferences? = null
+
+        @Volatile
+        private var externalPreviewInstance: ExoPlayer? = null
+
+        @OptIn(UnstableApi::class)
+        fun getInstanceForExternalPreview(context: Context): ExoPlayer {
+            externalPreviewInstance?.let { existing ->
+                if (!existing.isReleased) return existing
+            }
+            return synchronized(this) {
+                externalPreviewInstance?.takeIf { !it.isReleased } ?: run {
+                    val dataSourceFactory =
+                        DefaultHttpDataSource
+                            .Factory()
+                            .setConnectTimeoutMs(8_000)
+                            .setReadTimeoutMs(15_000)
+                            .setAllowCrossProtocolRedirects(true)
+                            .setUserAgent(DiscoverPreviewResolver.BROWSER_USER_AGENT)
+                    val loadControl =
+                        DefaultLoadControl
+                            .Builder()
+                            .setBufferDurationsMs(
+                                3_000,
+                                10_000,
+                                500,
+                                1_500,
+                            ).setTargetBufferBytes(12 * 1024 * 1024)
+                            .setPrioritizeTimeOverSizeThresholds(false)
+                            .build()
+                    val trackSelector = DefaultTrackSelector(context)
+                    ExoPlayer
+                        .Builder(context.applicationContext)
+                        .setLoadControl(loadControl)
+                        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+                        .setRenderersFactory(
+                            DefaultRenderersFactory(context.applicationContext)
+                                .setEnableDecoderFallback(true)
+                                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
+                        ).setTrackSelector(trackSelector)
+                        .build()
+                        .apply {
+                            repeatMode = Player.REPEAT_MODE_ONE
+                            playWhenReady = true
+                            volume = 0f
+                            externalPreviewInstance = this
+                        }
+                }
+            }
+        }
+
+        @OptIn(UnstableApi::class)
+        fun releaseExternalPreviewPlayer() {
+            synchronized(this) {
+                externalPreviewInstance?.let { player ->
+                    player.stop()
+                    player.clearMediaItems()
+                    if (!player.isReleased) {
+                        player.release()
+                    }
+                    externalPreviewInstance = null
+                }
+            }
+        }
 
         @OptIn(UnstableApi::class)
         fun getInstanceForCard(
@@ -94,6 +159,7 @@ class StashExoPlayer private constructor() {
             server: StashServer,
             playbackPreferences: PlaybackPreferences,
         ): Player {
+            releaseExternalPreviewPlayer()
             releasePlayer()
             Timber.i("backend=%s", playbackPreferences.playbackBackend)
             val skipParams =
@@ -123,8 +189,8 @@ class StashExoPlayer private constructor() {
                         else -> {
                             DefaultHttpDataSource
                                 .Factory()
-                                .setConnectTimeoutMs(5_000)
-                                .setReadTimeoutMs(30_000)
+                                .setConnectTimeoutMs(10_000)
+                                .setReadTimeoutMs(60_000)
                                 .setUserAgent(StashClient.createUserAgent(context))
                                 .apply {
                                     if (server.apiKey.isNotNullOrBlank()) {
@@ -169,7 +235,7 @@ class StashExoPlayer private constructor() {
                         .setAudioOffloadPreferences(
                             TrackSelectionParameters.AudioOffloadPreferences
                                 .Builder()
-                                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED)
                                 .build(),
                         ).build()
                 val extractorsFactory =
@@ -180,19 +246,18 @@ class StashExoPlayer private constructor() {
                     }
                 ExoPlayer
                     .Builder(context)
-//                .setLoadControl(
-//                    DefaultLoadControl
-//                        .Builder()
-//                        .setBufferDurationsMs(
-//                            5_000,
-//                            30_000,
-//                            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-//                            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
-//                        ).setTargetBufferBytes(64_000_000)
-//                        .setPrioritizeTimeOverSizeThresholds(false)
-//                        .build(),
-//                )
-                    .setMediaSourceFactory(
+                    .setLoadControl(
+                        DefaultLoadControl
+                            .Builder()
+                            .setBufferDurationsMs(
+                                10_000,
+                                25_000,
+                                1_500,
+                                3_000,
+                            ).setTargetBufferBytes(48 * 1024 * 1024)
+                            .setPrioritizeTimeOverSizeThresholds(false)
+                            .build(),
+                    ).setMediaSourceFactory(
                         DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory),
                     ).setRenderersFactory(
                         DefaultRenderersFactory(context)
@@ -212,6 +277,7 @@ class StashExoPlayer private constructor() {
 
         @OptIn(UnstableApi::class)
         fun releasePlayer() {
+            releaseExternalPreviewPlayer()
             if (instance != null) {
                 synchronized(this) {
                     // synchronized to avoid concurrency problem

@@ -32,6 +32,7 @@ import com.github.damontecres.stashapp.api.GetTagQuery
 import com.github.damontecres.stashapp.api.GetVideoSceneQuery
 import com.github.damontecres.stashapp.api.LibraryPathsQuery
 import com.github.damontecres.stashapp.api.ListDirectoryQuery
+import com.github.damontecres.stashapp.api.PluginConfigurationQuery
 import com.github.damontecres.stashapp.api.PluginTasksQuery
 import com.github.damontecres.stashapp.api.fragment.ExtraImageData
 import com.github.damontecres.stashapp.api.fragment.FullMarkerData
@@ -476,6 +477,27 @@ class QueryEngine(
     suspend fun getPluginTasks(): List<PluginTasksQuery.PluginTask> {
         val query = PluginTasksQuery()
         return executeQuery(query).data?.pluginTasks.orEmpty()
+    }
+
+    data class PluginConfigState(
+        val installed: Boolean,
+        val settings: Map<String, Any?>,
+    )
+
+    suspend fun getPluginConfigState(pluginId: String): PluginConfigState {
+        val data = executeQuery(PluginConfigurationQuery(include = listOf(pluginId))).data
+        val installed = data?.plugins?.any { it.id == pluginId } == true
+        val allPlugins = data?.configuration?.plugins as? Map<*, *>
+        val rawSettings = allPlugins?.get(pluginId) as? Map<*, *>
+        val settings =
+            buildMap {
+                rawSettings?.forEach { (k, v) ->
+                    if (k is String) {
+                        put(k, v)
+                    }
+                }
+            }
+        return PluginConfigState(installed = installed, settings = settings)
     }
 
     suspend fun getJob(jobId: String): StashJob? {

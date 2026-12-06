@@ -3,16 +3,22 @@ package com.github.damontecres.stashapp.ui.components.filter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -24,6 +30,7 @@ import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.EditTextBox
+import com.github.damontecres.stashapp.ui.tryRequestFocus
 
 @Composable
 fun InputTextDialog(
@@ -31,7 +38,11 @@ fun InputTextDialog(
     action: InputTextAction,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember { mutableStateOf(action.value ?: "") }
+    var text by remember(action) { mutableStateOf(action.value ?: "") }
+    val textFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(action) {
+        textFocusRequester.tryRequestFocus()
+    }
     Dialog(
         onDismissRequest = onDismissRequest,
         properties =
@@ -46,6 +57,7 @@ fun InputTextDialog(
         LazyColumn(
             modifier =
                 modifier
+                    .widthIn(min = 380.dp, max = 560.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
                         shape = RoundedCornerShape(16.dp),
@@ -61,14 +73,20 @@ fun InputTextDialog(
             }
             item {
                 EditTextBox(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(textFocusRequester),
                     value = text,
                     onValueChange = { text = it },
                     isInputValid = action.isValid,
                     keyboardActions =
                         KeyboardActions(
                             onGo = {
-                                action.onSubmit.invoke(text)
-                                onDismissRequest.invoke()
+                                if (action.isValid.invoke(text)) {
+                                    action.onSubmit.invoke(text)
+                                    onDismissRequest.invoke()
+                                }
                             },
                         ),
                     keyboardOptions =
@@ -79,14 +97,23 @@ fun InputTextDialog(
                 )
             }
             item {
-                Button(
-                    enabled = action.isValid.invoke(text),
-                    onClick = {
-                        action.onSubmit.invoke(text)
-                        onDismissRequest.invoke()
-                    },
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(text = stringResource(R.string.stashapp_actions_submit))
+                    Button(
+                        onClick = onDismissRequest,
+                    ) {
+                        Text(text = stringResource(R.string.stashapp_actions_cancel))
+                    }
+                    Button(
+                        enabled = action.isValid.invoke(text),
+                        onClick = {
+                            action.onSubmit.invoke(text)
+                            onDismissRequest.invoke()
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.stashapp_actions_submit))
+                    }
                 }
             }
         }

@@ -35,6 +35,7 @@ object StashPreferencesSerializer : Serializer<StashPreferences> {
                         .apply {
                             useComposeUi = StashPreference.UseNewUI.defaultValue
                             cardSize = StashPreference.CardSize.defaultValue
+                            homeCardSize = StashPreference.HomeCardSize.defaultValue
                             playVideoPreviews = StashPreference.PlayVideoPreviews.defaultValue
                             rememberSelectedTab = StashPreference.RememberTab.defaultValue
                             cardPreviewDelayMs =

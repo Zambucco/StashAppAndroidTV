@@ -48,6 +48,24 @@ sealed interface DrawerPage : Parcelable {
     }
 
     @Parcelize
+    data object DiscoverPage : DrawerPage {
+        @IgnoredOnParcel
+        override val iconString = R.string.fa_film
+
+        @IgnoredOnParcel
+        override val name = R.string.discover
+    }
+
+    @Parcelize
+    data object BrowsePage : DrawerPage {
+        @IgnoredOnParcel
+        override val iconString = R.string.fa_bars
+
+        @IgnoredOnParcel
+        override val name = R.string.browse
+    }
+
+    @Parcelize
     data class DataTypePage(
         val dataType: DataType,
     ) : DrawerPage {

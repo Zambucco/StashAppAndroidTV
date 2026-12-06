@@ -79,7 +79,15 @@ fun buildMediaItem(
     val resolvedTranscodeKey =
         when (val decision = streamDecision.transcodeDecision) {
             TranscodeDecision.Transcode -> {
-                resolveTranscodeStreamKey(scene.streams, streamDecision.streamChoice.label)
+                val maxRes =
+                    if (!streamDecision.videoSupported &&
+                        ((scene.videoHeight ?: 0) >= 2160 || (scene.videoWidth ?: 0) >= 3840)
+                    ) {
+                        Resolution.RES_1080P
+                    } else {
+                        Resolution.UNSPECIFIED
+                    }
+                resolveTranscodeStreamKey(scene.streams, streamDecision.streamChoice.label, maxRes)
             }
 
             is TranscodeDecision.ForcedTranscode -> {
@@ -625,6 +633,18 @@ fun resolveTranscodeStreamKey(
     }
 
     return transcodeStreams.keys.firstOrNull()
+}
+
+fun shouldFallbackFromSoftwareDecoder(
+    decoderName: String?,
+    videoWidth: Int?,
+    videoHeight: Int?,
+    decision: TranscodeDecision?,
+): Boolean {
+    if (decoderName.isNullOrBlank()) return false
+    if (decision != TranscodeDecision.DirectPlay) return false
+    if (!CodecSupport.isSoftwareCodecName(decoderName)) return false
+    return maxOf(videoWidth ?: 0, videoHeight ?: 0) > 1920
 }
 
 fun switchToTranscode(

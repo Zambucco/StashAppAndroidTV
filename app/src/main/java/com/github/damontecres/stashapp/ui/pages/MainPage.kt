@@ -2,12 +2,14 @@ package com.github.damontecres.stashapp.ui.pages
 
 import android.content.Context
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,8 +29,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -35,8 +41,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +55,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
@@ -63,6 +72,7 @@ import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
+import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.FilterAndPosition
 import com.github.damontecres.stashapp.proto.StashPreferences
 import com.github.damontecres.stashapp.proto.UpdatePreferences
@@ -70,16 +80,18 @@ import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.cards.StashCard
 import com.github.damontecres.stashapp.ui.cards.ViewAllCard
+import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.RegisterScrollToTop
 import com.github.damontecres.stashapp.ui.components.RowColumn
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.main.MainPageHeader
+import com.github.damontecres.stashapp.ui.components.shouldScrollGridToTopOnBack
 import com.github.damontecres.stashapp.ui.isPlayKeyUp
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.CrossFadeFactory
-import com.github.damontecres.stashapp.ui.util.OneTimeLaunchedEffect
 import com.github.damontecres.stashapp.ui.util.getPlayDestinationForItem
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.util.FilterParser
@@ -93,48 +105,125 @@ import com.github.damontecres.stashapp.util.getCaseInsensitive
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.launchDefault
 import com.github.damontecres.stashapp.util.launchIO
+import com.github.damontecres.stashapp.util.resolveHomeCardColumns
 import com.github.damontecres.stashapp.views.formatBytes
 import com.github.damontecres.stashapp.views.formatNumber
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "MainPage"
 
+object MainPageStartupUtils {
+    /**
+     * Incremented whenever the home screen rows (frontPageContent) are changed from within the app,
+     * so the home page knows to reload its rows.
+     */
+    var frontPageVersion by mutableIntStateOf(0)
+
+    fun shouldStartInit(
+        force: Boolean,
+        sameServer: Boolean,
+        hasRows: Boolean,
+        isJobActive: Boolean,
+    ): Boolean = force || !sameServer || (!hasRows && !isJobActive)
+
+    fun defaultFrontPageContent(): List<Map<String, Any>> =
+        listOf(
+            mapOf(
+                "__typename" to "CustomFilter",
+                "message" to
+                    mapOf(
+                        "id" to "recently_added_objects",
+                        "values" to mapOf("objects" to "Scenes"),
+                    ),
+                "sortBy" to "created_at",
+                "direction" to "DESC",
+                "mode" to "SCENES",
+            ),
+            mapOf(
+                "__typename" to "CustomFilter",
+                "message" to
+                    mapOf(
+                        "id" to "recently_released_objects",
+                        "values" to mapOf("objects" to "Scenes"),
+                    ),
+                "sortBy" to "date",
+                "direction" to "DESC",
+                "mode" to "SCENES",
+            ),
+        )
+}
+
 class MainPageViewModel : ViewModel() {
     private lateinit var server: StashServer
     private var loadJob: Job? = null
     private var statsJob: Job? = null
+    private var loadedFrontPageVersion: Int? = null
 
     val frontPageRows = mutableStateListOf<FrontPageParser.FrontPageRow.Success>()
+
+    var isLoading by mutableStateOf(true)
+        private set
+
+    var loadError by mutableStateOf<String?>(null)
+        private set
 
     private val _serverStats = MutableLiveData<StatisticsQuery.Stats?>()
     val serverStats: LiveData<StatisticsQuery.Stats?> = _serverStats
 
+    @Suppress("UNCHECKED_CAST")
     fun init(
         context: Context,
         server: StashServer,
         prefs: StashPreferences,
         force: Boolean = false,
     ) {
-        if (!force && this::server.isInitialized && this.server == server && frontPageRows.isNotEmpty()) {
+        val sameServer = this::server.isInitialized && this.server == server
+        val currentVersion = MainPageStartupUtils.frontPageVersion
+        val reload = force || (loadedFrontPageVersion != null && loadedFrontPageVersion != currentVersion)
+        if (!MainPageStartupUtils.shouldStartInit(
+                force = reload,
+                sameServer = sameServer,
+                hasRows = frontPageRows.isNotEmpty(),
+                isJobActive = loadJob?.isActive == true,
+            )
+        ) {
             return
         }
+        loadedFrontPageVersion = currentVersion
         this.server = server
         loadJob?.cancel()
-        if (force) {
+        if (reload || !sameServer) {
             frontPageRows.clear()
+        }
+        isLoading = true
+        loadError = null
+        if (_serverStats.value == null || reload || !sameServer) {
+            updateStatistics()
         }
         loadJob =
             viewModelScope.launchDefault(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
-                val queryEngine = QueryEngine(server)
-                val filterParser = FilterParser(server.version)
-                val frontPageContent =
-                    server.serverPreferences.uiConfiguration?.getCaseInsensitive("frontPageContent") as List<Map<String, *>>?
-                if (frontPageContent != null) {
+                try {
+                    if (server.serverPreferences.uiConfiguration == null) {
+                        withContext(Dispatchers.IO) {
+                            server.updateServerPrefs()
+                        }
+                    }
+                    val queryEngine = QueryEngine(server)
+                    val filterParser = FilterParser(server.version)
+                    val configuredRows =
+                        server.serverPreferences.uiConfiguration
+                            ?.getCaseInsensitive("frontPageContent") as? List<Map<String, *>>
+                    val frontPageContent =
+                        configuredRows
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: MainPageStartupUtils.defaultFrontPageContent()
                     Log.d(TAG, "${frontPageContent.size} front page rows")
                     val frontPageParser =
                         FrontPageParser(
@@ -154,9 +243,22 @@ class MainPageViewModel : ViewModel() {
                                     }
                                 }
                             }
+                        } catch (ce: CancellationException) {
+                            throw ce
                         } catch (ex: Exception) {
                             Log.e(TAG, "Error fetching row data", ex)
                         }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (ex: Exception) {
+                    Log.e(TAG, "Failed initializing Home rows", ex)
+                    withContext(Dispatchers.Main) {
+                        loadError = ex.localizedMessage ?: "Failed to load Home"
+                    }
+                } finally {
+                    withContext(Dispatchers.Main) {
+                        isLoading = false
                     }
                 }
             }
@@ -211,34 +313,28 @@ fun MainPage(
     viewModel: MainPageViewModel = viewModel(),
 ) {
     val context = LocalContext.current
-    OneTimeLaunchedEffect {
+    val frontPageVersion = MainPageStartupUtils.frontPageVersion
+    LaunchedEffect(server, frontPageVersion) {
         viewModel.init(context, server, uiConfig.preferences)
     }
+    var lastHandledRefresh by remember { mutableIntStateOf(refreshTrigger) }
     LaunchedEffect(refreshTrigger) {
-        if (refreshTrigger > 0) {
+        if (refreshTrigger != lastHandledRefresh) {
+            lastHandledRefresh = refreshTrigger
             viewModel.refresh(context, server, uiConfig.preferences)
         }
     }
 
-    val frontPageRows = viewModel.frontPageRows // .observeAsState(listOf())
+    val frontPageRows = viewModel.frontPageRows
     val serverStats by viewModel.serverStats.observeAsState()
 
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    val retryFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(server) {
         viewModel.checkForUpdate(context, uiConfig.preferences.updatePreferences)
-        viewModel.updateStatistics()
     }
-    if (frontPageRows.isEmpty()) {
-        Box(modifier = modifier.fillMaxSize()) {
-            CircularProgress(
-                modifier =
-                    Modifier
-                        .size(160.dp)
-                        .align(Alignment.Center),
-            )
-        }
-    } else {
-        LaunchedEffect(server, frontPageRows) {
+    if (frontPageRows.isNotEmpty()) {
+        LaunchedEffect(server, frontPageRows.isNotEmpty()) {
             focusRequester.tryRequestFocus()
         }
         HomePage(
@@ -250,6 +346,40 @@ fun MainPage(
             itemOnClick = itemOnClick,
             longClicker = longClicker,
         )
+    } else if (viewModel.isLoading) {
+        Box(modifier = modifier.fillMaxSize()) {
+            CircularProgress(
+                modifier =
+                    Modifier
+                        .size(160.dp)
+                        .align(Alignment.Center),
+            )
+        }
+    } else {
+        LaunchedEffect(Unit) {
+            retryFocusRequester.tryRequestFocus()
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier.fillMaxSize().padding(32.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = viewModel.loadError ?: "No Home sections available.",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Button(
+                    onClick = { viewModel.refresh(context, server, uiConfig.preferences) },
+                    modifier = Modifier.focusRequester(retryFocusRequester),
+                ) {
+                    Text(text = stringResource(R.string.refresh))
+                }
+            }
+        }
     }
 }
 
@@ -270,6 +400,38 @@ fun HomePage(
     var focusedRow by rememberSaveable { mutableIntStateOf(0) }
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val jumpToTop = {
+        scope.launch {
+            focusedRow = 0
+            focusedIndex = RowColumn(0, 0)
+            listState.animateScrollToItem(0)
+            repeat(4) {
+                withFrameNanos { }
+                if (focusRequester.tryRequestFocus()) return@launch
+            }
+        }
+    }
+
+    RegisterScrollToTop(
+        isAtTop = {
+            focusedRow <= 0 &&
+                listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0
+        },
+        scrollToTop = { jumpToTop() },
+    )
+
+    BackHandler(
+        enabled =
+            shouldScrollGridToTopOnBack(
+                scrollTopOnBackEnabled = uiConfig.preferences.interfacePreferences.scrollTopOnBack,
+                focusedIndex = focusedRow,
+                firstVisibleItemIndex = listState.firstVisibleItemIndex,
+            ),
+    ) {
+        jumpToTop()
+    }
 
     LaunchedEffect(focusedIndex) {
         listState.animateScrollToItem(focusedRow)
@@ -295,6 +457,7 @@ fun HomePage(
                 }
             if (imageUrl.isNotNullOrBlank()) {
                 val gradientColor = MaterialTheme.colorScheme.background
+                val isSceneBackground = item is SlimSceneData
                 AsyncImage(
                     model =
                         ImageRequest
@@ -304,14 +467,41 @@ fun HomePage(
                             .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopEnd,
+                    alignment = if (isSceneBackground) Alignment.Center else Alignment.TopEnd,
                     modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .fillMaxWidth(0.72f)
-                            .fillMaxHeight(0.82f)
-                            .drawWithContent {
-                                drawContent()
+                        if (isSceneBackground) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .fillMaxWidth(0.72f)
+                                .fillMaxHeight(0.82f)
+                        }.drawWithContent {
+                            drawContent()
+                            if (isSceneBackground) {
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        colorStops =
+                                            arrayOf(
+                                                0f to gradientColor.copy(alpha = 0.35f),
+                                                0.55f to gradientColor.copy(alpha = 0.65f),
+                                                0.95f to gradientColor,
+                                            ),
+                                        startY = 0f,
+                                    ),
+                                )
+                                drawRect(
+                                    Brush.horizontalGradient(
+                                        colorStops =
+                                            arrayOf(
+                                                0f to gradientColor.copy(alpha = 0.72f),
+                                                0.35f to Color.Transparent,
+                                            ),
+                                        startX = 0f,
+                                        endX = size.width,
+                                    ),
+                                )
+                            } else {
                                 drawRect(
                                     Brush.verticalGradient(
                                         colorStops =
@@ -335,10 +525,22 @@ fun HomePage(
                                         endX = size.width,
                                     ),
                                 )
-                            },
+                            }
+                        },
                 )
             }
         }
+        val homeColumns =
+            resolveHomeCardColumns(
+                homeCardSize = uiConfig.preferences.interfacePreferences.homeCardSize,
+                fallbackCardSize = uiConfig.cardSettings.columns,
+            )
+        val homeUiConfig =
+            remember(uiConfig, homeColumns) {
+                uiConfig.copy(cardSettings = uiConfig.cardSettings.copy(columns = homeColumns))
+            }
+        val compactHomeRows = homeColumns >= 6
+
         Column(
             modifier =
                 Modifier
@@ -355,7 +557,7 @@ fun HomePage(
 
             LazyColumn(
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactHomeRows) 10.dp else 16.dp),
                 contentPadding = PaddingValues(bottom = 72.dp),
                 modifier =
                     Modifier
@@ -364,10 +566,10 @@ fun HomePage(
             ) {
                 itemsIndexed(rows) { index, row ->
                     HomePageRow(
-                        uiConfig,
-                        row,
-                        itemOnClick,
-                        longClicker,
+                        uiConfig = homeUiConfig,
+                        row = row,
+                        itemOnClick = itemOnClick,
+                        longClicker = longClicker,
                         onFocus = { idx, item ->
                             focusedIndex = RowColumn(index, idx)
                             focusedItem = item
@@ -375,6 +577,7 @@ fun HomePage(
                         },
                         rowFocusRequester = if (index == focusedIndex.row) focusRequester else null,
                         modifier = Modifier,
+                        compactRows = compactHomeRows,
                     )
                 }
                 item {
@@ -386,6 +589,22 @@ fun HomePage(
                                 .fillMaxWidth()
                                 .padding(top = 24.dp),
                     )
+                }
+                if (uiConfig.readOnlyModeDisabled) {
+                    item(key = "customise_home") {
+                        val navigationManager = LocalGlobalContext.current.navigationManager
+                        Button(
+                            onClick = { navigationManager.navigate(Destination.CustomiseHome) },
+                            modifier = Modifier.padding(top = 16.dp, start = 16.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(text = stringResource(R.string.customise_home_screen))
+                        }
+                    }
                 }
             }
         }
@@ -401,12 +620,28 @@ fun HomePageRow(
     onFocus: (Int, Any) -> Unit,
     rowFocusRequester: FocusRequester?,
     modifier: Modifier = Modifier,
+    compactRows: Boolean = false,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     Column(modifier = modifier) {
-        ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onBackground)) {
+        ProvideTextStyle(
+            MaterialTheme.typography.titleLarge.copy(
+                color = MaterialTheme.colorScheme.onBackground,
+                shadow =
+                    Shadow(
+                        color = Color.Black.copy(alpha = 0.75f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 6f,
+                    ),
+            ),
+        ) {
             Text(
-                modifier = Modifier.padding(top = 20.dp, bottom = 10.dp, start = 16.dp),
+                modifier =
+                    Modifier.padding(
+                        top = if (compactRows) 8.dp else 20.dp,
+                        bottom = if (compactRows) 6.dp else 10.dp,
+                        start = 16.dp,
+                    ),
                 text = row.name,
             )
         }

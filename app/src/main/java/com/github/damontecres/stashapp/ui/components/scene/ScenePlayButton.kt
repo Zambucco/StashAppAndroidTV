@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -34,8 +36,6 @@ import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
-import com.github.damontecres.stashapp.ui.components.EditButton
-import com.github.damontecres.stashapp.ui.components.OCounterButton
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -55,107 +55,105 @@ fun PlayButtons(
     modifier: Modifier = Modifier,
     markerCount: Int = 0,
     markersOnClick: (() -> Unit)? = null,
+    externalPlayerLabel: String? = null,
+    externalPlayOnClick: (() -> Unit)? = null,
+    externalPlayOnLongClick: (() -> Unit)? = null,
+    isFavourite: Boolean = false,
+    onToggleFavourite: (() -> Unit)? = null,
+    isWatched: Boolean = false,
+    onToggleWatched: (() -> Unit)? = null,
 ) {
     val firstFocus = remember { FocusRequester() }
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(6.dp),
         modifier =
             modifier
                 .focusGroup()
                 .focusRestorer(firstFocus),
     ) {
-        if (resumePosition > 0 && !alwaysStartFromBeginning) {
-            item {
-//                LaunchedEffect(Unit) { firstFocus.tryRequestFocus() }
-                PlayButton(
-                    R.string.resume,
-                    resumePosition,
-                    Icons.Default.PlayArrow,
-                    PlaybackMode.Choose,
-                    playOnClick,
+        val showResume = resumePosition > 0 && !alwaysStartFromBeginning
+        item(key = "primary_play") {
+            PlayButton(
+                title = if (showResume) R.string.resume else R.string.play_scene,
+                resume = if (showResume) resumePosition else 0L,
+                icon = Icons.Default.PlayArrow,
+                mode = PlaybackMode.Choose,
+                playOnClick = playOnClick,
+                modifier =
                     Modifier
                         .onFocusChanged(buttonOnFocusChanged)
                         .focusRequester(firstFocus)
                         .focusRequester(focusRequester),
-                    isPrimary = false,
-                )
-            }
-            item {
+                isPrimary = false,
+            )
+        }
+        if (showResume) {
+            item(key = "restart") {
                 PlayButton(
-                    R.string.restart,
-                    0L,
-                    Icons.Default.Refresh,
-                    PlaybackMode.Choose,
-                    playOnClick,
-                    Modifier
-                        .onFocusChanged(buttonOnFocusChanged),
-                )
-            }
-        } else {
-            item {
-//                LaunchedEffect(Unit) { firstFocus.tryRequestFocus() }
-                PlayButton(
-                    R.string.play_scene,
-                    0L,
-                    Icons.Default.PlayArrow,
-                    PlaybackMode.Choose,
-                    playOnClick,
-                    Modifier
-                        .onFocusChanged(buttonOnFocusChanged)
-                        .focusRequester(firstFocus)
-                        .focusRequester(focusRequester),
+                    title = R.string.restart,
+                    resume = 0L,
+                    icon = Icons.Default.Refresh,
+                    mode = PlaybackMode.Choose,
+                    playOnClick = playOnClick,
+                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
                     isPrimary = false,
                 )
             }
         }
-        // Jump to Marker
-        if (markerCount > 0 && markersOnClick != null) {
-            item {
+        // 1-click Favourite toggle
+        if (showEditButton && onToggleFavourite != null) {
+            item(key = "hero_favourite") {
                 Button(
-                    onClick = markersOnClick,
-                    modifier =
-                        Modifier
-                            .onFocusChanged(buttonOnFocusChanged),
+                    onClick = onToggleFavourite,
+                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
                     contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Place,
+                        imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = null,
                     )
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        text = stringResource(R.string.markers_count, markerCount),
+                        text =
+                            if (isFavourite) {
+                                "Favourited"
+                            } else {
+                                "Favourite"
+                            },
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }
             }
         }
-        // O-Counter
-        item {
-            OCounterButton(
-                sfwMode = sfwMode,
-                oCount = oCount,
-                onClick = oCounterOnClick,
-                onLongClick = oCounterOnLongClick,
-                modifier =
-                    Modifier
-                        .onFocusChanged(buttonOnFocusChanged),
-                enabled = showEditButton,
-            )
-        }
-        // Edit button
-        if (showEditButton) {
-            item {
-                EditButton(
-                    onClick = editOnClick,
+        // 1-click Watched toggle
+        if (showEditButton && onToggleWatched != null) {
+            item(key = "hero_watched") {
+                Button(
+                    onClick = onToggleWatched,
                     modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                )
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text =
+                            if (isWatched) {
+                                "Watched"
+                            } else {
+                                stringResource(R.string.mark_watched)
+                            },
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
             }
         }
 
-        // More button
-        item {
+        // More button (opens 2-column action sheet with Restart, Markers, O-Count, Edit, Upscale, Subtitles)
+        item(key = "more") {
             Button(
                 onClick = moreOnClick,
                 onLongClick = {},

@@ -97,6 +97,8 @@ fun SearchForDialog(
     showRecent: Boolean = true,
     allowCreate: Boolean = true,
     startingSearchQuery: String = "",
+    suggestionSort: SortOption? = null,
+    excludePathGalleries: Boolean = true,
 ) {
     if (show) {
         Material3AppTheme {
@@ -139,6 +141,8 @@ fun SearchForDialog(
                         showRecent = showRecent,
                         allowCreate = allowCreate,
                         startingSearchQuery = startingSearchQuery,
+                        suggestionSort = suggestionSort,
+                        excludePathGalleries = excludePathGalleries,
                     )
                 }
             }
@@ -159,6 +163,8 @@ fun SearchForPage(
     showRecent: Boolean = true,
     allowCreate: Boolean = true,
     startingSearchQuery: String = "",
+    suggestionSort: SortOption? = null,
+    excludePathGalleries: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -300,10 +306,11 @@ fun SearchForPage(
     if (showSuggestions && dataType in DATA_TYPE_SUGGESTIONS) {
         LaunchedEffect(Unit) {
             val sortBy =
-                when (dataType) {
-                    DataType.GALLERY -> SortOption.ImagesCount
-                    else -> SortOption.ScenesCount
-                }
+                suggestionSort
+                    ?: when (dataType) {
+                        DataType.GALLERY -> SortOption.ImagesCount
+                        else -> SortOption.ScenesCount
+                    }
             val filter =
                 FindFilterType(
                     direction = Optional.present(SortDirectionEnum.DESC),
@@ -312,8 +319,8 @@ fun SearchForPage(
                 )
             scope.launch(StashCoroutineExceptionHandler() + Dispatchers.IO) {
                 suggestions =
-                    when (dataType) {
-                        DataType.GALLERY -> {
+                    when {
+                        dataType == DataType.GALLERY && excludePathGalleries -> {
                             // Cannot add an image to a zip/folder gallery, so exclude them
                             queryEngine.findGalleries(
                                 filter,
@@ -327,6 +334,10 @@ fun SearchForPage(
                                         ),
                                 ),
                             )
+                        }
+
+                        dataType == DataType.GALLERY -> {
+                            queryEngine.findGalleries(filter)
                         }
 
                         else -> {

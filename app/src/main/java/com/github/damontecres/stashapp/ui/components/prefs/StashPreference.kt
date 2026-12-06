@@ -26,6 +26,7 @@ import com.github.damontecres.stashapp.util.DEFAULT_CARD_SIZE_COLUMNS
 import com.github.damontecres.stashapp.util.StashDreamService
 import com.github.damontecres.stashapp.util.cacheDurationPrefToDuration
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.resolveHomeCardColumns
 import com.github.damontecres.stashapp.util.updateAdvancedPreferences
 import com.github.damontecres.stashapp.util.updateCachePreferences
 import com.github.damontecres.stashapp.util.updateInterfacePreferences
@@ -127,10 +128,15 @@ sealed interface StashPreference<T> {
                     prefs.updatePinPreferences { pin = value }
                 },
             )
-        val CardSize =
-            StashChoicePreference<Int>(
-                title = R.string.card_size_title,
-                prefKey = R.string.pref_key_card_size,
+        private fun cardSizeChoicePreference(
+            @StringRes title: Int,
+            @StringRes prefKey: Int,
+            getter: (StashPreferences) -> Int,
+            setter: (StashPreferences, Int) -> StashPreferences,
+        ): StashChoicePreference<Int> =
+            StashChoicePreference(
+                title = title,
+                prefKey = prefKey,
                 defaultValue = DEFAULT_CARD_SIZE_COLUMNS,
                 displayValues = R.array.card_sizes,
                 indexToValue = { CARD_SIZE_COLUMNS[it] },
@@ -138,23 +144,45 @@ sealed interface StashPreference<T> {
                     CARD_SIZE_COLUMNS.indexOf(it).takeIf { idx -> idx >= 0 }
                         ?: CARD_SIZE_COLUMNS.indexOf(DEFAULT_CARD_SIZE_COLUMNS)
                 },
+                getter = getter,
+                setter = setter,
+                prefGetter = { context: Context, prefs: SharedPreferences ->
+                    val value =
+                        prefs.getString(
+                            context.getString(prefKey),
+                            null,
+                        )
+                    value?.toIntOrNull() ?: DEFAULT_CARD_SIZE_COLUMNS
+                },
+                prefSetter = { context: Context, editor: SharedPreferences.Editor, value: Int ->
+                    editor.putString(
+                        context.getString(prefKey),
+                        value.toString(),
+                    )
+                },
+            )
+
+        val CardSize =
+            cardSizeChoicePreference(
+                title = R.string.card_size_title,
+                prefKey = R.string.pref_key_card_size,
                 getter = { it.interfacePreferences.cardSize },
                 setter = { prefs, value ->
                     prefs.updateInterfacePreferences { cardSize = value }
                 },
-                prefGetter = { context: Context, prefs: SharedPreferences ->
-                    val value =
-                        prefs.getString(
-                            context.getString(R.string.pref_key_card_size),
-                            null,
-                        )
-                    value?.toIntOrNull() ?: 5
-                },
-                prefSetter = { context: Context, editor: SharedPreferences.Editor, value: Int ->
-                    editor.putString(
-                        context.getString(R.string.pref_key_card_size),
-                        value.toString(),
+            )
+        val HomeCardSize =
+            cardSizeChoicePreference(
+                title = R.string.home_card_size_title,
+                prefKey = R.string.pref_key_home_card_size,
+                getter = {
+                    resolveHomeCardColumns(
+                        homeCardSize = it.interfacePreferences.homeCardSize,
+                        fallbackCardSize = it.interfacePreferences.cardSize,
                     )
+                },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { homeCardSize = value }
                 },
             )
         val PlayVideoPreviews =
@@ -1517,6 +1545,16 @@ sealed interface StashPreference<T> {
         val ScreensaverFilter =
             StashClickablePreference(
                 title = R.string.screensaver_filter,
+            )
+
+        val StartScreensaver =
+            StashClickablePreference(
+                title = R.string.screensaver_start,
+            )
+
+        val ExternalPlayer =
+            StashClickablePreference(
+                title = R.string.external_player,
             )
     }
 }

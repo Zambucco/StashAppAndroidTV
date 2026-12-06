@@ -163,8 +163,12 @@ fun ThemeBrandMark(
     when (tokens.preset) {
         ThemePreset.STASH_UI_PLUM,
         ThemePreset.STASH_UI_MIDNIGHT,
+        ThemePreset.STASH_UI_OLED_BLACK,
         ThemePreset.STASH_UI_FOREST,
+        ThemePreset.STASH_UI_EMBER,
         ThemePreset.STASH_UI_OCEAN,
+        ThemePreset.STASH_UI_VIOLET,
+        ThemePreset.STASH_UI_CLASSIC,
         -> {
             StashUiBrandMark(
                 modifier = modifier,
@@ -224,6 +228,146 @@ fun ThemeBrandMark(
                     fontSize = 21.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.8.sp,
+                )
+            }
+        }
+
+        ThemePreset.NETFLIX -> {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .width(5.dp)
+                            .height(22.dp)
+                            .background(tokens.accent, RoundedCornerShape(2.dp)),
+                )
+                Text(
+                    text = "STASH",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp,
+                )
+            }
+        }
+
+        ThemePreset.PRIME_VIDEO -> {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .background(
+                                color = tokens.accent.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(7.dp),
+                            ).padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "prime",
+                        color = tokens.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.3.sp,
+                    )
+                }
+                Text(
+                    text = "Stash",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.4).sp,
+                )
+            }
+        }
+
+        ThemePreset.DISNEY_PLUS -> {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "STASH",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.9.sp,
+                )
+                Text(
+                    text = "+",
+                    color = tokens.accent,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+
+        ThemePreset.YOUTUBE -> {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .background(
+                                color = tokens.accent,
+                                shape = RoundedCornerShape(6.dp),
+                            ).padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "▶",
+                        color = tokens.onAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = "Stash",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                )
+            }
+        }
+
+        ThemePreset.JELLYFIN -> {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(7.dp)
+                                .height(16.dp)
+                                .background(Color(0xFFAA5CC3), RoundedCornerShape(4.dp)),
+                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(7.dp)
+                                .height(16.dp)
+                                .background(tokens.accent, RoundedCornerShape(4.dp)),
+                    )
+                }
+                Text(
+                    text = "STASH",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
                 )
             }
         }

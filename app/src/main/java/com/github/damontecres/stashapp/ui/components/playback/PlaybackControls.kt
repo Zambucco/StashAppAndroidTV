@@ -21,8 +21,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -71,8 +75,11 @@ import com.github.damontecres.stashapp.ui.AppColors
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.ListItem
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
+import com.github.damontecres.stashapp.ui.components.DialogItem
+import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.PlaybackOCountButton
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
@@ -86,6 +93,8 @@ import kotlin.time.Duration.Companion.seconds
 sealed interface PlaybackAction {
     data object OCount : PlaybackAction
 
+    data object ToggleNeedsUpscaling : PlaybackAction
+
     data object ShowDebug : PlaybackAction
 
     data object CreateMarker : PlaybackAction
@@ -95,6 +104,14 @@ sealed interface PlaybackAction {
     data object ShowVideoFilterDialog : PlaybackAction
 
     data object ShowSceneDetails : PlaybackAction
+
+    data object DeleteScene : PlaybackAction
+
+    data object ToggleFavourite : PlaybackAction
+
+    data object GenerateSubtitles : PlaybackAction
+
+    data object ZoomVideo : PlaybackAction
 
     data class ToggleCaptions(
         val index: Int,
@@ -187,6 +204,7 @@ fun PlaybackControls(
         ) {
             LeftPlaybackButtons(
                 onControllerInteraction = onControllerInteraction,
+                onControllerInteractionForDialog = onControllerInteractionForDialog,
                 onPlaybackActionClick = onPlaybackActionClick,
                 showDebugInfo = showDebugInfo,
                 oCount = oCounter,
@@ -318,6 +336,7 @@ fun LeftPlaybackButtons(
     oCount: Int,
     moreButtonOptions: MoreButtonOptions,
     modifier: Modifier = Modifier,
+    onControllerInteractionForDialog: () -> Unit = onControllerInteraction,
 ) {
     var showMoreOptions by remember { mutableStateOf(false) }
     Row(
@@ -328,7 +347,8 @@ fun LeftPlaybackButtons(
         PlaybackButton(
             iconRes = R.drawable.baseline_more_vert_96,
             onClick = {
-                onControllerInteraction.invoke()
+                // Keep the controls (and this menu) visible until the menu is closed
+                onControllerInteractionForDialog.invoke()
                 showMoreOptions = true
             },
             enabled = true,
@@ -364,7 +384,10 @@ fun LeftPlaybackButtons(
             }
         BottomDialog(
             choices = options,
-            onDismissRequest = { showMoreOptions = false },
+            onDismissRequest = {
+                onControllerInteraction.invoke()
+                showMoreOptions = false
+            },
             onSelectChoice = { index, choice ->
                 val action = moreButtonOptions.options[choice] ?: PlaybackAction.ShowDebug
                 onPlaybackActionClick.invoke(action)
@@ -390,25 +413,27 @@ fun RightPlaybackButtons(
     modifier: Modifier = Modifier,
 ) {
     var showCaptionDialog by remember { mutableStateOf(false) }
+    var showGenerateSubtitlesDialog by remember { mutableStateOf(false) }
     var showOptionsDialog by remember { mutableStateOf(false) }
-    var showAudioDialog by remember { mutableStateOf(false) }
-    var showSpeedDialog by remember { mutableStateOf(false) }
-    var showScaleDialog by remember { mutableStateOf(false) }
     Row(
         modifier = modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
-        // Captions
+        // Captions: pick a track, or offer to create subtitles when none exist
         PlaybackButton(
-            enabled = captions.isNotEmpty(),
+            enabled = true,
             iconRes = R.drawable.captions_svgrepo_com,
             onClick = {
                 onControllerInteractionForDialog.invoke()
-                showCaptionDialog = true
+                if (captions.isNotEmpty()) {
+                    showCaptionDialog = true
+                } else {
+                    showGenerateSubtitlesDialog = true
+                }
             },
             onControllerInteraction = onControllerInteraction,
         )
-        // Playback speed, etc
+        // Unified Playback Quick Settings Drawer
         PlaybackButton(
             iconRes = R.drawable.vector_settings,
             onClick = {
@@ -436,66 +461,151 @@ fun RightPlaybackButtons(
             gravity = Gravity.END,
         )
     }
+    if (showGenerateSubtitlesDialog) {
+        val context = LocalContext.current
+        val dismiss = {
+            onControllerInteraction.invoke()
+            showGenerateSubtitlesDialog = false
+        }
+        DialogPopup(
+            showDialog = true,
+            title = context.getString(R.string.create_subtitles_prompt),
+            dialogItems =
+                listOf(
+                    DialogItem(context.getString(R.string.create_subtitles_confirm)) {
+                        onPlaybackActionClick.invoke(PlaybackAction.GenerateSubtitles)
+                    },
+                    DialogItem(context.getString(R.string.stashapp_actions_cancel)) {},
+                ),
+            onDismissRequest = dismiss,
+            waitToLoad = false,
+        )
+    }
     if (showOptionsDialog) {
-        val options = listOf("Audio Track", "Playback Speed", "Video Scale")
-        BottomDialog(
-            choices = options,
-            currentChoice = null,
+        PlaybackQuickSettingsDrawer(
+            captions = captions,
+            subtitleIndex = subtitleIndex,
+            audioOptions = audioOptions,
+            audioIndex = audioIndex,
+            playbackSpeed = playbackSpeed,
+            scale = scale,
+            onPlaybackActionClick = onPlaybackActionClick,
             onDismissRequest = {
                 onControllerInteraction.invoke()
                 showOptionsDialog = false
             },
-            onSelectChoice = { index, _ ->
-                when (index) {
-                    0 -> showAudioDialog = true
-                    1 -> showSpeedDialog = true
-                    2 -> showScaleDialog = true
+        )
+    }
+}
+
+@Composable
+private fun PlaybackQuickSettingsDrawer(
+    captions: List<TrackSupport>,
+    subtitleIndex: Int?,
+    audioOptions: List<String>,
+    audioIndex: Int?,
+    playbackSpeed: Float,
+    scale: ContentScale,
+    onPlaybackActionClick: (PlaybackAction) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val context = LocalContext.current
+    val tokens = LocalAppDesignTokens.current
+    val dialogShape = RoundedCornerShape(tokens.dialogCornerRadius)
+    val scaleEntries = remember { playbackScaleOptions.entries.toList() }
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = true),
+    ) {
+        val dialogWindowProvider = LocalView.current.parent as? DialogWindowProvider
+        dialogWindowProvider?.window?.let { window ->
+            window.setGravity(Gravity.BOTTOM or Gravity.END)
+            window.setDimAmount(0f)
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier =
+                Modifier
+                    .widthIn(min = 340.dp, max = 460.dp)
+                    .padding(10.dp)
+                    .background(tokens.elevatedSurface, dialogShape)
+                    .border(1.dp, tokens.subtleBorder, dialogShape)
+                    .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.playback_quick_settings),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            Text(
+                text = "Speed",
+                style = MaterialTheme.typography.labelLarge,
+                color = tokens.accent,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(speedOptions, key = { _, spd -> "spd_$spd" }) { _, rawSpeed ->
+                    val speedVal = rawSpeed.toFloat()
+                    FilterChipButton(
+                        label = "${rawSpeed}x",
+                        selected = playbackSpeed == speedVal,
+                        onClick = { onPlaybackActionClick(PlaybackAction.PlaybackSpeed(speedVal)) },
+                    )
                 }
-            },
-            gravity = Gravity.END,
-        )
-    }
-    if (showAudioDialog) {
-        BottomDialog(
-            choices = audioOptions,
-            currentChoice = audioIndex,
-            onDismissRequest = {
-                onControllerInteraction.invoke()
-                showAudioDialog = false
-            },
-            onSelectChoice = { index, _ ->
-                onPlaybackActionClick.invoke(PlaybackAction.ToggleAudio(index))
-            },
-            gravity = Gravity.END,
-        )
-    }
-    if (showSpeedDialog) {
-        BottomDialog(
-            choices = speedOptions,
-            currentChoice = speedOptions.indexOf(playbackSpeed.toString()),
-            onDismissRequest = {
-                onControllerInteraction.invoke()
-                showSpeedDialog = false
-            },
-            onSelectChoice = { _, value ->
-                onPlaybackActionClick.invoke(PlaybackAction.PlaybackSpeed(value.toFloat()))
-            },
-            gravity = Gravity.END,
-        )
-    }
-    if (showScaleDialog) {
-        BottomDialog(
-            choices = playbackScaleOptions.values.toList(),
-            currentChoice = playbackScaleOptions.keys.toList().indexOf(scale),
-            onDismissRequest = {
-                onControllerInteraction.invoke()
-                showScaleDialog = false
-            },
-            onSelectChoice = { index, _ ->
-                onPlaybackActionClick.invoke(PlaybackAction.Scale(playbackScaleOptions.keys.toList()[index]))
-            },
-            gravity = Gravity.END,
-        )
+            }
+
+            Text(
+                text = "Video scale",
+                style = MaterialTheme.typography.labelLarge,
+                color = tokens.accent,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(scaleEntries, key = { idx, _ -> "scl_$idx" }) { _, entry ->
+                    FilterChipButton(
+                        label = entry.value,
+                        selected = scale == entry.key,
+                        onClick = { onPlaybackActionClick(PlaybackAction.Scale(entry.key)) },
+                    )
+                }
+            }
+
+            if (audioOptions.isNotEmpty()) {
+                Text(
+                    text = "Audio track",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.accent,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(audioOptions, key = { idx, _ -> "aud_$idx" }) { idx, label ->
+                        FilterChipButton(
+                            label = label,
+                            selected = audioIndex == idx,
+                            onClick = { onPlaybackActionClick(PlaybackAction.ToggleAudio(idx)) },
+                        )
+                    }
+                }
+            }
+
+            if (captions.isNotEmpty()) {
+                Text(
+                    text = "Subtitles",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.accent,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(captions, key = { idx, _ -> "cap_$idx" }) { idx, track ->
+                        FilterChipButton(
+                            label = track.displayString(context),
+                            selected = subtitleIndex == idx,
+                            onClick = { onPlaybackActionClick(PlaybackAction.ToggleCaptions(idx)) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -577,13 +687,14 @@ fun PlaybackButton(
     Button(
         enabled = enabled,
         onClick = onClick,
-        shape = ButtonDefaults.shape(CircleShape),
         colors =
             ButtonDefaults.colors(
                 containerColor = Color(0x66000000),
                 contentColor = Color.White,
                 focusedContainerColor = tokens.accent,
                 focusedContentColor = tokens.onAccent,
+                disabledContainerColor = Color(0x33000000),
+                disabledContentColor = Color.White.copy(alpha = 0.35f),
             ),
         contentPadding = PaddingValues(buttonPadding),
         interactionSource = interactionSource,
@@ -597,7 +708,12 @@ fun PlaybackButton(
             modifier = Modifier.fillMaxSize(),
             painter = painterResource(iconRes),
             contentDescription = "",
-            tint = if (focused) tokens.onAccent else Color.White,
+            tint =
+                when {
+                    !enabled -> Color.White.copy(alpha = 0.35f)
+                    focused -> tokens.onAccent
+                    else -> Color.White
+                },
         )
     }
 }
@@ -616,7 +732,6 @@ fun PlaybackFaButton(
     Button(
         enabled = enabled,
         onClick = onClick,
-        shape = ButtonDefaults.shape(CircleShape),
         colors =
             ButtonDefaults.colors(
                 containerColor = Color(0x66000000),

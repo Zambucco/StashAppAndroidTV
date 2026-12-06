@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.github.damontecres.stashapp.ui.compat.ListItem
+import com.github.damontecres.stashapp.ui.compat.isTvDevice
 
 @Composable
 fun ClickPreference(
@@ -16,7 +17,7 @@ fun ClickPreference(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     ListItem(
-        dense = true,
+        dense = !isTvDevice,
         selected = false,
         onClick = onClick,
         onLongClick = onLongClick,

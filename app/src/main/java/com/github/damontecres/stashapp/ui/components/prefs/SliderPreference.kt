@@ -1,6 +1,7 @@
 package com.github.damontecres.stashapp.ui.components.prefs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,16 +17,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
+import androidx.tv.material3.Text
+import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.SliderBar
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import kotlin.math.roundToInt
 
 @Composable
@@ -41,37 +46,40 @@ fun SliderPreference(
     heightAdjustment: Dp = 0.dp,
     additionalSummary: @Composable (ColumnScope.() -> Unit)? = null,
 ) {
-    val focused = interactionSource.collectIsFocusedAsState().value
+    val tokens = LocalAppDesignTokens.current
+    val focused by interactionSource.collectIsFocusedAsState()
+    val cardShape = RoundedCornerShape(tokens.cardCornerRadius)
     val background =
         if (focused) {
-            MaterialTheme.colorScheme.onBackground
+            MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
         } else {
-            Color.Unspecified
+            tokens.cardContainer
         }
-    val contentColor =
-        if (focused) {
-            Color.Unspecified
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
+    val borderWidth = if (focused) tokens.focusBorderWidth else 1.dp
+    val borderColor = if (focused) tokens.focusBorder else tokens.subtleBorder
+    val titleColor = MaterialTheme.colorScheme.onSurface
+    val summaryColor = if (focused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val baseHeight = if (isTvDevice) 84.dp else 72.dp
+
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
-//                .height(80.dp) // not dense
-                .height(72.dp + heightAdjustment) // dense
+                .height(baseHeight + heightAdjustment)
                 .fillMaxWidth()
-                .background(background, shape = RoundedCornerShape(8.dp))
-                .padding(PaddingValues(horizontal = 12.dp, vertical = 10.dp)), // dense,
+                .clip(cardShape)
+                .background(background, shape = cardShape)
+                .border(width = borderWidth, color = borderColor, shape = cardShape)
+                .padding(PaddingValues(horizontal = 14.dp, vertical = 10.dp)),
     ) {
-        PreferenceTitle(title, color = contentColor)
+        PreferenceTitle(title, color = titleColor)
 
-        ProvideTextStyle(PreferenceSummaryStyle.copy(color = contentColor)) {
+        ProvideTextStyle(PreferenceSummaryStyle.copy(color = summaryColor, fontFeatureSettings = "tnum")) {
             additionalSummary?.invoke(this)
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier =
                 Modifier
@@ -84,7 +92,7 @@ fun SliderPreference(
                     max = preference.max,
                     interval = preference.interval,
                     onChange = onChange,
-                    color = MaterialTheme.colorScheme.border,
+                    color = tokens.accent,
                     interactionSource = interactionSource,
                     modifier = Modifier.weight(1f),
                 )
@@ -99,19 +107,31 @@ fun SliderPreference(
                         SliderDefaults
                             .colors()
                             .copy(
-                                activeTrackColor = MaterialTheme.colorScheme.border,
-                                inactiveTrackColor = MaterialTheme.colorScheme.border.copy(alpha = .15f),
+                                activeTrackColor = tokens.accent,
+                                inactiveTrackColor = tokens.accent.copy(alpha = 0.2f),
                             ),
                     interactionSource = interactionSource,
                     modifier = Modifier.weight(1f),
                 )
             }
             if (!summaryBelow) {
-                PreferenceSummary(summary, color = contentColor)
+                summary?.let {
+                    Text(
+                        text = it,
+                        style = PreferenceSummaryStyle.copy(fontFeatureSettings = "tnum"),
+                        color = summaryColor,
+                    )
+                }
             }
         }
         if (summaryBelow) {
-            PreferenceSummary(summary, color = contentColor)
+            summary?.let {
+                Text(
+                    text = it,
+                    style = PreferenceSummaryStyle.copy(fontFeatureSettings = "tnum"),
+                    color = summaryColor,
+                )
+            }
         }
     }
 }

@@ -10,14 +10,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
+import androidx.compose.material3.Button as MaterialButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import androidx.tv.material3.Button as TvButton
 import androidx.tv.material3.ButtonBorder
 import androidx.tv.material3.ButtonColors
 import androidx.tv.material3.ButtonDefaults
@@ -42,6 +42,13 @@ val DefaultButtonColors: androidx.compose.material3.ButtonColors
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
         )
+
+@Composable
+private fun focusedDisabledBorder(shape: androidx.compose.ui.graphics.Shape): Border =
+    Border(
+        BorderStroke(2.dp, LocalAppDesignTokens.current.focusBorder.copy(alpha = 0.35f)),
+        shape = shape,
+    )
 
 @Composable
 fun Button(
@@ -85,10 +92,17 @@ fun Button(
             )
     val resolvedBorder =
         border
-            ?: ButtonDefaults.border(
-                border = Border(BorderStroke(1.dp, tokens.subtleBorder.copy(alpha = 0.75f)), shape = resolvedCornerShape),
-                focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = resolvedCornerShape),
-            )
+            ?: run {
+                val restBorder =
+                    Border(BorderStroke(1.dp, tokens.subtleBorder.copy(alpha = 0.75f)), shape = resolvedCornerShape)
+                ButtonDefaults.border(
+                    border = restBorder,
+                    focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = resolvedCornerShape),
+                    disabledBorder = restBorder,
+                    // TV Material defaults this one to a CircleShape outline, which leaves a ring on focused disabled buttons
+                    focusedDisabledBorder = focusedDisabledBorder(resolvedCornerShape),
+                )
+            }
     val resolvedColors =
         colors
             ?: ButtonDefaults.colors(
@@ -99,7 +113,7 @@ fun Button(
             )
 
     if (LocalDeviceType.current == DeviceType.TV) {
-        Button(
+        TvButton(
             onClick = onClick,
             modifier = modifier,
             onLongClick = onLongClick,
@@ -117,7 +131,7 @@ fun Button(
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         ) {
-            Button(
+            MaterialButton(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
@@ -148,6 +162,14 @@ fun PrimaryActionButton(
         enabled = enabled,
         modifier = modifier,
         contentPadding = contentPadding,
+        shape =
+            ButtonDefaults.shape(
+                shape = resolvedCornerShape,
+                focusedShape = resolvedCornerShape,
+                pressedShape = resolvedCornerShape,
+                disabledShape = resolvedCornerShape,
+                focusedDisabledShape = resolvedCornerShape,
+            ),
         colors =
             ButtonDefaults.colors(
                 containerColor = tokens.accent,
@@ -159,6 +181,7 @@ fun PrimaryActionButton(
             ButtonDefaults.border(
                 border = Border(BorderStroke(1.dp, tokens.accent.copy(alpha = 0.85f)), shape = resolvedCornerShape),
                 focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = resolvedCornerShape),
+                focusedDisabledBorder = focusedDisabledBorder(resolvedCornerShape),
             ),
         glow =
             ButtonDefaults.glow(
@@ -218,6 +241,7 @@ fun FilterChipButton(
                         shape = chipShape,
                     ),
                 focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = chipShape),
+                focusedDisabledBorder = focusedDisabledBorder(chipShape),
             ),
     ) {
         Row(

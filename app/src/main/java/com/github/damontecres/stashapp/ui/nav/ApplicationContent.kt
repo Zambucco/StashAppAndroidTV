@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.DialogProperties
 import com.github.damontecres.stashapp.PreferenceScreenOption
+import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.ImageData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.data.DataType
@@ -31,9 +32,13 @@ import com.github.damontecres.stashapp.ui.components.DefaultLongClicker
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.MarkerDurationDialog
+import com.github.damontecres.stashapp.ui.components.SceneTaggerDialog
+import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
+import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
+import com.github.damontecres.stashapp.util.SceneWatchStateStore
 import com.github.damontecres.stashapp.util.StashServer
 import dev.olshevski.navigation.reimagined.NavController
 import dev.olshevski.navigation.reimagined.NavHost
@@ -107,8 +112,13 @@ fun ApplicationContent(
         }
 
     var refreshTrigger by remember { mutableIntStateOf(0) }
+    LaunchedEffect(server) {
+        SceneWatchStateStore.clearAll()
+    }
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
     var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
+    var textInputAction by remember { mutableStateOf<InputTextAction?>(null) }
+    var taggerScene by remember { mutableStateOf<FullSceneData?>(null) }
     var showMarkerDialog by remember { mutableStateOf<FilterAndPosition?>(null) }
     val scope = rememberCoroutineScope()
     val longClicker =
@@ -122,6 +132,11 @@ fun ApplicationContent(
                 scope = scope,
                 onSceneMutated = { refreshTrigger++ },
                 onOpenPicker = { rightClickPicker = it },
+                onOpenTextInput = { textInputAction = it },
+                onOpenSceneTagger = { taggerScene = it },
+                isOnHomeScreen = {
+                    navController.backstack.entries.lastOrNull()?.destination == Destination.Main
+                },
             ) { dialogParams = it }
         }
 
@@ -186,6 +201,14 @@ fun ApplicationContent(
                         DrawerPage.UtilitiesPage
                     }
 
+                    Destination.Discover -> {
+                        DrawerPage.DiscoverPage
+                    }
+
+                    Destination.Browse -> {
+                        DrawerPage.BrowsePage
+                    }
+
                     Destination.SettingsPin,
                     is Destination.Settings,
                     -> {
@@ -195,19 +218,19 @@ fun ApplicationContent(
                     is Destination.Item -> {
                         pages.firstOrNull {
                             it is DrawerPage.DataTypePage && it.dataType == destination.dataType
-                        }
+                        } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
                     }
 
                     is Destination.MarkerDetails -> {
                         pages.firstOrNull {
                             it is DrawerPage.DataTypePage && it.dataType == DataType.MARKER
-                        }
+                        } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
                     }
 
                     is Destination.Filter -> {
                         pages.firstOrNull {
                             it is DrawerPage.DataTypePage && it.dataType == destination.filterArgs.dataType
-                        }
+                        } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
                     }
 
                     else -> {
@@ -238,6 +261,14 @@ fun ApplicationContent(
 
                             DrawerPage.UtilitiesPage -> {
                                 Destination.Utilities
+                            }
+
+                            DrawerPage.DiscoverPage -> {
+                                Destination.Discover
+                            }
+
+                            DrawerPage.BrowsePage -> {
+                                Destination.Browse
                             }
 
                             DrawerPage.SettingPage -> {
@@ -277,7 +308,10 @@ fun ApplicationContent(
                     onSwitchServer = onSwitchServer,
                     modifier = Modifier,
                     refreshTrigger = refreshTrigger,
-                    onRefresh = { refreshTrigger++ },
+                    onRefresh = {
+                        SceneWatchStateStore.clearAll()
+                        refreshTrigger++
+                    },
                 )
             } else {
                 NavScaffold(
@@ -294,7 +328,10 @@ fun ApplicationContent(
                     onSwitchServer = onSwitchServer,
                     modifier = Modifier,
                     refreshTrigger = refreshTrigger,
-                    onRefresh = { refreshTrigger++ },
+                    onRefresh = {
+                        SceneWatchStateStore.clearAll()
+                        refreshTrigger++
+                    },
                 )
             }
         }
@@ -321,6 +358,20 @@ fun ApplicationContent(
                 },
                 onDismissRequest = { rightClickPicker = null },
                 uiConfig = composeUiConfig,
+            )
+        }
+        textInputAction?.let { action ->
+            InputTextDialog(
+                onDismissRequest = { textInputAction = null },
+                action = action,
+            )
+        }
+        taggerScene?.let { sceneToTag ->
+            SceneTaggerDialog(
+                server = server,
+                scene = sceneToTag,
+                onDismissRequest = { taggerScene = null },
+                onApplied = { refreshTrigger++ },
             )
         }
         if (showMarkerDialog != null) {

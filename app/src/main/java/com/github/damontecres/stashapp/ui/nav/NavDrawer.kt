@@ -2,6 +2,7 @@ package com.github.damontecres.stashapp.ui.nav
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,10 +24,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -33,13 +40,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.NavigationDrawer
-import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 import com.github.damontecres.stashapp.R
@@ -62,6 +70,31 @@ import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
+internal fun drawerPageKey(page: DrawerPage): String =
+    when (page) {
+        DrawerPage.HomePage -> "page_home"
+        DrawerPage.SearchPage -> "page_search"
+        DrawerPage.SettingPage -> "page_settings"
+        DrawerPage.UtilitiesPage -> "page_utilities"
+        DrawerPage.DiscoverPage -> "page_discover"
+        DrawerPage.BrowsePage -> "page_browse"
+        is DrawerPage.DataTypePage -> "page_type_${page.dataType.name}"
+    }
+
+internal fun resolveNavDrawerFocusTarget(pages: List<DrawerPage>): DrawerPage? =
+    if (DrawerPage.HomePage in pages) DrawerPage.HomePage else pages.firstOrNull()
+
+internal val NAV_DRAWER_COLLAPSED_WIDTH = 48.dp
+internal val NAV_DRAWER_EXPANDED_WIDTH = 168.dp
+
+internal fun resolveNavDrawerWidth(drawerValue: DrawerValue): Dp =
+    if (drawerValue == DrawerValue.Open) {
+        NAV_DRAWER_EXPANDED_WIDTH
+    } else {
+        NAV_DRAWER_COLLAPSED_WIDTH
+    }
 
 @Composable
 fun NavDrawer(
@@ -87,6 +120,7 @@ fun NavDrawer(
 
     val visiblePages = remember { mutableMapOf<DrawerPage, Boolean>() }
     val initialFocus = remember { FocusRequester() }
+    val defaultFocusPage = remember(pages) { resolveNavDrawerFocusTarget(pages) }
 
     // If the page is not currently visible, scroll the list so that it is
     LaunchedEffect(selectedScreen) {
@@ -96,15 +130,38 @@ fun NavDrawer(
         }
     }
 
+    var prevDrawerValue by remember { mutableStateOf(drawerState.currentValue) }
+    LaunchedEffect(drawerState.currentValue) {
+        val nowOpen = drawerState.currentValue == DrawerValue.Open
+        if (nowOpen && prevDrawerValue != DrawerValue.Open) {
+            val targetIdx = pages.indexOf(defaultFocusPage)
+            if (targetIdx >= 0) {
+                val headerOffset = 1 // Brand header shown when drawer is open
+                val listIdx = targetIdx + headerOffset
+                if (listIdx !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
+                    listState.scrollToItem(listIdx)
+                }
+            }
+            yield()
+            initialFocus.tryRequestFocus()
+        }
+        prevDrawerValue = drawerState.currentValue
+    }
+
     val drawerFocusRequester = remember { FocusRequester() }
     BackHandler(enabled = (drawerState.currentValue == DrawerValue.Closed && destination == Destination.Main)) {
         drawerState.setValue(DrawerValue.Open)
-        drawerFocusRequester.requestFocus()
+        scope.launch {
+            yield()
+            initialFocus.tryRequestFocus()
+        }
     }
 
-    val serverUrlInteractionSource = remember { MutableInteractionSource() }
-    val serverFocused = serverUrlInteractionSource.collectIsFocusedAsState().value
     val tokens = LocalAppDesignTokens.current
+    val drawerWidth by animateDpAsState(
+        targetValue = resolveNavDrawerWidth(drawerState.currentValue),
+        label = "NavDrawerWidth",
+    )
 
     NavigationDrawer(
         modifier =
@@ -114,12 +171,14 @@ fun NavDrawer(
         drawerContent = {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(0.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
+                contentPadding = PaddingValues(vertical = 6.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier =
                     Modifier
                         .fillMaxHeight()
+                        .width(drawerWidth)
+                        .clipToBounds()
                         .background(tokens.drawerBackground)
                         .drawBehind {
                             drawLine(
@@ -155,93 +214,18 @@ fun NavDrawer(
                             },
                         ),
             ) {
-                if (drawerState.currentValue == DrawerValue.Open) {
-                    item {
+                val drawerOpen = drawerState.currentValue == DrawerValue.Open
+                if (drawerOpen) {
+                    item(key = "drawer_brand") {
                         ThemeBrandMark(
                             tokens = tokens,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
-                    }
-                }
-                item {
-                    val onClick = {
-                        if (composeUiConfig.playSoundOnFocus) {
-                            playOnClickSound(
-                                context,
-                            )
-                        }
-                        navigationManager.navigate(
-                            Destination.ManageServers(
-                                false,
-                            ),
-                        )
-                    }
-                    NavigationDrawerItem(
-                        modifier =
-                            Modifier
-                                .playSoundOnFocus(composeUiConfig.playSoundOnFocus),
-                        selected = false,
-                        onClick = onClick,
-                        leadingContent = {
-                            Icon(
-                                painterResource(id = R.drawable.stash_logo),
-                                contentDescription = null,
-                                tint = tokens.accent,
-                            )
-                        },
-                        interactionSource = serverUrlInteractionSource,
-                    ) {
-                        Text(
-                            modifier =
-                                Modifier
-                                    .enableMarquee(serverFocused)
-                                    .ifElse(
-                                        isNotTvDevice,
-                                        Modifier.clickable(onClick = onClick),
-                                    ),
-                            text = server.url,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (onRefresh != null) {
-                    item {
-                        val refreshOnClick = {
-                            if (composeUiConfig.playSoundOnFocus) {
-                                playOnClickSound(context)
-                            }
-                            drawerState.setValue(DrawerValue.Closed)
-                            Toast
-                                .makeText(
-                                    context,
-                                    R.string.refreshing,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            onRefresh.invoke()
-                        }
-                        NavigationDrawerItem(
-                            modifier =
-                                Modifier
-                                    .playSoundOnFocus(composeUiConfig.playSoundOnFocus),
-                            selected = false,
-                            onClick = refreshOnClick,
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(R.string.refresh),
-                                )
-                            },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.refresh),
-                                maxLines = 1,
-                            )
-                        }
                     }
                 }
                 items(
                     pages,
-                    key = null,
+                    key = { page -> drawerPageKey(page) },
                 ) { page ->
                     NavDrawerListItem(
                         page = page,
@@ -260,7 +244,43 @@ fun NavDrawer(
                         },
                         onVisible = { visiblePages[page] = it },
                         modifier = Modifier,
+                        isInitialFocusTarget = (page == defaultFocusPage),
                     )
+                }
+                if (onRefresh != null) {
+                    item(key = "drawer_refresh") {
+                        val refreshOnClick = {
+                            if (composeUiConfig.playSoundOnFocus) {
+                                playOnClickSound(context)
+                            }
+                            drawerState.setValue(DrawerValue.Closed)
+                            Toast
+                                .makeText(
+                                    context,
+                                    R.string.refreshing,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            onRefresh.invoke()
+                        }
+                        CompactNavDrawerItem(
+                            modifier = Modifier.playSoundOnFocus(composeUiConfig.playSoundOnFocus),
+                            selected = false,
+                            drawerOpen = drawerOpen,
+                            onClick = refreshOnClick,
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = stringResource(R.string.refresh),
+                                )
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.refresh),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         },

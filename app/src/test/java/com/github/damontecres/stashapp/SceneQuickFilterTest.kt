@@ -10,6 +10,7 @@ import com.github.damontecres.stashapp.util.applySceneQuickFilter
 import com.github.damontecres.stashapp.util.formatCompactCardRating
 import com.github.damontecres.stashapp.util.hasFavouriteTag
 import com.github.damontecres.stashapp.util.hasSceneCaptions
+import com.github.damontecres.stashapp.util.isNeedsUpscalingTagName
 import com.github.damontecres.stashapp.util.isSceneInProgress
 import com.github.damontecres.stashapp.util.isSceneWatched
 import com.github.damontecres.stashapp.util.toReadableString
@@ -165,5 +166,15 @@ class SceneQuickFilterTest {
         Assert.assertEquals("★ 4.0", formatCompactCardRating(80, ratingAsStars = true))
         Assert.assertEquals("8", formatCompactCardRating(80, ratingAsStars = false))
         Assert.assertEquals("8.5", formatCompactCardRating(85, ratingAsStars = false))
+    }
+
+    @Test
+    fun `isNeedsUpscalingTagName matches case-insensitively and ignores outer whitespace`() {
+        Assert.assertTrue(isNeedsUpscalingTagName("Needs Upscaling"))
+        Assert.assertTrue(isNeedsUpscalingTagName("needs upscaling"))
+        Assert.assertTrue(isNeedsUpscalingTagName("  NEEDS UPSCALING  "))
+        Assert.assertFalse(isNeedsUpscalingTagName("Upscaled"))
+        Assert.assertFalse(isNeedsUpscalingTagName(""))
+        Assert.assertFalse(isNeedsUpscalingTagName(null))
     }
 }

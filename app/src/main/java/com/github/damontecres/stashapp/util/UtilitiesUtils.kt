@@ -92,6 +92,8 @@ fun buildGenerateMetadataInput(
         sprites = Optional.present(options.sprites),
         phashes = Optional.present(options.phashes),
         markers = Optional.present(options.markers),
+        markerImagePreviews = Optional.present(options.markers),
+        markerScreenshots = Optional.present(options.markers),
         imageThumbnails = Optional.present(options.imageThumbnails),
         overwrite = Optional.present(options.overwrite),
     )

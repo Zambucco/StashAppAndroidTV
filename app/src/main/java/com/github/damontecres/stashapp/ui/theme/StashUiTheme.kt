@@ -28,10 +28,19 @@ object StashUiColors {
 
 const val STASH_UI_THEME_NAME = "stashui"
 const val STASH_UI_MIDNIGHT_THEME_NAME = "stashui-midnight"
+const val STASH_UI_OLED_THEME_NAME = "stashui-oled"
 const val STASH_UI_FOREST_THEME_NAME = "stashui-forest"
+const val STASH_UI_EMBER_THEME_NAME = "stashui-ember"
 const val STASH_UI_OCEAN_THEME_NAME = "stashui-ocean"
+const val STASH_UI_VIOLET_THEME_NAME = "stashui-violet"
+const val STASH_UI_CLASSIC_THEME_NAME = "stashui-classic"
 const val APPLE_TV_THEME_NAME = "appletv"
 const val PLEX_THEME_NAME = "plex"
+const val NETFLIX_THEME_NAME = "netflix"
+const val PRIME_VIDEO_THEME_NAME = "prime"
+const val DISNEY_PLUS_THEME_NAME = "disney"
+const val YOUTUBE_THEME_NAME = "youtube"
+const val JELLYFIN_THEME_NAME = "jellyfin"
 const val CLASSIC_THEME_NAME = "classic"
 
 fun isDefaultThemeName(themeName: String?): Boolean =

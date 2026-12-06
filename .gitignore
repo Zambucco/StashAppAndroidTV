@@ -73,3 +73,6 @@ app/src/main/jnilibs
 app/src/main/jnilibs/
 scripts/mpv/deps/
 scripts/mpv/prefix/
+
+# Local audit previews
+_settings_audit_preview.html

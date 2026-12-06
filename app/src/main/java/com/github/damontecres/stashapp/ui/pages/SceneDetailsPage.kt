@@ -1,7 +1,11 @@
 package com.github.damontecres.stashapp.ui.pages
 
 import android.content.Context
+import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -20,15 +24,20 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -39,6 +48,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.MutableCreationExtras
@@ -72,13 +82,20 @@ import com.github.damontecres.stashapp.api.type.SceneMarkerFilterType
 import com.github.damontecres.stashapp.api.type.SortDirectionEnum
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.OCounter
+import com.github.damontecres.stashapp.data.Scene
 import com.github.damontecres.stashapp.data.SortAndDirection
 import com.github.damontecres.stashapp.data.SortOption
 import com.github.damontecres.stashapp.data.StashFindFilter
 import com.github.damontecres.stashapp.filter.extractTitle
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationManager
+import com.github.damontecres.stashapp.playback.CodecSupport
+import com.github.damontecres.stashapp.playback.ExternalPlayerLauncher
+import com.github.damontecres.stashapp.playback.ExternalPlayerPrefsStore
+import com.github.damontecres.stashapp.playback.ExternalPlayerRouting
+import com.github.damontecres.stashapp.playback.InstalledVideoPlayer
 import com.github.damontecres.stashapp.playback.PlaybackMode
+import com.github.damontecres.stashapp.playback.getStreamDecision
 import com.github.damontecres.stashapp.proto.StreamChoice
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -87,23 +104,34 @@ import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.DefaultLongClicker
 import com.github.damontecres.stashapp.ui.components.DeleteDialog
+import com.github.damontecres.stashapp.ui.components.DialogActionColumn
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.FocusPair
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.MarkerDurationDialog
+import com.github.damontecres.stashapp.ui.components.RegisterScrollToTop
 import com.github.damontecres.stashapp.ui.components.RowColumn
+import com.github.damontecres.stashapp.ui.components.SceneTaggerDialog
+import com.github.damontecres.stashapp.ui.components.ScrollToTopRegistry
+import com.github.damontecres.stashapp.ui.components.buildNavigationLongPressItems
+import com.github.damontecres.stashapp.ui.components.buildNeedsUpscalingDialogItem
+import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
+import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
+import com.github.damontecres.stashapp.ui.components.isSceneCurrentlyWatched
 import com.github.damontecres.stashapp.ui.components.launchSceneQuickAction
+import com.github.damontecres.stashapp.ui.components.playback.ChooseExternalPlayerDialog
 import com.github.damontecres.stashapp.ui.components.scene.SceneDescriptionDialog
-import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsFooter
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsHeader
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsViewModel
 import com.github.damontecres.stashapp.ui.components.scene.SceneLoadingState
+import com.github.damontecres.stashapp.ui.components.scene.SceneTechnicalDetailsDialog
 import com.github.damontecres.stashapp.ui.components.scene.sceneDetailsBody
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
+import com.github.damontecres.stashapp.util.SceneWatchStateStore
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.asString
 import com.github.damontecres.stashapp.util.fakeMarker
@@ -111,8 +139,10 @@ import com.github.damontecres.stashapp.util.formatMarkerJumpLabel
 import com.github.damontecres.stashapp.util.isFavourite
 import com.github.damontecres.stashapp.util.isInProgress
 import com.github.damontecres.stashapp.util.isSceneInProgress
+import com.github.damontecres.stashapp.util.isValidEditedName
 import com.github.damontecres.stashapp.util.isWatched
 import com.github.damontecres.stashapp.util.launchGenerateSubtitles
+import com.github.damontecres.stashapp.util.needsUpscaling
 import com.github.damontecres.stashapp.util.resume_position
 import com.github.damontecres.stashapp.util.titleOrFilename
 import com.github.damontecres.stashapp.util.toLongMilliseconds
@@ -120,6 +150,9 @@ import com.github.damontecres.stashapp.util.toSeconds
 import com.github.damontecres.stashapp.util.toggleSceneFavourite
 import com.github.damontecres.stashapp.views.durationToString
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 @Composable
 fun SceneDetailsPage(
@@ -161,8 +194,19 @@ fun SceneDetailsPage(
     LaunchedEffect(Unit) {
         viewModel.init()
     }
+    var lastHandledRefresh by remember { mutableIntStateOf(refreshTrigger) }
     LaunchedEffect(refreshTrigger) {
-        if (refreshTrigger > 0) {
+        if (refreshTrigger != lastHandledRefresh) {
+            lastHandledRefresh = refreshTrigger
+            viewModel.init()
+        }
+    }
+    val watchOverrides by SceneWatchStateStore.overrides.collectAsState()
+    val sceneWatchVersion = watchOverrides[sceneId]?.version ?: 0L
+    var lastHandledWatchVersion by remember(sceneId) { mutableLongStateOf(sceneWatchVersion) }
+    LaunchedEffect(sceneWatchVersion) {
+        if (sceneWatchVersion != lastHandledWatchVersion) {
+            lastHandledWatchVersion = sceneWatchVersion
             viewModel.init()
         }
     }
@@ -181,7 +225,7 @@ fun SceneDetailsPage(
         }
 
         is SceneLoadingState.Success -> {
-            LaunchedEffect(Unit) {
+            LaunchedEffect(state.scene.titleOrFilename) {
                 state.scene.titleOrFilename?.let {
                     onUpdateTitle?.invoke(AnnotatedString(it))
                 }
@@ -229,6 +273,18 @@ fun SceneDetailsPage(
                 oCountAction = viewModel::updateOCount,
                 onRatingChange = {
                     viewModel.updateRating(it)
+                },
+                onEditSceneTitle = { newTitle ->
+                    viewModel.updateTitle(newTitle) { ok ->
+                        Toast
+                            .makeText(
+                                context,
+                                context.getString(
+                                    if (ok) R.string.scene_title_updated else R.string.error_updating_scene_title,
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
                 },
                 onSceneDelete = { deleteFiles, deleteGenerated ->
                     viewModel.deleteScene(deleteFiles, deleteGenerated) {
@@ -286,16 +342,115 @@ fun SceneDetails(
     modifier: Modifier = Modifier,
     showRatingBar: Boolean = true,
     onRefresh: (() -> Unit)? = null,
+    onEditSceneTitle: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val navigationManager = LocalGlobalContext.current.navigationManager
     val scope = rememberCoroutineScope()
 
     var showDialog by remember { mutableStateOf<DialogParams?>(null) }
+    var showDescriptionDialog by remember { mutableStateOf(false) }
     var showDetailsDialog by remember { mutableStateOf(false) }
     var searchForDataType by remember { mutableStateOf<SearchForParams?>(null) }
     var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
+    var textInputAction by remember { mutableStateOf<InputTextAction?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showTaggerDialog by remember { mutableStateOf(false) }
+    var longClickTaggerScene by remember { mutableStateOf<FullSceneData?>(null) }
+    var showExternalPlayerPicker by remember { mutableStateOf(false) }
+    val watchOverrides by SceneWatchStateStore.overrides.collectAsState()
+    val isWatched = isSceneCurrentlyWatched(scene.play_count, watchOverrides[scene.id])
+    var localFavourite by remember(scene.id, scene.isFavourite) { mutableStateOf(scene.isFavourite) }
+
+    val installedExternalPlayers = remember(context) { ExternalPlayerLauncher.discoverInstalledPlayers(context) }
+    val externalConfig = remember(context) { ExternalPlayerPrefsStore.load(context) }
+    val preferredExternalPlayer =
+        remember(installedExternalPlayers, externalConfig) {
+            ExternalPlayerLauncher.resolvePreferredPlayer(context, externalConfig, installedExternalPlayers)
+        }
+    val hasStreamUrl = !scene.paths.stream.isNullOrBlank()
+    val externalButtonLabel =
+        if (installedExternalPlayers.isNotEmpty() && hasStreamUrl) {
+            preferredExternalPlayer?.label ?: context.getString(R.string.external_player_short)
+        } else {
+            null
+        }
+    var externalLaunchStartedAtMs by rememberSaveable(scene.id) { mutableLongStateOf(0L) }
+    val externalPlayerLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val sceneDurationMs =
+                scene.files
+                    .firstOrNull()
+                    ?.videoFile
+                    ?.duration
+                    ?.times(1000.0)
+                    ?.toLong()
+            ExternalPlayerLauncher.recordPlaybackResult(
+                server = server,
+                uiConfig = uiConfig,
+                sceneId = scene.id,
+                startedAtMs = externalLaunchStartedAtMs,
+                resultCode = result.resultCode,
+                resultData = result.data,
+                sceneDurationMs = sceneDurationMs,
+                onSaved = { onRefresh?.invoke() },
+            )
+        }
+
+    fun launchInExternalPlayer(player: InstalledVideoPlayer) {
+        val playbackScene = Scene.fromFullSceneData(scene)
+        val decision =
+            getStreamDecision(
+                context,
+                playbackScene,
+                PlaybackMode.Choose,
+                uiConfig.preferences.playbackPreferences.streamChoice,
+                uiConfig.preferences.playbackPreferences.transcodeAboveResolution,
+                CodecSupport.getSupportedCodecs(uiConfig.preferences.playbackPreferences),
+            )
+        val selectedStream =
+            ExternalPlayerRouting.resolveExternalStream(
+                scene = playbackScene,
+                decision = decision,
+                preferredStreamChoice = uiConfig.preferences.playbackPreferences.streamChoice,
+                targetPackage = player.packageName,
+            ) ?: return
+        if (selectedStream.isTranscoded) {
+            Toast
+                .makeText(
+                    context,
+                    "Exceeds TV 4K decoder — playing ${selectedStream.label} in ${player.label}",
+                    Toast.LENGTH_LONG,
+                ).show()
+        }
+        val authUrl = ExternalPlayerRouting.buildExternalStreamUrl(selectedStream.url, server.url, server.apiKey)
+        val startPosMs =
+            if (server.serverPreferences.alwaysStartFromBeginning) {
+                0L
+            } else {
+                scene.resume_position ?: 0L
+            }
+        val intent =
+            ExternalPlayerLauncher.buildViewIntent(
+                streamUrl = authUrl,
+                title = scene.titleOrFilename,
+                startPositionMs = startPosMs,
+                apiKey = server.apiKey,
+                targetPlayer = player,
+            )
+        try {
+            externalLaunchStartedAtMs = System.currentTimeMillis()
+            externalPlayerLauncher.launch(intent)
+        } catch (ex: Exception) {
+            Log.w("SceneDetails", "Failed launching external player ${player.packageName}", ex)
+            Toast
+                .makeText(
+                    context,
+                    context.getString(R.string.external_player_launch_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
+        }
+    }
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var focusPosition by rememberSaveable { mutableStateOf<RowColumn?>(null) }
@@ -363,6 +518,9 @@ fun SceneDetails(
                 scope = scope,
                 onSceneMutated = onRefresh,
                 onOpenPicker = { rightClickPicker = it },
+                onOpenTextInput = { textInputAction = it },
+                onOpenSceneTagger = { longClickTaggerScene = it },
+                isOnHomeScreen = { false },
             ) { showDialog = it }
         }
     val removeLongClicker =
@@ -415,6 +573,37 @@ fun SceneDetails(
                                     }
                                 }
                                 if (uiConfig.readOnlyModeDisabled && item !is SlimSceneData) {
+                                    if (item is PerformerData) {
+                                        add(
+                                            DialogItem(
+                                                context.getString(R.string.edit_performer_name),
+                                                Icons.Default.Edit,
+                                            ) {
+                                                textInputAction =
+                                                    InputTextAction(
+                                                        title = context.getString(R.string.edit_performer_name),
+                                                        value = item.name,
+                                                        keyboardType = KeyboardType.Text,
+                                                        isValid = ::isValidEditedName,
+                                                        onSubmit = { newName ->
+                                                            launchSceneQuickAction(context, scope, onRefresh) {
+                                                                val updated =
+                                                                    MutationEngine(server).updatePerformer(
+                                                                        performerId = item.id,
+                                                                        name = newName,
+                                                                    )
+                                                                if (updated == null) {
+                                                                    throw IllegalStateException(
+                                                                        context.getString(R.string.error_updating_performer_name),
+                                                                    )
+                                                                }
+                                                                context.getString(R.string.performer_name_updated)
+                                                            }
+                                                        },
+                                                    )
+                                            },
+                                        )
+                                    }
                                     if (item is StudioData) {
                                         add(
                                             DialogItem(
@@ -447,11 +636,48 @@ fun SceneDetails(
                                         ),
                                     )
                                 }
+                                addAll(
+                                    buildNavigationLongPressItems(
+                                        context = context,
+                                        onScrollToTop = ScrollToTopRegistry.activeScrollToTopAction(),
+                                        onBackHome = { navigationManager.goToMain() },
+                                    ),
+                                )
                             },
                     )
             }
         }
     val listState = rememberLazyListState()
+    val jumpToTop = {
+        scope.launch {
+            savedFocusPosition = null
+            focusPosition = null
+            listState.animateScrollToItem(0)
+            repeat(4) {
+                withFrameNanos { }
+                if (headerFocusRequester.tryRequestFocus()) return@launch
+            }
+        }
+    }
+    RegisterScrollToTop(
+        isAtTop = {
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0
+        },
+        scrollToTop = { jumpToTop() },
+    )
+    BackHandler(
+        enabled =
+            uiConfig.preferences.interfacePreferences.scrollTopOnBack &&
+                listState.firstVisibleItemIndex > 0,
+    ) {
+        jumpToTop()
+    }
+    val launchPlayback: (Long, PlaybackMode) -> Unit = { position, mode ->
+        savedFocusPosition = null
+        focusPosition = null
+        playOnClick(position, mode)
+    }
     val openMarkerJumpPicker = {
         showDialog =
             DialogParams(
@@ -477,7 +703,7 @@ fun SceneDetails(
                                     )
                                 },
                                 onClick = {
-                                    playOnClick(
+                                    launchPlayback(
                                         marker.seconds.toLongMilliseconds,
                                         PlaybackMode.Choose,
                                     )
@@ -486,6 +712,107 @@ fun SceneDetails(
                         },
             )
     }
+    val openEditDialog = {
+        showDialog =
+            DialogParams(
+                title = context.getString(R.string.stashapp_actions_edit) + "...",
+                fromLongClick = false,
+                items =
+                    buildList {
+                        if (onEditSceneTitle != null) {
+                            add(
+                                DialogItem(
+                                    context.getString(R.string.edit_scene_title),
+                                    Icons.Default.Edit,
+                                ) {
+                                    textInputAction =
+                                        InputTextAction(
+                                            title = context.getString(R.string.edit_scene_title),
+                                            value = scene.title ?: scene.titleOrFilename ?: "",
+                                            keyboardType = KeyboardType.Text,
+                                            isValid = ::isValidEditedName,
+                                            onSubmit = { newTitle -> onEditSceneTitle.invoke(newTitle) },
+                                        )
+                                },
+                            )
+                        }
+                        add(
+                            DialogItem(
+                                context.getString(R.string.tag_scene),
+                                Icons.Default.Search,
+                            ) {
+                                showTaggerDialog = true
+                            },
+                        )
+                        add(
+                            DialogItem(
+                                headlineContent = {
+                                    Text(
+                                        text = context.getString(R.string.stashapp_actions_create_marker),
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(text = durationToString(scene.resume_time ?: 0.0))
+                                },
+                                leadingContent = {
+                                    Text(
+                                        text = context.getString(DataType.MARKER.iconStringId),
+                                        fontFamily = FontAwesome,
+                                    )
+                                },
+                                onClick = {
+                                    searchForDataType =
+                                        SearchForParams(
+                                            DataType.TAG,
+                                            scene.resume_position ?: 0L,
+                                        )
+                                },
+                            ),
+                        )
+                        add(
+                            DialogItem(
+                                context.getString(R.string.add_tag),
+                                DataType.TAG.iconStringId,
+                            ) {
+                                searchForDataType = SearchForParams(DataType.TAG)
+                            },
+                        )
+                        add(
+                            DialogItem(
+                                context.getString(R.string.add_performer),
+                                DataType.PERFORMER.iconStringId,
+                            ) {
+                                searchForDataType = SearchForParams(DataType.PERFORMER)
+                            },
+                        )
+                        add(
+                            DialogItem(
+                                context.getString(R.string.set_studio),
+                                DataType.STUDIO.iconStringId,
+                            ) {
+                                searchForDataType = SearchForParams(DataType.STUDIO)
+                            },
+                        )
+                        add(
+                            DialogItem(
+                                context.getString(R.string.add_group),
+                                DataType.GROUP.iconStringId,
+                            ) {
+                                searchForDataType = SearchForParams(DataType.GROUP)
+                            },
+                        )
+                        add(
+                            DialogItem(
+                                context.getString(R.string.add_gallery),
+                                DataType.GALLERY.iconStringId,
+                            ) {
+                                searchForDataType = SearchForParams(DataType.GALLERY)
+                            },
+                        )
+                    },
+            )
+    }
+
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 135.dp),
@@ -507,81 +834,37 @@ fun SceneDetails(
                 oCount = oCount,
                 uiConfig = uiConfig,
                 itemOnClick = itemOnClick,
-                playOnClick = playOnClick,
+                playOnClick = launchPlayback,
                 showRatingBar = showRatingBar,
                 onRatingChange = onRatingChange,
                 removeLongClicker = removeLongClicker,
                 studio = studio,
                 alwaysStartFromBeginning = server.serverPreferences.alwaysStartFromBeginning,
                 showEditButton = uiConfig.readOnlyModeDisabled,
-                editOnClick = {
-                    showDialog =
-                        DialogParams(
-                            title = context.getString(R.string.stashapp_actions_edit) + "...",
-                            fromLongClick = false,
-                            items =
-                                listOf(
-                                    DialogItem(
-                                        headlineContent = {
-                                            Text(
-                                                text = stringResource(R.string.stashapp_actions_create_marker),
-                                            )
-                                        },
-                                        supportingContent = {
-                                            Text(text = durationToString(scene.resume_time ?: 0.0))
-                                        },
-                                        leadingContent = {
-                                            Text(
-                                                text = stringResource(DataType.MARKER.iconStringId),
-                                                fontFamily = FontAwesome,
-                                            )
-                                        },
-                                        onClick = {
-                                            searchForDataType =
-                                                SearchForParams(
-                                                    DataType.TAG,
-                                                    scene.resume_position ?: 0L,
-                                                )
-                                        },
-                                    ),
-                                    DialogItem(
-                                        context.getString(R.string.add_tag),
-                                        DataType.TAG.iconStringId,
-                                    ) {
-                                        searchForDataType = SearchForParams(DataType.TAG)
-                                    },
-                                    DialogItem(
-                                        context.getString(R.string.add_performer),
-                                        DataType.PERFORMER.iconStringId,
-                                    ) {
-                                        searchForDataType = SearchForParams(DataType.PERFORMER)
-                                    },
-                                    DialogItem(
-                                        context.getString(R.string.set_studio),
-                                        DataType.STUDIO.iconStringId,
-                                    ) {
-                                        searchForDataType = SearchForParams(DataType.STUDIO)
-                                    },
-                                    DialogItem(
-                                        context.getString(R.string.add_group),
-                                        DataType.GROUP.iconStringId,
-                                    ) {
-                                        searchForDataType = SearchForParams(DataType.GROUP)
-                                    },
-                                    DialogItem(
-                                        context.getString(R.string.add_gallery),
-                                        DataType.GALLERY.iconStringId,
-                                    ) {
-                                        searchForDataType = SearchForParams(DataType.GALLERY)
-                                    },
-                                    DialogItem(
-                                        context.getString(R.string.stashapp_actions_delete),
-                                        Icons.Default.Delete,
-                                        Color.Red,
-                                    ) { showDeleteDialog = true },
-                                ),
+                isFavourite = localFavourite,
+                onToggleFavourite = {
+                    launchSceneQuickAction(context, scope, onRefresh) {
+                        val nowFav = toggleSceneFavourite(server, scene.id)
+                        localFavourite = nowFav
+                        context.getString(
+                            if (nowFav) R.string.added_to_favourites else R.string.removed_from_favourites,
                         )
+                    }
                 },
+                isWatched = isWatched,
+                onToggleWatched = {
+                    val targetWatched = !isWatched
+                    launchSceneQuickAction(context, scope, onRefresh) {
+                        if (targetWatched) {
+                            MutationEngine(server).markSceneWatched(scene.id)
+                            context.getString(R.string.marked_watched)
+                        } else {
+                            MutationEngine(server).markSceneUnwatched(scene.id)
+                            context.getString(R.string.marked_unwatched)
+                        }
+                    }
+                },
+                editOnClick = openEditDialog,
                 moreOnClick = {
                     showDialog =
                         DialogParams(
@@ -594,20 +877,46 @@ fun SceneDetails(
                                     navigationManager = navigationManager,
                                     scene = scene,
                                     markers = markers,
-                                    playOnClick = playOnClick,
+                                    playOnClick = launchPlayback,
                                     showDurationDialog = { showMarkerDurationDialog = true },
                                     detailsOnClick = { showDetailsDialog = true },
+                                    descriptionOnClick = { showDescriptionDialog = true },
                                     streamChoice = uiConfig.preferences.playbackPreferences.streamChoice,
                                     readOnlyModeDisabled = uiConfig.readOnlyModeDisabled,
                                     scope = scope,
                                     onSceneMutated = onRefresh,
                                     jumpToMarkerOnClick = openMarkerJumpPicker,
+                                    tagOnClick = { showTaggerDialog = true },
+                                    chooseExternalPlayerOnClick =
+                                        if (installedExternalPlayers.isNotEmpty() && hasStreamUrl) {
+                                            { showExternalPlayerPicker = true }
+                                        } else {
+                                            null
+                                        },
+                                    isWatched = isWatched,
+                                    isFavourite = localFavourite,
+                                    editOnClick = openEditDialog,
+                                    oCount = oCount,
+                                    sfwMode = uiConfig.sfwMode,
+                                    onOCountIncrement = { oCountAction.invoke(MutationEngine::incrementOCounter) },
+                                    deleteOnClick = { showDeleteDialog = true },
                                 ),
                         )
                 },
                 markerCount = markers.size,
                 markersOnClick = openMarkerJumpPicker,
-                detailsOnClick = { showDetailsDialog = true },
+                externalPlayerLabel = externalButtonLabel,
+                externalPlayOnClick = {
+                    if (preferredExternalPlayer != null) {
+                        launchInExternalPlayer(preferredExternalPlayer)
+                    } else {
+                        showExternalPlayerPicker = true
+                    }
+                },
+                externalPlayOnLongClick = {
+                    showExternalPlayerPicker = true
+                },
+                detailsOnClick = { showDescriptionDialog = true },
                 oCounterOnClick = { oCountAction.invoke(MutationEngine::incrementOCounter) },
                 oCounterOnLongClick = {
                     showDialog =
@@ -650,13 +959,6 @@ fun SceneDetails(
             startPadding = startPadding,
             bottomPadding = bottomPadding,
         )
-
-        item {
-            SceneDetailsFooter(
-                scene,
-                Modifier.padding(start = startPadding, bottom = bottomPadding, top = 24.dp),
-            )
-        }
     }
     showDialog?.let { params ->
         DialogPopup(
@@ -701,17 +1003,35 @@ fun SceneDetails(
         )
     }
     LaunchedEffect(Unit) {
+        suspend fun FocusRequester.requestFocusWithRetry(maxFrames: Int = 8): Boolean {
+            repeat(maxFrames) {
+                if (tryRequestFocus()) return true
+                withFrameNanos { }
+            }
+            return false
+        }
+
         if (savedFocusPosition != null) {
             focusPosition = savedFocusPosition
-//            Log.v("SceneDetails", "Focusing on $focusPosition")
-            focusPositionRequester.tryRequestFocus()
+            if (!focusPositionRequester.requestFocusWithRetry()) {
+                savedFocusPosition = null
+                focusPosition = null
+                listState.scrollToItem(0)
+                headerFocusRequester.requestFocusWithRetry()
+                bringIntoViewRequester.bringIntoView()
+            }
         } else {
+            listState.scrollToItem(0)
+            headerFocusRequester.requestFocusWithRetry()
             bringIntoViewRequester.bringIntoView()
-            listState.animateScrollToItem(0)
-            headerFocusRequester.tryRequestFocus()
         }
     }
     SceneDescriptionDialog(
+        show = showDescriptionDialog,
+        scene = scene,
+        onDismissRequest = { showDescriptionDialog = false },
+    )
+    SceneTechnicalDetailsDialog(
         show = showDetailsDialog,
         scene = scene,
         onDismissRequest = { showDetailsDialog = false },
@@ -726,6 +1046,39 @@ fun SceneDetails(
                 showDeleteDialog = false
                 onSceneDelete.invoke(deleteFiles, deleteGenerated)
             },
+        )
+    }
+    if (showTaggerDialog) {
+        SceneTaggerDialog(
+            server = server,
+            scene = scene,
+            onDismissRequest = { showTaggerDialog = false },
+            onApplied = { onRefresh?.invoke() },
+        )
+    }
+    longClickTaggerScene?.let { sceneToTag ->
+        SceneTaggerDialog(
+            server = server,
+            scene = sceneToTag,
+            onDismissRequest = { longClickTaggerScene = null },
+            onApplied = { onRefresh?.invoke() },
+        )
+    }
+    textInputAction?.let { action ->
+        InputTextDialog(
+            onDismissRequest = { textInputAction = null },
+            action = action,
+        )
+    }
+    if (showExternalPlayerPicker) {
+        ChooseExternalPlayerDialog(
+            sceneTitle = scene.titleOrFilename,
+            players = installedExternalPlayers,
+            onSelectPlayer = { chosen ->
+                showExternalPlayerPicker = false
+                launchInExternalPlayer(chosen)
+            },
+            onDismissRequest = { showExternalPlayerPicker = false },
         )
     }
 }
@@ -744,158 +1097,259 @@ fun moreOptionsItems(
     scope: CoroutineScope? = null,
     onSceneMutated: (() -> Unit)? = null,
     jumpToMarkerOnClick: (() -> Unit)? = null,
-): List<DialogItem> =
-    buildList {
-        add(
-            DialogItem(
-                context.getString(R.string.stashapp_details),
-                Icons.Default.Info,
-                onClick = detailsOnClick,
-            ),
-        )
-        add(
-            DialogItem(
-                context.getString(R.string.play_direct),
-                Icons.Default.PlayArrow,
-            ) {
-                playOnClick(
-                    if (server.serverPreferences.alwaysStartFromBeginning) {
-                        0L
-                    } else {
-                        scene.resume_position ?: 0
-                    },
-                    PlaybackMode.ForcedDirectPlay,
-                )
-            },
-        )
-        add(
-            DialogItem(
-                context.getString(R.string.play_transcoding),
-                Icons.Default.PlayArrow,
-            ) {
-                // TODO show options for other resolutions
-                val format = streamChoice.asString
-                playOnClick(
-                    if (server.serverPreferences.alwaysStartFromBeginning) {
-                        0L
-                    } else {
-                        scene.resume_position ?: 0
-                    },
-                    PlaybackMode.ForcedTranscode(format),
-                )
-            },
-        )
-        if (readOnlyModeDisabled && scope != null) {
-            add(
-                DialogItem(
-                    context.getString(R.string.mark_watched),
-                    Icons.Default.Check,
-                ) {
-                    launchSceneQuickAction(context, scope, onSceneMutated) {
-                        MutationEngine(server).markSceneWatched(scene.id)
-                        context.getString(R.string.marked_watched)
-                    }
-                },
-            )
-            add(
-                DialogItem(
-                    context.getString(R.string.mark_unwatched),
-                    Icons.Default.Refresh,
-                ) {
-                    launchSceneQuickAction(context, scope, onSceneMutated) {
-                        MutationEngine(server).markSceneUnwatched(scene.id)
-                        context.getString(R.string.marked_unwatched)
-                    }
-                },
-            )
-            if (isSceneInProgress(scene.resume_time)) {
+    tagOnClick: (() -> Unit)? = null,
+    descriptionOnClick: (() -> Unit)? = null,
+    chooseExternalPlayerOnClick: (() -> Unit)? = null,
+    isWatched: Boolean = isSceneCurrentlyWatched(scene.play_count, SceneWatchStateStore.get(scene.id)),
+    isFavourite: Boolean = scene.isFavourite,
+    editOnClick: (() -> Unit)? = null,
+    oCount: Int = scene.o_counter ?: 0,
+    sfwMode: Boolean = false,
+    onOCountIncrement: (() -> Unit)? = null,
+    deleteOnClick: (() -> Unit)? = null,
+): List<DialogItem> {
+    val leftItems =
+        buildList {
+            if (readOnlyModeDisabled && deleteOnClick != null) {
                 add(
                     DialogItem(
-                        context.getString(R.string.clear_resume),
-                        Icons.Default.Clear,
+                        context.getString(R.string.stashapp_actions_delete),
+                        Icons.Default.Delete,
+                        Color.Red,
+                    ) {
+                        deleteOnClick()
+                    }.copy(isDestructive = true),
+                )
+            }
+            val resumePos = scene.resume_position ?: 0L
+            if (resumePos > 0L && !server.serverPreferences.alwaysStartFromBeginning) {
+                add(
+                    DialogItem(
+                        context.getString(R.string.restart),
+                        Icons.Default.Refresh,
+                    ) {
+                        playOnClick(0L, PlaybackMode.Choose)
+                    },
+                )
+            }
+            add(
+                DialogItem(
+                    context.getString(R.string.play_direct),
+                    Icons.Default.PlayArrow,
+                ) {
+                    playOnClick(
+                        if (server.serverPreferences.alwaysStartFromBeginning) {
+                            0L
+                        } else {
+                            resumePos
+                        },
+                        PlaybackMode.ForcedDirectPlay,
+                    )
+                },
+            )
+            add(
+                DialogItem(
+                    context.getString(R.string.play_transcoding),
+                    Icons.Default.PlayArrow,
+                ) {
+                    val format = streamChoice.asString
+                    playOnClick(
+                        if (server.serverPreferences.alwaysStartFromBeginning) {
+                            0L
+                        } else {
+                            resumePos
+                        },
+                        PlaybackMode.ForcedTranscode(format),
+                    )
+                },
+            )
+            if (chooseExternalPlayerOnClick != null) {
+                add(
+                    DialogItem(
+                        context.getString(R.string.play_in_external_player),
+                        Icons.Default.PlayArrow,
+                    ) {
+                        chooseExternalPlayerOnClick()
+                    },
+                )
+            }
+            if (readOnlyModeDisabled && scope != null) {
+                add(
+                    DialogItem(
+                        context.getString(if (isWatched) R.string.mark_unwatched else R.string.mark_watched),
+                        if (isWatched) Icons.Default.Refresh else Icons.Default.Check,
                     ) {
                         launchSceneQuickAction(context, scope, onSceneMutated) {
-                            MutationEngine(server).clearSceneResume(scene.id)
-                            context.getString(R.string.resume_cleared)
+                            if (isWatched) {
+                                MutationEngine(server).markSceneUnwatched(scene.id)
+                                context.getString(R.string.marked_unwatched)
+                            } else {
+                                MutationEngine(server).markSceneWatched(scene.id)
+                                context.getString(R.string.marked_watched)
+                            }
+                        }
+                    },
+                )
+                if (isSceneInProgress(scene.resume_time)) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.clear_resume),
+                            Icons.Default.Clear,
+                        ) {
+                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                MutationEngine(server).clearSceneResume(scene.id)
+                                context.getString(R.string.resume_cleared)
+                            }
+                        },
+                    )
+                }
+                val favLabel =
+                    if (isFavourite) {
+                        context.getString(R.string.remove_favourite)
+                    } else {
+                        context.getString(R.string.add_favourite)
+                    }
+                val favIcon = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder
+                add(
+                    DialogItem(favLabel, favIcon) {
+                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                            val nowFav = toggleSceneFavourite(server, scene.id)
+                            context.getString(
+                                if (nowFav) {
+                                    R.string.added_to_favourites
+                                } else {
+                                    R.string.removed_from_favourites
+                                },
+                            )
+                        }
+                    },
+                )
+                add(
+                    buildNeedsUpscalingDialogItem(
+                        context = context,
+                        server = server,
+                        scope = scope,
+                        sceneId = scene.id,
+                        isQueued = scene.needsUpscaling,
+                        onSceneMutated = onSceneMutated,
+                        column = DialogActionColumn.LEFT,
+                    ),
+                )
+            }
+        }
+    val rightItems =
+        buildList {
+            if (markers.isNotEmpty()) {
+                if (jumpToMarkerOnClick != null) {
+                    add(
+                        DialogItem(
+                            "${context.getString(R.string.jump_to_marker)} (${markers.size})",
+                            Icons.Default.Place,
+                        ) {
+                            jumpToMarkerOnClick()
+                        },
+                    )
+                }
+                add(
+                    DialogItem(
+                        context.getString(R.string.play_all_markers),
+                        Icons.Default.Place,
+                    ) {
+                        if (markers.firstOrNull { it.end_seconds == null } != null) {
+                            showDurationDialog.invoke()
+                        } else {
+                            playAllMarkers(navigationManager, scene.id, 0)
                         }
                     },
                 )
             }
-            val favLabel =
-                if (scene.isFavourite) {
-                    context.getString(R.string.remove_favourite)
-                } else {
-                    context.getString(R.string.add_favourite)
+            if (readOnlyModeDisabled && scope != null) {
+                if (!sfwMode && onOCountIncrement != null) {
+                    add(
+                        DialogItem(
+                            "${context.getString(R.string.stashapp_o_count)} ($oCount) +1",
+                            Icons.Default.Favorite,
+                        ) {
+                            onOCountIncrement()
+                        },
+                    )
                 }
-            val favIcon =
-                if (scene.isFavourite) {
-                    Icons.Default.Favorite
-                } else {
-                    Icons.Default.FavoriteBorder
+                if (editOnClick != null) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.stashapp_actions_edit),
+                            Icons.Default.Edit,
+                        ) {
+                            editOnClick()
+                        },
+                    )
                 }
-            add(
-                DialogItem(favLabel, favIcon) {
-                    launchSceneQuickAction(context, scope, onSceneMutated) {
-                        val nowFav = toggleSceneFavourite(server, scene.id)
-                        context.getString(
-                            if (nowFav) {
-                                R.string.added_to_favourites
-                            } else {
-                                R.string.removed_from_favourites
-                            },
-                        )
-                    }
-                },
-            )
-            add(
-                DialogItem(
-                    onClick = {
-                        launchGenerateSubtitles(
-                            context = context,
-                            server = server,
-                            sceneId = scene.id,
-                            sceneTitle = scene.titleOrFilename ?: scene.id,
-                            onSceneMutated = onSceneMutated,
-                        )
-                    },
-                    headlineContent = {
-                        Text(context.getString(R.string.generate_subtitles))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.captions_svgrepo_com),
-                            contentDescription = context.getString(R.string.generate_subtitles),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                ),
-            )
-        }
-        if (markers.isNotEmpty()) {
-            if (jumpToMarkerOnClick != null) {
+                if (tagOnClick != null) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.tag_scene),
+                            Icons.Default.Search,
+                        ) {
+                            tagOnClick()
+                        },
+                    )
+                }
                 add(
                     DialogItem(
-                        context.getString(R.string.jump_to_marker),
-                        Icons.Default.Place,
-                    ) {
-                        jumpToMarkerOnClick()
-                    },
+                        onClick = {
+                            launchGenerateSubtitles(
+                                context = context,
+                                server = server,
+                                sceneId = scene.id,
+                                sceneTitle = scene.titleOrFilename ?: scene.id,
+                                onSceneMutated = onSceneMutated,
+                            )
+                        },
+                        headlineContent = {
+                            Text(context.getString(R.string.generate_subtitles))
+                        },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.captions_svgrepo_com),
+                                contentDescription = context.getString(R.string.generate_subtitles),
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                    ),
+                )
+            }
+            if (descriptionOnClick != null && !scene.details.isNullOrBlank()) {
+                add(
+                    DialogItem(
+                        context.getString(R.string.description),
+                        Icons.Default.Info,
+                        onClick = descriptionOnClick,
+                    ),
                 )
             }
             add(
                 DialogItem(
-                    context.getString(R.string.play_all_markers),
-                    Icons.Default.Place,
-                ) {
-                    if (markers.firstOrNull { it.end_seconds == null } != null) {
-                        showDurationDialog.invoke()
-                    } else {
-                        playAllMarkers(navigationManager, scene.id, 0)
-                    }
-                },
+                    context.getString(R.string.stashapp_details),
+                    Icons.Default.Info,
+                    onClick = detailsOnClick,
+                ),
             )
         }
-    }
+    val playbackHeader = context.getString(R.string.action_group_playback)
+    val detailsHeader = context.getString(R.string.action_group_details)
+    return leftItems.mapIndexed { idx, item ->
+        item.copy(
+            column = DialogActionColumn.LEFT,
+            sectionHeader = if (idx == 0) playbackHeader else null,
+        )
+    } +
+        rightItems.mapIndexed { idx, item ->
+            item.copy(
+                column = DialogActionColumn.RIGHT,
+                sectionHeader = if (idx == 0) detailsHeader else null,
+            )
+        }
+}
 
 fun playAllMarkers(
     navigationManager: NavigationManager,

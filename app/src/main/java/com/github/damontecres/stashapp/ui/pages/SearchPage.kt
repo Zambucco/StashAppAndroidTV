@@ -21,8 +21,10 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,6 +54,7 @@ import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.components.RegisterScrollToTop
 import com.github.damontecres.stashapp.ui.components.RowColumn
 import com.github.damontecres.stashapp.ui.components.SearchEditTextBox
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -280,9 +283,29 @@ fun SearchPage(
     }
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var focusedIndex by rememberSaveable { mutableStateOf(RowColumn(0, 0)) }
     var focusedRow by rememberSaveable { mutableIntStateOf(-1) }
     val targetRowIndex = focusedRow.coerceIn(0, (visibleTypes.size - 1).coerceAtLeast(0))
+
+    RegisterScrollToTop(
+        isAtTop = {
+            focusedRow <= 0 &&
+                listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0
+        },
+        scrollToTop = {
+            scope.launch {
+                focusedRow = -1
+                focusedIndex = RowColumn(0, 0)
+                listState.animateScrollToItem(0)
+                repeat(4) {
+                    withFrameNanos { }
+                    if (searchBoxFocusRequester.tryRequestFocus()) return@launch
+                }
+            }
+        },
+    )
 
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),

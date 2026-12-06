@@ -1,0 +1,126 @@
+query TaggerSources($types: [ScrapeContentType!]!) {
+    configuration {
+        general {
+            stashBoxes {
+                endpoint
+                name
+            }
+        }
+    }
+    listScrapers(types: $types) {
+        id
+        name
+        scene {
+            supported_scrapes
+        }
+        performer {
+            supported_scrapes
+        }
+    }
+}
+
+query SceneStashIds($id: ID!) {
+    findScene(id: $id) {
+        id
+        urls
+        stash_ids {
+            endpoint
+            stash_id
+        }
+    }
+}
+
+query PerformerStashIds($id: ID!) {
+    findPerformer(id: $id) {
+        id
+        urls
+        stash_ids {
+            endpoint
+            stash_id
+        }
+    }
+}
+
+query ScrapeSingleScene($source: ScraperSourceInput!, $input: ScrapeSingleSceneInput!) {
+    scrapeSingleScene(source: $source, input: $input) {
+        title
+        code
+        details
+        director
+        urls
+        date
+        image
+        remote_site_id
+        duration
+        studio {
+            stored_id
+            name
+            urls
+            image
+            details
+            remote_site_id
+        }
+        tags {
+            stored_id
+            name
+        }
+        performers {
+            stored_id
+            name
+            disambiguation
+            gender
+            birthdate
+            country
+            ethnicity
+            eye_color
+            hair_color
+            height
+            weight
+            measurements
+            fake_tits
+            tattoos
+            piercings
+            career_start
+            career_end
+            aliases
+            urls
+            images
+            details
+            remote_site_id
+        }
+    }
+}
+
+query ScrapeSinglePerformer($source: ScraperSourceInput!, $input: ScrapeSinglePerformerInput!) {
+    scrapeSinglePerformer(source: $source, input: $input) {
+        stored_id
+        name
+        disambiguation
+        gender
+        urls
+        birthdate
+        death_date
+        ethnicity
+        country
+        eye_color
+        hair_color
+        height
+        weight
+        measurements
+        fake_tits
+        penis_length
+        circumcised
+        career_start
+        career_end
+        tattoos
+        piercings
+        aliases
+        images
+        details
+        remote_site_id
+        tags {
+            stored_id
+            name
+        }
+    }
+}

@@ -100,10 +100,15 @@ class NavDrawerFragment : Fragment(R.layout.compose_frame) {
                             LaunchedEffect(navCommand) {
                                 navCommand?.let { cmd ->
                                     Log.v(TAG, "cmd=$cmd, server=$server")
+                                    serverViewModel.command.value = null
                                     if (cmd.popUpToMain) {
                                         navController.popUpTo { it == Destination.Main }
                                     }
-                                    navController.navigate(cmd.destination)
+                                    if (cmd.destination != Destination.Main ||
+                                        navController.backstack.entries.lastOrNull()?.destination != Destination.Main
+                                    ) {
+                                        navController.navigate(cmd.destination)
+                                    }
                                 }
                             }
                             if (server == null && serverViewModel.destination.value is Destination.Setup) {

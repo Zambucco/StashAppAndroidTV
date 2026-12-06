@@ -9,6 +9,7 @@ import com.github.damontecres.stashapp.api.fragment.SavedFilter
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.type.FilterMode
 import com.github.damontecres.stashapp.data.DataType
+import com.github.damontecres.stashapp.ui.pages.MainPageStartupUtils
 import com.github.damontecres.stashapp.util.FilterParser
 import com.github.damontecres.stashapp.util.FrontPageParser
 import com.github.damontecres.stashapp.util.QueryEngine
@@ -126,5 +127,74 @@ class FrontPageFilterTests {
         Assert.assertEquals(2, rows.size)
         Assert.assertTrue(rows[0] is FrontPageParser.FrontPageRow.NotSupported)
         Assert.assertTrue(rows[1] is FrontPageParser.FrontPageRow.NotSupported)
+    }
+
+    @Test
+    fun `MainPageStartupUtils restarts when rows empty after recreate and skips duplicate init`() {
+        Assert.assertTrue(
+            MainPageStartupUtils.shouldStartInit(
+                force = false,
+                sameServer = false,
+                hasRows = false,
+                isJobActive = false,
+            ),
+        )
+        Assert.assertTrue(
+            MainPageStartupUtils.shouldStartInit(
+                force = false,
+                sameServer = true,
+                hasRows = false,
+                isJobActive = false,
+            ),
+        )
+        Assert.assertFalse(
+            MainPageStartupUtils.shouldStartInit(
+                force = false,
+                sameServer = true,
+                hasRows = false,
+                isJobActive = true,
+            ),
+        )
+        Assert.assertFalse(
+            MainPageStartupUtils.shouldStartInit(
+                force = false,
+                sameServer = true,
+                hasRows = true,
+                isJobActive = false,
+            ),
+        )
+        Assert.assertTrue(
+            MainPageStartupUtils.shouldStartInit(
+                force = true,
+                sameServer = true,
+                hasRows = true,
+                isJobActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `MainPageStartupUtils defaultFrontPageContent parses into 2 Scene rows`() {
+        val mockedQueryEngine =
+            mock<QueryEngine> {
+                onBlocking {
+                    find(
+                        eq(DataType.SCENE),
+                        anyOrNull(),
+                        any(),
+                    )
+                } doReturn listOf<SlimSceneData>()
+            }
+        val frontPageParser =
+            FrontPageParser(
+                mockedContext,
+                mockedQueryEngine,
+                FilterParser(Version.MINIMUM_STASH_VERSION),
+            )
+        val result =
+            runBlocking { frontPageParser.parse(MainPageStartupUtils.defaultFrontPageContent()) }
+        val rows = result.map { runBlocking { it.await() } }
+        Assert.assertEquals(2, rows.size)
+        rows.forEach { Assert.assertTrue(it is FrontPageParser.FrontPageRow.Success) }
     }
 }

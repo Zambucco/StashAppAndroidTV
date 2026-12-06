@@ -154,10 +154,19 @@ sealed class Destination(
     data object ChooseTheme : Destination(true)
 
     @Serializable
+    data object CustomiseHome : Destination(true)
+
+    @Serializable
     data object Debug : Destination(true)
 
     @Serializable
     data object Utilities : Destination()
+
+    @Serializable
+    data object Browse : Destination()
+
+    @Serializable
+    data object Discover : Destination()
 
     @Serializable
     data object LicenseInfo : Destination(true)

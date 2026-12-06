@@ -5,6 +5,7 @@ import com.github.damontecres.stashapp.api.fragment.FullMarkerData
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.VideoSceneData
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
+import com.github.damontecres.stashapp.util.resolutionName
 import com.github.damontecres.stashapp.util.titleOrFilename
 import com.github.damontecres.stashapp.views.formatDate
 import com.github.damontecres.stashapp.views.formatSeconds
@@ -30,10 +31,20 @@ data class Scene(
     val captions: List<Caption>,
     val frameRate: Double? = null,
     val bitRate: Int? = null,
+    val studioName: String? = null,
+    val performerNames: List<String> = emptyList(),
 ) {
     val durationPosition get() = duration?.times(1000L)?.toLong()
 
     val hasCaptions get() = captionUrl.isNotNullOrBlank() && captions.isNotEmpty()
+
+    val resolution: String?
+        get() =
+            if (videoWidth != null && videoHeight != null && videoWidth > 0 && videoHeight > 0) {
+                resolutionName(videoWidth, videoHeight).toString()
+            } else {
+                null
+            }
 
     companion object {
         fun fromFullSceneData(data: FullSceneData): Scene {
@@ -65,6 +76,8 @@ data class Scene(
                 captions = data.captions?.map { it.caption }.orEmpty(),
                 frameRate = fileData?.frame_rate,
                 bitRate = fileData?.bit_rate,
+                studioName = data.studio?.studioData?.name,
+                performerNames = data.performers.map { it.name },
             )
         }
 
@@ -97,6 +110,8 @@ data class Scene(
                 captions = data.captions?.map { it.caption }.orEmpty(),
                 frameRate = fileData?.frame_rate,
                 bitRate = fileData?.bit_rate,
+                studioName = data.studio?.name,
+                performerNames = data.performers.map { it.name },
             )
         }
 
@@ -137,6 +152,8 @@ data class Scene(
                 captions = video.captions?.map { it.caption }.orEmpty(),
                 frameRate = fileData?.frame_rate,
                 bitRate = fileData?.bit_rate,
+                studioName = video.studio?.name,
+                performerNames = video.performers.map { it.name },
             )
         }
     }

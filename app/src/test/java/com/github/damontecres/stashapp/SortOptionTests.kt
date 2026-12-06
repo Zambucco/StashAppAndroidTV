@@ -1,5 +1,8 @@
 package com.github.damontecres.stashapp
 
+import com.github.damontecres.stashapp.api.type.SortDirectionEnum
+import com.github.damontecres.stashapp.data.DataType
+import com.github.damontecres.stashapp.data.SortAndDirection
 import com.github.damontecres.stashapp.data.SortOption
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -23,6 +26,17 @@ class SortOptionTests {
         test(SortOption.CreatedAt)
         test(SortOption.FileModTime)
         test(SortOption.Title)
+        test(SortOption.SceneId)
+    }
+
+    @Test
+    fun testMarkerDefaultSortUsesSceneId() {
+        Assert.assertEquals(
+            SortAndDirection(SortOption.SceneId, SortDirectionEnum.DESC),
+            DataType.MARKER.defaultSort,
+        )
+        Assert.assertEquals("scene_id", DataType.MARKER.defaultSort.sortKey)
+        Assert.assertTrue(SortOption.SceneId in DataType.MARKER.sortOptions)
     }
 
     @Test

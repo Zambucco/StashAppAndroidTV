@@ -20,3 +20,13 @@ fun stepCardSize(
 fun canMakeCardsSmaller(currentColumns: Int): Boolean = currentColumns < CARD_SIZE_COLUMNS.first()
 
 fun canMakeCardsLarger(currentColumns: Int): Boolean = currentColumns > CARD_SIZE_COLUMNS.last()
+
+fun resolveHomeCardColumns(
+    homeCardSize: Int,
+    fallbackCardSize: Int,
+): Int =
+    when {
+        homeCardSize in CARD_SIZE_COLUMNS -> homeCardSize
+        fallbackCardSize in CARD_SIZE_COLUMNS -> fallbackCardSize
+        else -> DEFAULT_CARD_SIZE_COLUMNS
+    }

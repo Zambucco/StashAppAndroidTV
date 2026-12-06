@@ -5,18 +5,25 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,8 +46,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -50,12 +61,19 @@ import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.compat.ListItem
+import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+enum class DialogActionColumn {
+    LEFT,
+    RIGHT,
+}
 
 sealed interface DialogItemEntry
 
@@ -69,6 +87,9 @@ data class DialogItem(
     val leadingContent: @Composable (BoxScope.() -> Unit)? = null,
     val trailingContent: @Composable (() -> Unit)? = null,
     val enabled: Boolean = true,
+    val column: DialogActionColumn = DialogActionColumn.LEFT,
+    val sectionHeader: String? = null,
+    val isDestructive: Boolean = false,
 ) : DialogItemEntry {
     constructor(
         text: String,
@@ -156,68 +177,205 @@ fun DialogPopup(
         } else {
             waiting = false
         }
+        val hasRightColumn = dialogItems.any { it is DialogItem && it.column == DialogActionColumn.RIGHT }
+        val useTwoColumns = hasRightColumn && isTvDevice
+        val effectiveProperties =
+            if (useTwoColumns) {
+                DialogProperties(
+                    dismissOnBackPress = properties.dismissOnBackPress,
+                    dismissOnClickOutside = properties.dismissOnClickOutside,
+                    usePlatformDefaultWidth = false,
+                )
+            } else {
+                properties
+            }
         Dialog(
             onDismissRequest = onDismissRequest,
-            properties = properties,
+            properties = effectiveProperties,
         ) {
             val tokens = LocalAppDesignTokens.current
             val dialogShape = RoundedCornerShape(tokens.dialogCornerRadius)
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .graphicsLayer {
-                            this.clip = true
-                            this.shape = dialogShape
-                        }.drawBehind { drawRect(color = tokens.elevatedSurface) }
-                        .border(1.dp, tokens.subtleBorder, dialogShape)
-                        .padding(PaddingValues(24.dp))
-                        .onKeyEvent { event ->
-                            val code = event.nativeKeyEvent.keyCode
-                            if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
-                                code in
-                                setOf(
-                                    KeyEvent.KEYCODE_ENTER,
-                                    KeyEvent.KEYCODE_DPAD_CENTER,
-                                    KeyEvent.KEYCODE_NUMPAD_ENTER,
-                                )
-                            ) {
-                                waiting = false
-                            }
-                            false
-                        },
-            ) {
-                stickyHeader {
+            val keyUpModifier =
+                Modifier.onKeyEvent { event ->
+                    val code = event.nativeKeyEvent.keyCode
+                    if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
+                        code in
+                        setOf(
+                            KeyEvent.KEYCODE_ENTER,
+                            KeyEvent.KEYCODE_DPAD_CENTER,
+                            KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        )
+                    ) {
+                        waiting = false
+                    }
+                    false
+                }
+
+            if (useTwoColumns) {
+                val leftItems =
+                    dialogItems.filter { it is DialogItem && it.column == DialogActionColumn.LEFT }
+                val rightItems =
+                    dialogItems.filter { it is DialogItem && it.column == DialogActionColumn.RIGHT }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier =
+                        Modifier
+                            .widthIn(min = 580.dp, max = 780.dp)
+                            .heightIn(max = 500.dp)
+                            .graphicsLayer {
+                                this.clip = true
+                                this.shape = dialogShape
+                            }.drawBehind { drawRect(color = tokens.elevatedSurface) }
+                            .border(1.dp, tokens.subtleBorder, dialogShape)
+                            .padding(20.dp)
+                            .then(keyUpModifier),
+                ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                    HorizontalDivider(color = tokens.subtleBorder)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    ) {
+                        DialogActionColumnPane(
+                            entries = leftItems,
+                            waiting = waiting,
+                            dismissOnClick = dismissOnClick,
+                            onDismissRequest = onDismissRequest,
+                            modifier = Modifier.weight(1f).focusGroup(),
+                        )
+                        DialogActionColumnPane(
+                            entries = rightItems,
+                            waiting = waiting,
+                            dismissOnClick = dismissOnClick,
+                            onDismissRequest = onDismissRequest,
+                            modifier = Modifier.weight(1f).focusGroup(),
+                        )
+                    }
                 }
-                items(dialogItems) {
-                    when (it) {
-                        is DialogItemDivider -> {
-                            HorizontalDivider(Modifier.height(16.dp))
-                        }
+            } else {
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .graphicsLayer {
+                                this.clip = true
+                                this.shape = dialogShape
+                            }.drawBehind { drawRect(color = tokens.elevatedSurface) }
+                            .border(1.dp, tokens.subtleBorder, dialogShape)
+                            .padding(PaddingValues(24.dp))
+                            .then(keyUpModifier),
+                ) {
+                    stickyHeader {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    items(dialogItems) {
+                        when (it) {
+                            is DialogItemDivider -> {
+                                HorizontalDivider(Modifier.height(16.dp))
+                            }
 
-                        is DialogItem -> {
-                            ListItem(
-                                selected = false,
-                                enabled = !waiting && it.enabled,
-                                onClick = {
-                                    if (dismissOnClick) {
-                                        onDismissRequest.invoke()
-                                    }
-                                    it.onClick.invoke()
-                                },
-                                headlineContent = it.headlineContent,
-                                overlineContent = it.overlineContent,
-                                supportingContent = it.supportingContent,
-                                leadingContent = it.leadingContent,
-                                trailingContent = it.trailingContent,
-                                modifier = Modifier,
-                            )
+                            is DialogItem -> {
+                                if (it.sectionHeader != null) {
+                                    Text(
+                                        text = it.sectionHeader,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tokens.accent,
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                                    )
+                                }
+                                ListItem(
+                                    selected = false,
+                                    enabled = !waiting && it.enabled,
+                                    onClick = {
+                                        if (dismissOnClick) {
+                                            onDismissRequest.invoke()
+                                        }
+                                        it.onClick.invoke()
+                                    },
+                                    headlineContent = it.headlineContent,
+                                    overlineContent = it.overlineContent,
+                                    supportingContent = it.supportingContent,
+                                    leadingContent = it.leadingContent,
+                                    trailingContent = it.trailingContent,
+                                    modifier = Modifier,
+                                )
+                            }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogActionColumnPane(
+    entries: List<DialogItemEntry>,
+    waiting: Boolean,
+    dismissOnClick: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalAppDesignTokens.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier,
+    ) {
+        itemsIndexed(entries) { index, entry ->
+            when (entry) {
+                is DialogItemDivider -> {
+                    HorizontalDivider(
+                        color = tokens.subtleBorder,
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                }
+
+                is DialogItem -> {
+                    if (entry.sectionHeader != null) {
+                        Text(
+                            text = entry.sectionHeader,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.accent,
+                            modifier =
+                                Modifier.padding(
+                                    start = 4.dp,
+                                    top = if (index > 0) 8.dp else 0.dp,
+                                    bottom = 4.dp,
+                                ),
+                        )
+                    }
+                    if (entry.isDestructive) {
+                        HorizontalDivider(
+                            color = tokens.subtleBorder,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        )
+                    }
+                    ListItem(
+                        selected = false,
+                        enabled = !waiting && entry.enabled,
+                        onClick = {
+                            if (dismissOnClick) {
+                                onDismissRequest.invoke()
+                            }
+                            entry.onClick.invoke()
+                        },
+                        headlineContent = entry.headlineContent,
+                        overlineContent = entry.overlineContent,
+                        supportingContent = entry.supportingContent,
+                        leadingContent = entry.leadingContent,
+                        trailingContent = entry.trailingContent,
+                        modifier = Modifier,
+                    )
                 }
             }
         }
@@ -233,6 +391,11 @@ fun ScrollableDialog(
     val scrollAmount = 100f
     val columnState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        focusRequester.tryRequestFocus()
+    }
 
     fun scroll(reverse: Boolean = false) {
         scope.launch(StashCoroutineExceptionHandler()) {
@@ -257,25 +420,25 @@ fun ScrollableDialog(
                 modifier
                     .width(600.dp)
                     .height(380.dp)
-                    .focusable()
                     .background(
                         tokens.elevatedSurface,
                         shape = dialogShape,
                     ).border(1.dp, tokens.subtleBorder, dialogShape)
-                    .onKeyEvent {
-                        if (it.type == KeyEventType.KeyUp) {
-                            return@onKeyEvent false
+                    .onPreviewKeyEvent {
+                        if (it.type != KeyEventType.KeyDown) {
+                            return@onPreviewKeyEvent false
                         }
                         if (it.key == Key.DirectionDown) {
                             scroll(false)
-                            return@onKeyEvent true
+                            return@onPreviewKeyEvent true
                         }
                         if (it.key == Key.DirectionUp) {
                             scroll(true)
-                            return@onKeyEvent true
+                            return@onPreviewKeyEvent true
                         }
-                        return@onKeyEvent false
-                    },
+                        return@onPreviewKeyEvent false
+                    }.focusRequester(focusRequester)
+                    .focusable(),
         )
     }
 }

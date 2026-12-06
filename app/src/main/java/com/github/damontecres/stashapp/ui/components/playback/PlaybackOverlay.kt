@@ -305,9 +305,29 @@ fun PlaybackOverlay(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (scene.subtitle.isNotNullOrBlank()) {
+                            val detailsLine =
+                                listOfNotNull(
+                                    scene.subtitle?.takeIf { it.isNotBlank() },
+                                    scene.studioName?.takeIf { it.isNotBlank() },
+                                    scene.resolution,
+                                ).joinToString("  •  ")
+                            if (detailsLine.isNotBlank()) {
                                 Text(
-                                    text = scene.subtitle,
+                                    text = detailsLine,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    fontSize = 16.sp,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val performersLine =
+                                scene.performerNames
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(", ")
+                            if (performersLine.isNotBlank()) {
+                                Text(
+                                    text = performersLine,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     fontSize = 16.sp,
                                     style = MaterialTheme.typography.titleMedium,

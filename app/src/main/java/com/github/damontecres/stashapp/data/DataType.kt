@@ -65,7 +65,7 @@ enum class DataType(
         R.string.stashapp_markers,
         R.string.stashapp_markers,
         R.string.fa_location_dot,
-        SortAndDirection(SortOption.Title, SortDirectionEnum.ASC),
+        SortAndDirection(SortOption.SceneId, SortDirectionEnum.DESC),
         SortOption.MARKER_SORT_OPTIONS,
     ),
     PERFORMER(
