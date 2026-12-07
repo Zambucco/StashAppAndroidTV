@@ -5,6 +5,8 @@ import com.github.damontecres.stashapp.util.ContinueWatching
 import com.github.damontecres.stashapp.util.FrontPageParser
 
 internal const val HOME_ROW_VIEW_ALL_KEY = "view_all"
+internal const val HOME_ROW_CLEAR_ALL_KEY = "clear_all"
+internal const val HOME_ROW_EMPTY_KEY = "empty"
 internal const val CONTINUE_WATCHING_ROW_KEY = "continue_watching"
 
 /**
@@ -47,16 +49,19 @@ internal fun homeRowItemKeys(data: List<*>): List<String> =
 /**
  * The index to focus in a row after its [data] was replaced: the position of the previously
  * focused item ([focusedItemId]) if it is still present, otherwise [focusedIndex] clamped to the
- * row (index data.size is the "View all" card).
+ * row (index data.size is the "View all" card; [trailingCards] counts the cards after the items,
+ * e.g. 2 when Continue Watching also shows "Clear all").
  */
 internal fun remapFocusedIndex(
     data: List<*>,
     focusedIndex: Int,
     focusedItemId: String?,
+    trailingCards: Int = 1,
 ): Int {
     if (focusedItemId != null) {
         val index = data.indexOfFirst { (it as? StashData)?.id == focusedItemId }
         if (index >= 0) return index
     }
-    return focusedIndex.coerceIn(0, data.size)
+    val last = if (data.isEmpty()) 0 else data.size + trailingCards - 1
+    return focusedIndex.coerceIn(0, last.coerceAtLeast(0))
 }

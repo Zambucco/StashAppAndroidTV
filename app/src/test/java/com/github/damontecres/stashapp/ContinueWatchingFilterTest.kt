@@ -59,11 +59,33 @@ class ContinueWatchingFilterTest {
     }
 
     @Test
-    fun `row is skipped when empty`() {
-        Assert.assertNull(ContinueWatching.buildRow(name, emptyList()))
-        val row = ContinueWatching.buildRow(name, listOf(scene("1")))!!
+    fun `row is kept as an empty section when nothing is in progress`() {
+        val empty = ContinueWatching.buildRow(name, emptyList())
+        Assert.assertTrue(empty.data.isEmpty())
+        Assert.assertTrue(ContinueWatching.isContinueWatchingRow(empty))
+        val row = ContinueWatching.buildRow(name, listOf(scene("1")))
         Assert.assertTrue(ContinueWatching.isContinueWatchingRow(row))
         Assert.assertFalse(ContinueWatching.isContinueWatchingRow(serverRow("Recently added")))
+    }
+
+    @Test
+    fun `clearing replaces the row in place with the empty section`() {
+        val server = listOf(serverRow("A"))
+        val full = ContinueWatching.applyRow(server, ContinueWatching.buildRow(name, listOf(scene("1"), scene("2"))))
+        val cleared = ContinueWatching.applyRow(full, ContinueWatching.buildRow(name, emptyList()))
+        Assert.assertEquals(listOf(name, "A"), cleared.map { it.name })
+        Assert.assertTrue(cleared[0].data.isEmpty())
+        Assert.assertEquals(homeRowKeys(full), homeRowKeys(cleared))
+    }
+
+    @Test
+    fun `focus index covers the Clear all card and the empty state`() {
+        val data = listOf(scene("1"), scene("2"))
+        // View all = 2, Clear all = 3
+        Assert.assertEquals(3, remapFocusedIndex(data, 3, null, trailingCards = 2))
+        Assert.assertEquals(2, remapFocusedIndex(data, 3, null))
+        // Empty row: only the empty-state card at 0
+        Assert.assertEquals(0, remapFocusedIndex(emptyList<Any>(), 3, null, trailingCards = 2))
     }
 
     @Test
@@ -73,7 +95,7 @@ class ContinueWatchingFilterTest {
         val inserted = ContinueWatching.applyRow(server, cw1)
         Assert.assertEquals(listOf(name, "A", "B"), inserted.map { it.name })
 
-        val cw2 = ContinueWatching.buildRow(name, listOf(scene("2"), scene("1")))!!
+        val cw2 = ContinueWatching.buildRow(name, listOf(scene("2"), scene("1")))
         val replaced = ContinueWatching.applyRow(inserted, cw2)
         Assert.assertEquals(3, replaced.size)
         Assert.assertSame(cw2, replaced[0])

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -85,7 +86,12 @@ import com.github.damontecres.stashapp.proto.UpdatePreferences
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.cards.StashCard
+import com.github.damontecres.stashapp.ui.cards.ClearAllCard
+import com.github.damontecres.stashapp.ui.cards.ContinueWatchingEmptyCard
 import com.github.damontecres.stashapp.ui.cards.ViewAllCard
+import com.github.damontecres.stashapp.ui.components.DialogItem
+import com.github.damontecres.stashapp.ui.components.DialogPopup
+import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
@@ -120,6 +126,7 @@ import com.github.damontecres.stashapp.views.formatBytes
 import com.github.damontecres.stashapp.views.formatNumber
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -332,8 +339,10 @@ class MainPageViewModel : ViewModel() {
         context: Context,
         server: StashServer,
     ) {
-        if (!this::server.isInitialized || this.server != server || loadJob?.isActive == true) {
-            // Not loaded yet, or a full load (which includes the row) is in progress
+        if (!this::server.isInitialized || this.server != server || loadJob?.isActive == true ||
+            continueWatchingClearProgress != null
+        ) {
+            // Not loaded yet, a full load (which includes the row) or Clear all is in progress
             return
         }
         continueWatchingRefreshJob?.cancel()
@@ -342,13 +351,82 @@ class MainPageViewModel : ViewModel() {
                 val prefs = context.preferences.data.first()
                 val row = fetchContinueWatchingRow(context, QueryEngine(server), prefs)
                 withContext(Dispatchers.Main) {
-                    val current = frontPageRows.toList()
-                    val updated = ContinueWatching.applyRow(current, row)
-                    when {
-                        updated == current -> {}
-                        updated.size == current.size -> frontPageRows[0] = updated[0]
-                        updated.size > current.size -> frontPageRows.add(0, updated[0])
-                        else -> frontPageRows.removeAt(0)
+                    applyContinueWatchingRow(row)
+                }
+            }
+    }
+
+    private fun applyContinueWatchingRow(row: FrontPageParser.FrontPageRow.Success?) {
+        val current = frontPageRows.toList()
+        val updated = ContinueWatching.applyRow(current, row)
+        when {
+            updated == current -> {}
+            updated.size == current.size -> frontPageRows[0] = updated[0]
+            updated.size > current.size -> frontPageRows.add(0, updated[0])
+            else -> frontPageRows.removeAt(0)
+        }
+    }
+
+    /**
+     * Number of scenes cleared so far while "Clear all" runs, or null when not clearing
+     */
+    var continueWatchingClearProgress by mutableStateOf<Int?>(null)
+        private set
+
+    /**
+     * Total number of scenes in Continue Watching, loaded when the Clear all confirmation opens
+     */
+    var continueWatchingTotal by mutableStateOf<Int?>(null)
+        private set
+
+    fun loadContinueWatchingTotal(server: StashServer) {
+        continueWatchingTotal = null
+        viewModelScope.launchIO(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
+            val total = ContinueWatching.countAll(QueryEngine(server))
+            withContext(Dispatchers.Main) {
+                continueWatchingTotal = total
+            }
+        }
+    }
+
+    /**
+     * Removes every scene from Continue Watching by clearing its resume point on the server (play
+     * count and play duration are kept), then shows the empty Continue Watching section.
+     */
+    fun clearContinueWatching(
+        context: Context,
+        server: StashServer,
+    ) {
+        if (continueWatchingClearProgress != null) return
+        continueWatchingClearProgress = 0
+        continueWatchingRefreshJob?.cancel()
+        continueWatchingRefreshJob =
+            viewModelScope.launchIO(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
+                try {
+                    val mutationEngine = MutationEngine(server)
+                    val cleared =
+                        ContinueWatching.clearAll(
+                            queryEngine = QueryEngine(server),
+                            resetResume = { sceneId ->
+                                mutationEngine.resetSceneActivity(
+                                    sceneId,
+                                    resetResume = true,
+                                    resetDuration = false,
+                                )
+                            },
+                            onProgress = { count ->
+                                withContext(Dispatchers.Main) { continueWatchingClearProgress = count }
+                            },
+                        )
+                    Log.i(TAG, "Cleared Continue Watching: $cleared scenes")
+                    val prefs = context.preferences.data.first()
+                    val row = fetchContinueWatchingRow(context, QueryEngine(server), prefs)
+                    withContext(Dispatchers.Main) {
+                        applyContinueWatchingRow(row)
+                    }
+                } finally {
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        continueWatchingClearProgress = null
                     }
                 }
             }
@@ -439,6 +517,10 @@ fun MainPage(
             rows = frontPageRows,
             itemOnClick = itemOnClick,
             longClicker = longClicker,
+            continueWatchingClearProgress = viewModel.continueWatchingClearProgress,
+            continueWatchingTotal = viewModel.continueWatchingTotal,
+            onOpenClearContinueWatching = { viewModel.loadContinueWatchingTotal(server) },
+            onClearContinueWatching = { viewModel.clearContinueWatching(context, server) },
         )
     } else if (viewModel.isLoading) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -487,15 +569,60 @@ fun HomePage(
     itemOnClick: ItemOnClicker<Any>,
     longClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
+    continueWatchingClearProgress: Int? = null,
+    continueWatchingTotal: Int? = null,
+    onOpenClearContinueWatching: () -> Unit = {},
+    onClearContinueWatching: (() -> Unit)? = null,
 ) {
     var focusedItem by remember { mutableStateOf<Any?>(null) }
+    var showClearContinueWatching by remember { mutableStateOf(false) }
+    // Clearing changes server data, so it is hidden in read-only mode
+    val clearContinueWatching = onClearContinueWatching?.takeIf { uiConfig.readOnlyModeDisabled }
+    if (showClearContinueWatching && clearContinueWatching != null) {
+        DialogPopup(
+            showDialog = true,
+            title = stringResource(R.string.continue_watching_clear_all_title),
+            dialogItems =
+                listOf(
+                    // Default focus: the first non-destructive item
+                    DialogItem(stringResource(R.string.stashapp_actions_cancel)) {
+                        showClearContinueWatching = false
+                    },
+                    DialogItem(
+                        headlineContent = { Text(stringResource(R.string.continue_watching_clear_all)) },
+                        supportingContent = {
+                            Text(
+                                if (continueWatchingTotal != null) {
+                                    pluralStringResource(
+                                        R.plurals.continue_watching_clear_all_message,
+                                        continueWatchingTotal,
+                                        continueWatchingTotal,
+                                    )
+                                } else {
+                                    stringResource(R.string.continue_watching_clear_all_message_unknown)
+                                },
+                            )
+                        },
+                        isDestructive = true,
+                        onClick = {
+                            showClearContinueWatching = false
+                            clearContinueWatching.invoke()
+                        },
+                    ),
+                ),
+            onDismissRequest = { showClearContinueWatching = false },
+            dismissOnClick = false,
+            waitToLoad = false,
+        )
+    }
     val focusRequester = remember { FocusRequester() }
     var focusedIndex by rememberSaveable { mutableStateOf(RowColumn(0, 0)) }
     var focusedRow by rememberSaveable { mutableIntStateOf(0) }
     // Stable identity of the focused row, so focus follows the row when the client-only Continue
     // Watching row is inserted/removed at the top (R2)
     var focusedRowKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val rowKeys = homeRowKeys(rows)
+    val currentRows = rows.toList()
+    val rowKeys = homeRowKeys(currentRows)
     LaunchedEffect(rowKeys) {
         val key = focusedRowKey ?: return@LaunchedEffect
         val newRow = rowKeys.indexOf(key)
@@ -694,7 +821,7 @@ fun HomePage(
                         .focusGroup()
                         .focusRestorer { focusRequester },
             ) {
-                itemsIndexed(rows, key = { index, _ -> rowKeys[index] }) { index, row ->
+                itemsIndexed(currentRows, key = { index, _ -> rowKeys[index] }) { index, row ->
                     HomePageRow(
                         uiConfig = homeUiConfig,
                         row = row,
@@ -711,6 +838,16 @@ fun HomePage(
                         compactRows = compactHomeRows,
                         rowItemOnClick =
                             if (ContinueWatching.isContinueWatchingRow(row)) continueWatchingOnClick else null,
+                        continueWatchingClearProgress = continueWatchingClearProgress,
+                        onClearAll =
+                            if (clearContinueWatching != null && ContinueWatching.isContinueWatchingRow(row)) {
+                                {
+                                    onOpenClearContinueWatching()
+                                    showClearContinueWatching = true
+                                }
+                            } else {
+                                null
+                            },
                     )
                 }
                 item {
@@ -758,8 +895,20 @@ fun HomePageRow(
      * Optional per-row override for clicking an item card (not the "View all" card)
      */
     rowItemOnClick: ItemOnClicker<Any>? = null,
+    /**
+     * Continue Watching only: scenes cleared so far while "Clear all" runs, or null
+     */
+    continueWatchingClearProgress: Int? = null,
+    /**
+     * Continue Watching only: opens the "Clear all" confirmation. Null hides the Clear all card.
+     */
+    onClearAll: (() -> Unit)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
+    val isContinueWatching = ContinueWatching.isContinueWatchingRow(row)
+    val showClearAll = onClearAll != null && row.data.isNotEmpty()
+    // Index of the trailing Clear all card (after "View all")
+    val clearAllIndex = row.data.size + 1
     Column(modifier = modifier) {
         ProvideTextStyle(
             MaterialTheme.typography.titleLarge.copy(
@@ -791,11 +940,28 @@ fun HomePageRow(
         val rowState = rememberLazyListState()
         val itemKeys = remember(row.data) { homeRowItemKeys(row.data) }
         LaunchedEffect(row.data) {
-            val newIndex = remapFocusedIndex(row.data, focusedIndex, focusedItemId)
+            val newIndex =
+                remapFocusedIndex(row.data, focusedIndex, focusedItemId, trailingCards = if (showClearAll) 2 else 1)
             if (newIndex != focusedIndex) {
                 focusedIndex = newIndex
                 if (rowHasFocus) {
                     rowState.animateScrollToItem(newIndex)
+                }
+            }
+        }
+        // After "Clear all" the focused Clear all card disappears: move focus to the empty-state card
+        var refocusWhenEmpty by remember { mutableStateOf(false) }
+        LaunchedEffect(continueWatchingClearProgress != null) {
+            // Clear all is only started from this row's card
+            if (continueWatchingClearProgress != null && isContinueWatching) refocusWhenEmpty = true
+        }
+        LaunchedEffect(row.data.isEmpty(), continueWatchingClearProgress) {
+            if (refocusWhenEmpty && continueWatchingClearProgress == null) {
+                refocusWhenEmpty = false
+                if (row.data.isEmpty()) {
+                    rowState.scrollToItem(0)
+                    withFrameNanos { }
+                    firstFocus.tryRequestFocus()
                 }
             }
         }
@@ -816,10 +982,12 @@ fun HomePageRow(
                     .fillMaxWidth()
                     .onKeyEvent {
                         if (isPlayKeyUp(it)) {
+                            // Only item cards play (not View all / Clear all / the empty state)
+                            val item = row.data.getOrNull(focusedIndex) ?: return@onKeyEvent false
                             val destination =
                                 getPlayDestinationForItem(
                                     server,
-                                    row.data[focusedIndex],
+                                    item,
                                     FilterAndPosition(row.filter, focusedIndex),
                                 )
                             return@onKeyEvent if (destination != null) {
@@ -888,6 +1056,43 @@ fun HomePageRow(
                         longClicker = longClicker,
                         uiConfig = uiConfig,
                         getFilterAndPosition = { FilterAndPosition(row.filter, row.data.size) },
+                    )
+                }
+            }
+            if (showClearAll) {
+                item(key = HOME_ROW_CLEAR_ALL_KEY) {
+                    ClearAllCard(
+                        modifier =
+                            Modifier
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        focusedIndex = clearAllIndex
+                                        focusedItemId = null
+                                        onFocus(clearAllIndex, row.filter)
+                                    }
+                                }.ifElse(
+                                    focusedIndex == clearAllIndex,
+                                    Modifier.focusRequester(firstFocus),
+                                ),
+                        clearedCount = continueWatchingClearProgress,
+                        onClick = { onClearAll?.invoke() },
+                        uiConfig = uiConfig,
+                    )
+                }
+            }
+            if (isContinueWatching && row.data.isEmpty()) {
+                item(key = HOME_ROW_EMPTY_KEY) {
+                    ContinueWatchingEmptyCard(
+                        modifier =
+                            Modifier
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        focusedIndex = 0
+                                        focusedItemId = null
+                                        onFocus(0, row.filter)
+                                    }
+                                }.focusRequester(firstFocus),
+                        uiConfig = uiConfig,
                     )
                 }
             }

@@ -34,6 +34,7 @@
     <string name="fa_thumbs_up" translatable="false">&#xf164;</string>
     <string name="fa_eye" translatable="false">&#xf06e;</string>
     <string name="fa_eye_slash" translatable="false">&#xf070;</string>
+    <string name="fa_circle_check" translatable="false">&#xf058;</string>
 
 
     <string name="go_to">Go to</string>
@@ -183,6 +184,16 @@
     <string name="continue_watching">Continue Watching</string>
     <string name="continue_watching_row">Continue Watching row (this device only)</string>
     <string name="continue_watching_row_summary">Show in-progress scenes first on Home. Stored on this device only, not in the server home screen settings</string>
+    <string name="continue_watching_clear_all">Clear all</string>
+    <string name="continue_watching_clear_all_title">Clear Continue Watching?</string>
+    <string name="continue_watching_clear_all_message_unknown">Removes the resume point from every scene in Continue Watching. Play history is kept.</string>
+    <plurals name="continue_watching_clear_all_message">
+        <item quantity="one">Removes the resume point from %d scene. Play history is kept.</item>
+        <item quantity="other">Removes the resume point from %d scenes. Play history is kept.</item>
+    </plurals>
+    <string name="continue_watching_clearing">Clearing… %d</string>
+    <string name="continue_watching_empty">Nothing to continue</string>
+    <string name="continue_watching_empty_hint">Scenes you start will appear here</string>
     <string name="this_device">This device</string>
     <string name="saved_filter_rename_title">Rename saved filter</string>
     <string name="saved_filter_delete_title">Delete saved filter \u0022%1$s\u0022?</string>

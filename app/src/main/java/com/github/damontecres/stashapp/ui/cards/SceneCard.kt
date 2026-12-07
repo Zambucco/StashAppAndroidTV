@@ -253,6 +253,17 @@ fun SceneCard(
                                 }
                                 append("  ")
                             }
+                            if (item.organized) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = FontAwesome,
+                                        color = OrganizedGlyphTint,
+                                    ),
+                                ) {
+                                    append(stringResource(R.string.fa_circle_check))
+                                }
+                                append("  ")
+                            }
                         }
                     } else {
                         null
@@ -281,7 +292,7 @@ fun SceneCard(
 
                 CardCornerGlyphs(
                     favorite = item?.isFavourite == true,
-                    organized = item?.organized == true,
+                    organized = false,
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
 

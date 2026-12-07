@@ -3,6 +3,9 @@ package com.github.damontecres.stashapp.ui.cards
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -11,6 +14,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.DataType
@@ -93,5 +98,85 @@ fun ViewAllCard(
         description = {
             Text("")
         },
+    )
+}
+
+/**
+ * Trailing card of the Continue Watching home row that opens the "Clear all" confirmation.
+ * While clearing runs, [clearedCount] is non-null: the card shows progress and ignores clicks.
+ */
+@Composable
+fun ClearAllCard(
+    clearedCount: Int?,
+    onClick: () -> Unit,
+    uiConfig: ComposeUiConfig,
+    modifier: Modifier = Modifier,
+) {
+    val width = dataTypeImageWidth(DataType.SCENE)
+    val height = dataTypeImageHeight(DataType.SCENE)
+    val clearing = clearedCount != null
+    RootCard(
+        item = null,
+        modifier = modifier.padding(0.dp),
+        onClick = { if (!clearing) onClick() },
+        longClicker = { _, _ -> },
+        getFilterAndPosition = null,
+        uiConfig = uiConfig,
+        imageWidth = width.dp / 2,
+        imageHeight = height.dp / 2,
+        imageContent = {
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (clearing) 0.4f else 1f),
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+            )
+        },
+        title =
+            AnnotatedString(
+                if (clearing) {
+                    stringResource(R.string.continue_watching_clearing, clearedCount)
+                } else {
+                    stringResource(R.string.continue_watching_clear_all)
+                },
+            ),
+        subtitle = { Text("") },
+        description = { Text("") },
+        menuKeyOpensActions = false,
+    )
+}
+
+/**
+ * Focusable empty state of the Continue Watching home row, so the section stays reachable with the
+ * D-pad (and focus has somewhere to land after "Clear all")
+ */
+@Composable
+fun ContinueWatchingEmptyCard(
+    uiConfig: ComposeUiConfig,
+    modifier: Modifier = Modifier,
+) {
+    val width = dataTypeImageWidth(DataType.SCENE)
+    val height = dataTypeImageHeight(DataType.SCENE)
+    RootCard(
+        item = null,
+        modifier = modifier.padding(0.dp),
+        onClick = {},
+        longClicker = { _, _ -> },
+        getFilterAndPosition = null,
+        uiConfig = uiConfig,
+        imageWidth = width.dp / 2,
+        imageHeight = height.dp / 2,
+        imageContent = {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+            )
+        },
+        title = AnnotatedString(stringResource(R.string.continue_watching_empty)),
+        subtitle = { Text(stringResource(R.string.continue_watching_empty_hint)) },
+        description = { Text("") },
+        menuKeyOpensActions = false,
     )
 }
