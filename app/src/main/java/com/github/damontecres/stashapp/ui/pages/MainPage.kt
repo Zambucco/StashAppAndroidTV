@@ -279,6 +279,9 @@ class MainPageViewModel : ViewModel() {
                             job.await().let { row ->
                                 if (row is FrontPageParser.FrontPageRow.Success) {
                                     withContext(Dispatchers.Main) {
+                                        if (ContinueWatching.isContinueWatchingRow(row)) {
+                                            frontPageRows.removeAll { ContinueWatching.isContinueWatchingRow(it) }
+                                        }
                                         frontPageRows.add(row)
                                     }
                                 }
@@ -317,8 +320,9 @@ class MainPageViewModel : ViewModel() {
         context: Context,
         queryEngine: QueryEngine,
         prefs: StashPreferences,
+        forceFetch: Boolean = false,
     ): FrontPageParser.FrontPageRow.Success? {
-        if (!prefs.interfacePreferences.showContinueWatchingRowOrDefault) {
+        if (!forceFetch && !prefs.interfacePreferences.showContinueWatchingRowOrDefault) {
             return null
         }
         val data =
@@ -331,9 +335,9 @@ class MainPageViewModel : ViewModel() {
     }
 
     /**
-     * Lightweight refresh of only the client-only Continue Watching row (e.g. when returning from
-     * playback), so it reflects the latest resume points. The row is replaced in place so the row
-     * focus restoration keeps working. Reads the preference fresh so toggling it applies on return.
+     * Lightweight refresh of only the Continue Watching row (e.g. when returning from playback), so
+     * it reflects the latest resume points. The row is replaced in place so the row focus
+     * restoration keeps working.
      */
     fun refreshContinueWatching(
         context: Context,
@@ -345,11 +349,18 @@ class MainPageViewModel : ViewModel() {
             // Not loaded yet, a full load (which includes the row) or Clear all is in progress
             return
         }
+        val hasExistingRow = frontPageRows.any { ContinueWatching.isContinueWatchingRow(it) }
         continueWatchingRefreshJob?.cancel()
         continueWatchingRefreshJob =
             viewModelScope.launchIO(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
                 val prefs = context.preferences.data.first()
-                val row = fetchContinueWatchingRow(context, QueryEngine(server), prefs)
+                val row =
+                    fetchContinueWatchingRow(
+                        context,
+                        QueryEngine(server),
+                        prefs,
+                        forceFetch = hasExistingRow,
+                    )
                 withContext(Dispatchers.Main) {
                     applyContinueWatchingRow(row)
                 }
@@ -361,9 +372,15 @@ class MainPageViewModel : ViewModel() {
         val updated = ContinueWatching.applyRow(current, row)
         when {
             updated == current -> {}
-            updated.size == current.size -> frontPageRows[0] = updated[0]
+            updated.size == current.size -> {
+                val changedIndex = updated.indices.first { updated[it] != current[it] }
+                frontPageRows[changedIndex] = updated[changedIndex]
+            }
             updated.size > current.size -> frontPageRows.add(0, updated[0])
-            else -> frontPageRows.removeAt(0)
+            else -> {
+                val removedIndex = current.indices.firstOrNull { ContinueWatching.isContinueWatchingRow(current[it]) } ?: 0
+                frontPageRows.removeAt(removedIndex)
+            }
         }
     }
 
@@ -420,7 +437,13 @@ class MainPageViewModel : ViewModel() {
                         )
                     Log.i(TAG, "Cleared Continue Watching: $cleared scenes")
                     val prefs = context.preferences.data.first()
-                    val row = fetchContinueWatchingRow(context, QueryEngine(server), prefs)
+                    val row =
+                        fetchContinueWatchingRow(
+                            context,
+                            QueryEngine(server),
+                            prefs,
+                            forceFetch = true,
+                        )
                     withContext(Dispatchers.Main) {
                         applyContinueWatchingRow(row)
                     }

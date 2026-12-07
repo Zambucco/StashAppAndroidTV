@@ -180,4 +180,71 @@ class ContinueWatchingFilterTest {
         Assert.assertNull(focusIdAfterDelete(listOf("a"), "a"))
         Assert.assertNull(focusIdAfterDelete(ids, "zzz"))
     }
+
+    @Test
+    fun `buildSaveFilterInput creates matching server SavedFilter shape`() {
+        val input = ContinueWatching.buildSaveFilterInput(name)
+        Assert.assertEquals(FilterMode.SCENES, input.mode)
+        Assert.assertEquals(name, input.name)
+        val ff = input.find_filter.getOrNull()!!
+        Assert.assertEquals("last_played_at", ff.sort.getOrNull())
+        Assert.assertEquals(SortDirectionEnum.DESC, ff.direction.getOrNull())
+
+        val obj = input.object_filter.getOrNull()!!
+        val saved =
+            SavedFilter(
+                id = "99",
+                mode = input.mode,
+                name = input.name,
+                find_filter = SavedFilter.Find_filter(null, null, null, ff.sort.getOrNull(), ff.direction.getOrNull(), "FindFilterType"),
+                object_filter = obj,
+                ui_options = null,
+                __typename = "SavedFilter",
+            )
+        Assert.assertTrue(ContinueWatching.isContinueWatchingSavedFilter(saved))
+    }
+
+    @Test
+    fun `isContinueWatchingSavedFilter rejects non-matching filters and accepts flat or nested value`() {
+        val flat =
+            SavedFilter(
+                id = "1",
+                mode = FilterMode.SCENES,
+                name = "Resume watching",
+                find_filter = SavedFilter.Find_filter(null, null, null, "last_played_at", SortDirectionEnum.DESC, "FindFilterType"),
+                object_filter = mapOf("resume_time" to mapOf("value" to 0, "modifier" to "GREATER_THAN")),
+                ui_options = null,
+                __typename = "SavedFilter",
+            )
+        Assert.assertTrue(ContinueWatching.isContinueWatchingSavedFilter(flat))
+
+        val wrongSort =
+            flat.copy(
+                find_filter = SavedFilter.Find_filter(null, null, null, "date", SortDirectionEnum.DESC, "FindFilterType"),
+            )
+        Assert.assertFalse(ContinueWatching.isContinueWatchingSavedFilter(wrongSort))
+
+        val wrongMode = flat.copy(mode = FilterMode.IMAGES)
+        Assert.assertFalse(ContinueWatching.isContinueWatchingSavedFilter(wrongMode))
+    }
+
+    @Test
+    fun `applyRow replaces server Continue Watching row at non-zero index and keeps its title`() {
+        val serverCw =
+            FrontPageRow.Success(
+                name = "My Resume Row",
+                filter = ContinueWatching.filterArgs("My Resume Row"),
+                data = listOf(scene("1")),
+            )
+        val rows = listOf(serverRow("A"), serverCw, serverRow("B"))
+        Assert.assertTrue(ContinueWatching.isContinueWatchingRow(serverCw))
+
+        val refreshed = ContinueWatching.buildRow(name, listOf(scene("2"), scene("1")))
+        val updated = ContinueWatching.applyRow(rows, refreshed)
+        Assert.assertEquals(listOf("A", "My Resume Row", "B"), updated.map { it.name })
+        Assert.assertEquals(listOf("2", "1"), updated[1].data.map { (it as com.github.damontecres.stashapp.api.fragment.SlimSceneData).id })
+
+        val removed = ContinueWatching.applyRow(rows, null)
+        Assert.assertEquals(listOf("A", "B"), removed.map { it.name })
+    }
 }

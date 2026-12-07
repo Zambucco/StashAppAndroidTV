@@ -28,13 +28,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -64,10 +62,9 @@ import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogItemEntry
 import com.github.damontecres.stashapp.ui.components.DialogPopup
-import com.github.damontecres.stashapp.ui.components.prefs.SwitchPreference
-import com.github.damontecres.stashapp.ui.components.prefs.showContinueWatchingRowOrDefault
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.tryRequestFocus
+import com.github.damontecres.stashapp.util.ContinueWatching
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashServer
@@ -218,6 +215,88 @@ class CustomiseHomeViewModel : ViewModel() {
 
     fun isOnHomeScreen(filterId: String): Boolean = entries.any { savedFilterIdOf(it.raw) == filterId }
 
+    fun hasServerContinueWatching(): Boolean =
+        entries.any { entry ->
+            val filter = savedFilterIdOf(entry.raw)?.let { savedFilters[it] }
+            filter != null && ContinueWatching.isContinueWatchingSavedFilter(filter)
+        }
+
+    fun addContinueWatchingToServer(
+        context: Context,
+        server: StashServer,
+        onSuccess: (Long) -> Unit,
+        onError: (Exception) -> Unit,
+    ) {
+        if (isSaving) return
+        isSaving = true
+        viewModelScope.launch {
+            try {
+                val existingFilter =
+                    savedFiltersByType[DataType.SCENE]
+                        .orEmpty()
+                        .firstOrNull { ContinueWatching.isContinueWatchingSavedFilter(it) }
+                val filter =
+                    withContext(Dispatchers.IO) {
+                        val resolved =
+                            existingFilter ?: MutationEngine(server).saveFilter(
+                                ContinueWatching.buildSaveFilterInput(
+                                    context.getString(R.string.continue_watching),
+                                ),
+                            )
+                        val newEntry =
+                            if (!isOnHomeScreen(resolved.id)) {
+                                HomeRowEntry(
+                                    keyGenerator.incrementAndGet(),
+                                    mapOf(
+                                        "__typename" to "SavedFilter",
+                                        "savedFilterId" to (resolved.id.toIntOrNull() ?: resolved.id),
+                                    ),
+                                )
+                            } else {
+                                null
+                            }
+                        val nextContent =
+                            buildList {
+                                if (newEntry != null) add(newEntry.raw)
+                                addAll(entries.map { it.raw })
+                            }
+                        MutationEngine(server).setFrontPageContent(nextContent)
+                        server.updateServerPrefs()
+                        context.preferences.updateData { prefs ->
+                            prefs.updateInterfacePreferences { showContinueWatchingRow = false }
+                        }
+                        Pair(resolved, newEntry)
+                    }
+                val (resolved, newEntry) = filter
+                savedFilters[resolved.id] = resolved
+                val currentSceneFilters = savedFiltersByType[DataType.SCENE].orEmpty()
+                if (currentSceneFilters.none { it.id == resolved.id }) {
+                    savedFiltersByType[DataType.SCENE] = currentSceneFilters + resolved
+                }
+                if (newEntry != null) {
+                    entries.add(0, newEntry)
+                }
+                val content = entries.map { it.raw }
+                originalList = content
+                dirty = false
+                MainPageStartupUtils.frontPageVersion++
+                val focusKey =
+                    newEntry?.key
+                        ?: entries.firstOrNull { savedFilterIdOf(it.raw) == resolved.id }?.key
+                        ?: entries.firstOrNull()?.key
+                        ?: 0L
+                onSuccess(focusKey)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                Log.e(TAG, "Failed to sync Continue Watching to server", ex)
+                onError(ex)
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
     fun save(
         server: StashServer,
         onSuccess: () -> Unit,
@@ -357,9 +436,6 @@ fun CustomiseHomePage(
     }
 
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val localPrefs by context.preferences.data.collectAsState(initial = uiConfig.preferences)
-    val showContinueWatching = localPrefs.interfacePreferences.showContinueWatchingRowOrDefault
     val rowFocusRequesters = remember { mutableMapOf<Long, FocusRequester>() }
     val addFocusRequester = remember { FocusRequester() }
     var pendingFocusKey by remember { mutableStateOf<Long?>(null) }
@@ -439,21 +515,57 @@ fun CustomiseHomePage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                // Local-only entry: stored on this device, never written to the server's frontPageContent
-                SwitchPreference(
-                    title = stringResource(R.string.this_device) + ": " + stringResource(R.string.continue_watching_row),
-                    value = showContinueWatching,
-                    summary = stringResource(R.string.continue_watching_row_summary),
-                    onClick = {
-                        val newValue = !showContinueWatching
-                        scope.launch(Dispatchers.IO) {
-                            context.preferences.updateData { prefs ->
-                                prefs.updateInterfacePreferences { showContinueWatchingRow = newValue }
-                            }
+                val hasServerContinueWatching = viewModel.hasServerContinueWatching()
+                if (!hasServerContinueWatching) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(top = 12.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                viewModel.addContinueWatchingToServer(
+                                    context = context,
+                                    server = server,
+                                    onSuccess = { key ->
+                                        if (key != 0L) pendingFocusKey = key
+                                        Toast
+                                            .makeText(
+                                                context,
+                                                context.getString(R.string.continue_watching_synced_toast),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                    },
+                                    onError = { ex ->
+                                        Toast
+                                            .makeText(
+                                                context,
+                                                "Failed to sync: ${ex.localizedMessage ?: ex.javaClass.simpleName}",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                    },
+                                )
+                            },
+                            enabled = !viewModel.isSaving,
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text(text = stringResource(R.string.sync_continue_watching_button))
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(0.75f).padding(top = 8.dp),
-                )
+                        Text(
+                            text = stringResource(R.string.sync_continue_watching_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.continue_watching_synced_status),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(vertical = 16.dp),

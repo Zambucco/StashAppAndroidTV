@@ -194,6 +194,10 @@
     <string name="continue_watching_clearing">Clearing… %d</string>
     <string name="continue_watching_empty">Nothing to continue</string>
     <string name="continue_watching_empty_hint">Scenes you start will appear here</string>
+    <string name="sync_continue_watching_button">Sync Continue Watching to server</string>
+    <string name="sync_continue_watching_summary">Saves Continue Watching as a server filter and adds it to your synced home rows</string>
+    <string name="continue_watching_synced_status">Continue Watching is synced on the server</string>
+    <string name="continue_watching_synced_toast">Continue Watching synced to server</string>
     <string name="this_device">This device</string>
     <string name="saved_filter_rename_title">Rename saved filter</string>
     <string name="saved_filter_delete_title">Delete saved filter \u0022%1$s\u0022?</string>

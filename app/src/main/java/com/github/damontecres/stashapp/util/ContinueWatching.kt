@@ -3,16 +3,20 @@ package com.github.damontecres.stashapp.util
 import android.util.Log
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.api.CountScenesQuery
+import com.github.damontecres.stashapp.api.fragment.SavedFilter
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.type.CriterionModifier
+import com.github.damontecres.stashapp.api.type.FilterMode
 import com.github.damontecres.stashapp.api.type.FindFilterType
 import com.github.damontecres.stashapp.api.type.IntCriterionInput
+import com.github.damontecres.stashapp.api.type.SaveFilterInput
 import com.github.damontecres.stashapp.api.type.SceneFilterType
 import com.github.damontecres.stashapp.api.type.SortDirectionEnum
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.SortAndDirection
 import com.github.damontecres.stashapp.data.SortOption
 import com.github.damontecres.stashapp.data.StashFindFilter
+import com.github.damontecres.stashapp.filter.output.toMap
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.util.FrontPageParser.FrontPageRow
 import kotlinx.coroutines.CancellationException
@@ -57,7 +61,54 @@ object ContinueWatching {
 
     fun findFilterType(perPage: Int): FindFilterType = findFilter().toFindFilterType(page = 1, perPage = perPage)
 
-    fun isContinueWatchingRow(row: FrontPageRow.Success): Boolean = row.filter == filterArgs(row.name)
+    fun buildSaveFilterInput(name: String): SaveFilterInput {
+        val resumeCriterion = sceneFilter().resume_time.getOrNull()!!.toMap()
+        return SaveFilterInput(
+            mode = FilterMode.SCENES,
+            name = name,
+            find_filter =
+                Optional.present(
+                    FindFilterType(
+                        sort = Optional.present(SortOption.LastPlayedAt.key),
+                        direction = Optional.present(SortDirectionEnum.DESC),
+                    ),
+                ),
+            object_filter =
+                Optional.present(
+                    mapOf("resume_time" to resumeCriterion),
+                ),
+        )
+    }
+
+    fun isContinueWatchingSavedFilter(filter: SavedFilter): Boolean {
+        if (filter.mode != FilterMode.SCENES) return false
+        val ff = filter.find_filter ?: return false
+        if (ff.sort != SortOption.LastPlayedAt.key || ff.direction != SortDirectionEnum.DESC) {
+            return false
+        }
+        val objectFilter = filter.object_filter as? Map<*, *> ?: return false
+        val resumeCriterion = objectFilter["resume_time"] as? Map<*, *> ?: return false
+        val modifier = resumeCriterion["modifier"]?.toString() ?: return false
+        if (modifier != CriterionModifier.GREATER_THAN.rawValue) return false
+        val rawValue = resumeCriterion["value"]
+        val numericValue =
+            when (rawValue) {
+                is Map<*, *> -> rawValue["value"]
+                else -> rawValue
+            }
+        val parsed =
+            when (numericValue) {
+                is Number -> numericValue.toDouble()
+                is String -> numericValue.toDoubleOrNull()
+                else -> null
+            }
+        return parsed == 0.0
+    }
+
+    fun isContinueWatchingRow(row: FrontPageRow.Success): Boolean =
+        row.filter.dataType == DataType.SCENE &&
+            row.filter.objectFilter == sceneFilter() &&
+            row.filter.findFilter?.sortAndDirection == findFilter().sortAndDirection
 
     /**
      * Returns the row. When [data] is empty the row is still returned, so Home shows an empty
@@ -137,18 +188,32 @@ object ContinueWatching {
     private const val TAG = "ContinueWatching"
 
     /**
-     * Places [newRow] at index 0 ahead of the server rows: replaces an existing Continue Watching row
-     * in place (so row focus restoration keeps working), inserts it if absent, or removes it when
-     * [newRow] is null.
+     * Replaces an existing Continue Watching row in place (preserving its title/filter if it came
+     * from a server saved filter), prepends [newRow] at index 0 if absent, or removes the existing
+     * Continue Watching row when [newRow] is null.
      */
     fun applyRow(
         rows: List<FrontPageRow.Success>,
         newRow: FrontPageRow.Success?,
     ): List<FrontPageRow.Success> {
-        val hasRow = rows.isNotEmpty() && isContinueWatchingRow(rows[0])
+        val existingIndex = rows.indexOfFirst { isContinueWatchingRow(it) }
         return when {
-            newRow == null && hasRow -> rows.drop(1)
-            newRow != null && hasRow -> listOf(newRow) + rows.drop(1)
+            newRow == null && existingIndex >= 0 ->
+                rows.filterIndexed { index, _ -> index != existingIndex }
+
+            newRow != null && existingIndex >= 0 ->
+                rows.mapIndexed { index, row ->
+                    if (index == existingIndex) {
+                        if (row.name == newRow.name && row.filter == newRow.filter) {
+                            newRow
+                        } else {
+                            row.copy(data = newRow.data)
+                        }
+                    } else {
+                        row
+                    }
+                }
+
             newRow != null -> listOf(newRow) + rows
             else -> rows
         }
