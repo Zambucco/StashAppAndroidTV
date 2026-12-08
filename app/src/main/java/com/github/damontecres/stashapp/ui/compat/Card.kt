@@ -1,65 +1,71 @@
 package com.github.damontecres.stashapp.ui.compat
 
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.tv.material3.CardBorder
-import androidx.tv.material3.CardColors
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.CardGlow
-import androidx.tv.material3.CardScale
-import androidx.tv.material3.CardShape
-import androidx.tv.material3.LocalContentColor
-import androidx.tv.material3.MaterialTheme
-import com.github.damontecres.stashapp.ui.DeviceType
-import com.github.damontecres.stashapp.ui.LocalDeviceType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 
 @Composable
 fun Card(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    shape: CardShape = CardDefaults.shape(),
-    colors: CardColors = CardDefaults.colors(),
-    scale: CardScale = CardDefaults.scale(),
-    border: CardBorder = CardDefaults.border(),
-    glow: CardGlow = CardDefaults.glow(),
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    unfocusedBorder: BorderStroke? = null,
+    focusedBorder: BorderStroke? = null,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalDeviceType.current == DeviceType.TV) {
-        androidx.tv.material3.Card(
-            onClick = onClick,
-            modifier = modifier,
-            onLongClick = onLongClick,
-            shape = shape,
-            colors = colors,
-            scale = scale,
-            border = border,
-            glow = glow,
-            interactionSource = interactionSource,
+    val tokens = LocalAppDesignTokens.current
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val focused by resolvedInteractionSource.collectIsFocusedAsState()
+    val scale = if (focused) tokens.focusScale else 1f
+    val cardShape = shape ?: RoundedCornerShape(tokens.cardCornerRadius)
+    val cardBorder =
+        if (focused) {
+            focusedBorder ?: BorderStroke(tokens.focusBorderWidth, tokens.focusBorder)
+        } else {
+            unfocusedBorder ?: BorderStroke(1.dp, tokens.cardBorderUnfocused)
+        }
+
+    CompositionLocalProvider(
+        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            modifier =
+                modifier
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }.clip(cardShape)
+                    .background(containerColor ?: tokens.cardContainer, cardShape)
+                    .border(cardBorder, cardShape)
+                    .combinedClickable(
+                        interactionSource = resolvedInteractionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    ),
             content = content,
         )
-    } else {
-        // TODO this is kind of hack to force tv.Text to use the right color
-        CompositionLocalProvider(
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-        ) {
-            androidx.compose.material3.Card(
-                modifier =
-                    modifier
-                        .combinedClickable(
-                            interactionSource = interactionSource,
-                            indication = LocalIndication.current,
-                            onClick = onClick,
-                            onLongClick = onLongClick,
-                        ),
-                content = content,
-            )
-        }
     }
 }

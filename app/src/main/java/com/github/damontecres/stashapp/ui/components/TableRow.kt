@@ -20,9 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 
@@ -39,7 +39,7 @@ fun TableRowComposable(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val background =
         if (isFocused && row.onClick != null) {
-            MaterialTheme.colorScheme.border.copy(alpha = .75f)
+            MaterialTheme.colorScheme.primary.copy(alpha = .75f)
         } else if (isFocused) {
             MaterialTheme.colorScheme.onBackground.copy(alpha = .25f)
         } else {

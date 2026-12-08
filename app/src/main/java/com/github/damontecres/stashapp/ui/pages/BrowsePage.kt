@@ -37,13 +37,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
@@ -208,21 +210,25 @@ private fun BrowseHubTile(
 ) {
     val tokens = LocalAppDesignTokens.current
     val tileShape = RoundedCornerShape(tokens.cardCornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = tileShape),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = tokens.cardContainer,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
-                focusedContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
+        shape = tileShape,
+        color =
+            if (focused) {
+                MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+            } else {
+                tokens.cardContainer
+            },
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border =
-            ClickableSurfaceDefaults.border(
-                border = Border(BorderStroke(1.dp, tokens.subtleBorder), shape = tileShape),
-                focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = tileShape),
-            ),
+            if (focused) {
+                BorderStroke(tokens.focusBorderWidth, tokens.focusBorder)
+            } else {
+                BorderStroke(1.dp, tokens.subtleBorder)
+            },
+        interactionSource = interactionSource,
         modifier = modifier.fillMaxWidth().playSoundOnFocus(playSound),
     ) {
         Row(

@@ -7,7 +7,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.github.damontecres.stashapp.R
 import androidx.compose.material3.Typography as M3Typography
-import androidx.tv.material3.Typography as TvTypography
 
 const val TABULAR_NUMS = "tnum"
 
@@ -158,25 +157,6 @@ private val LabelSmallStyle =
         lineHeight = 14.sp,
         letterSpacing = 0.2.sp,
         fontFeatureSettings = TABULAR_NUMS,
-    )
-
-val AppTvTypography =
-    TvTypography(
-        displayLarge = DisplayLargeStyle,
-        displayMedium = DisplayMediumStyle,
-        displaySmall = DisplaySmallStyle,
-        headlineLarge = HeadlineLargeStyle,
-        headlineMedium = HeadlineMediumStyle,
-        headlineSmall = HeadlineSmallStyle,
-        titleLarge = TitleLargeStyle,
-        titleMedium = TitleMediumStyle,
-        titleSmall = TitleSmallStyle,
-        bodyLarge = BodyLargeStyle,
-        bodyMedium = BodyMediumStyle,
-        bodySmall = BodySmallStyle,
-        labelLarge = LabelLargeStyle,
-        labelMedium = LabelMediumStyle,
-        labelSmall = LabelSmallStyle,
     )
 
 val AppM3Typography =

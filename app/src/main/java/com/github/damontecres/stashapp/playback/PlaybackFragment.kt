@@ -34,7 +34,6 @@ import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.preference.PreferenceManager
 import com.github.damontecres.stashapp.R
-import com.github.damontecres.stashapp.SearchForFragment
 import com.github.damontecres.stashapp.StashExoPlayer
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.Scene
@@ -364,14 +363,14 @@ abstract class PlaybackFragment(
         }
 
         setFragmentResultListener(PlaybackFragment::class.simpleName!!) { _, bundle ->
-            val itemId = bundle.getString(SearchForFragment.RESULT_ITEM_ID_KEY)
+            val itemId = bundle.getString("result_item_id")
             val dataType = bundle.getDataType()
 
             if (itemId != null && dataType == DataType.TAG) {
                 val videoPos = playbackPosition
                 viewLifecycleOwner.lifecycleScope.launch(StashCoroutineExceptionHandler(autoToast = true)) {
                     Log.d(
-                        PlaybackSceneFragment.TAG,
+                        "PlaybackFragment",
                         "Adding marker at $videoPos with tagId=$itemId to scene ${currentScene!!.id}",
                     )
                     val newMarker =

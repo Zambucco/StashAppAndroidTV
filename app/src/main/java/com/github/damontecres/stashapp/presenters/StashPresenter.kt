@@ -8,7 +8,6 @@ import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
-import androidx.leanback.widget.Presenter
 import com.bumptech.glide.Glide
 import com.bumptech.glide.RequestBuilder
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -34,7 +33,7 @@ import com.github.damontecres.stashapp.views.models.ServerViewModel
 
 abstract class StashPresenter<T>(
     private var callback: LongClickCallBack<T>? = null,
-) : Presenter() {
+) {
     val longClickCallBack: LongClickCallBack<T>
         get() {
             if (callback == null) {
@@ -44,39 +43,6 @@ abstract class StashPresenter<T>(
         }
 
     private val cardsSettings: CardUiSettings by lazy { ServerViewModel.createUiSettings() }
-
-    final override fun onCreateViewHolder(parent: ViewGroup): ViewHolder {
-        val cardView = StashImageCardView(parent.context, cardsSettings)
-        cardView.isFocusable = true
-        cardView.isFocusableInTouchMode = false
-        return ViewHolder(cardView)
-    }
-
-    final override fun onBindViewHolder(
-        viewHolder: ViewHolder,
-        item: Any?,
-    ) {
-        val cardView = viewHolder.view as StashImageCardView
-        if (item != null) {
-            item as T
-            val localCallBack = callback ?: getDefaultLongClickCallBack()
-            val popUpItems = localCallBack.getPopUpItems(item)
-            cardView.setOnLongClickListener(
-                PopupOnLongClickListener(
-                    popUpItems.map { it.text },
-                ) { _, _, pos, _ ->
-                    localCallBack.onItemLongClick(cardView, item, popUpItems[pos])
-                },
-            )
-
-            cardView.imageView.visibility = View.VISIBLE
-            cardView.updateImageLayoutParams(imageMatchParent(item))
-            doOnBindViewHolder(viewHolder.view as StashImageCardView, item)
-        } else if (this is NullPresenter) {
-            bindNull(cardView)
-        }
-        cardView.onBindViewHolder()
-    }
 
     fun loadImage(
         cardView: StashImageCardView,
@@ -128,13 +94,6 @@ abstract class StashPresenter<T>(
         cardView: StashImageCardView,
         item: T,
     )
-
-    override fun onUnbindViewHolder(viewHolder: ViewHolder) {
-        val cardView = viewHolder.view as StashImageCardView
-        StashGlide.clear(cardView.imageView)
-        cardView.onUnbindViewHolder()
-        cardView.setOnLongClickListener(null)
-    }
 
     open fun getDefaultLongClickCallBack(): LongClickCallBack<T> =
         LongClickCallBack(
@@ -227,22 +186,6 @@ abstract class StashPresenter<T>(
 
     companion object {
         private const val TAG = "StashPresenter"
-
-        fun defaultClassPresenterSelector(): ClassPresenterSelector =
-            ClassPresenterSelector()
-                .addClassPresenter(PerformerData::class.java, PerformerPresenter())
-                .addClassPresenter(SlimSceneData::class.java, ScenePresenter())
-                .addClassPresenter(StudioData::class.java, StudioPresenter())
-                .addClassPresenter(TagData::class.java, TagPresenter())
-                .addClassPresenter(GroupData::class.java, GroupPresenter())
-                .addClassPresenter(FilterArgs::class.java, FilterArgsPresenter())
-                .addClassPresenter(StashAction::class.java, ActionPresenter())
-                .addClassPresenter(MarkerData::class.java, MarkerPresenter())
-                .addClassPresenter(ImageData::class.java, ImagePresenter())
-                .addClassPresenter(GalleryData::class.java, GalleryPresenter())
-                .addClassPresenter(OCounter::class.java, OCounterPresenter())
-                .addClassPresenter(CreateMarkerAction::class.java, CreateMarkerActionPresenter())
-                .addClassPresenter(GroupRelationshipData::class.java, GroupRelationshipPresenter())
 
         fun glideError(context: Context): RequestBuilder<PictureDrawable> =
             Glide

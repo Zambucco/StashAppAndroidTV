@@ -22,8 +22,6 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
-import androidx.leanback.widget.ArrayObjectAdapter
-import androidx.leanback.widget.Visibility
 import androidx.preference.PreferenceManager
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
@@ -54,7 +52,6 @@ import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.FilterAndPosition
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.playback.PlaybackMode
-import com.github.damontecres.stashapp.presenters.ClassPresenterSelector
 import com.github.damontecres.stashapp.presenters.ImagePresenter
 import com.github.damontecres.stashapp.presenters.MarkerPresenter
 import com.github.damontecres.stashapp.presenters.ScenePresenter
@@ -722,10 +719,6 @@ fun SharedPreferences.getInt(
     defValue: String,
 ): Int = getStringNotNull(key, defValue).toIntOrNull() ?: defValue.toInt()
 
-fun ArrayObjectAdapter.isEmpty(): Boolean = size() == 0
-
-fun ArrayObjectAdapter.isNotEmpty(): Boolean = !isEmpty()
-
 val ImageData.maxFileSize: Long
     get() =
         visual_files.maxOfOrNull {
@@ -773,7 +766,7 @@ fun View.animateToVisible(durationMs: Long? = null) {
 }
 
 fun View.animateToInvisible(
-    @Visibility targetVisibility: Int = View.INVISIBLE,
+    targetVisibility: Int = View.INVISIBLE,
     durationMs: Long? = null,
 ) {
     if (visibility == targetVisibility) return
@@ -1073,54 +1066,6 @@ fun maybeStartPlayback(
                     PlaybackMode.Choose,
                 ),
             )
-        }
-    }
-}
-
-fun addExtraGridLongClicks(
-    ps: ClassPresenterSelector,
-    dataType: DataType,
-    getFilterPosition: () -> FilterAndPosition,
-) {
-    when (dataType) {
-        DataType.SCENE -> {
-            val current = ps.getPresenter(SlimSceneData::class.java) as ScenePresenter
-            current.longClickCallBack.addAction(StashPresenter.PopUpItem.PLAY_FROM) { _, item ->
-                val (filter, position) = getFilterPosition.invoke()
-                if (position >= 0) {
-                    StashApplication.navigationManager.navigate(
-                        Destination.Playlist(filter, position),
-                    )
-                }
-            }
-        }
-
-        DataType.MARKER -> {
-            val current = ps.getPresenter(MarkerData::class.java) as MarkerPresenter
-            current.longClickCallBack.addAction(StashPresenter.PopUpItem.PLAY_FROM) { _, item ->
-                val (filter, position) = getFilterPosition.invoke()
-                if (position >= 0) {
-                    StashApplication.navigationManager.navigate(
-                        Destination.Playlist(filter, position, 30_000L),
-                    )
-                }
-            }
-        }
-
-        DataType.IMAGE -> {
-            val current = ps.getPresenter(ImageData::class.java) as ImagePresenter
-            current.longClickCallBack.addAction(StashPresenter.PopUpItem.PLAY_FROM) { _, item ->
-                val (filter, position) = getFilterPosition.invoke()
-                if (position >= 0) {
-                    StashApplication.navigationManager.navigate(
-                        Destination.Slideshow(filter, position, true),
-                    )
-                }
-            }
-        }
-
-        else -> {
-            // no-op
         }
     }
 }

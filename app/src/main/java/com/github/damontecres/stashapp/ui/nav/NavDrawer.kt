@@ -9,7 +9,9 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -43,13 +46,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.DrawerValue
-import androidx.tv.material3.Icon
-import androidx.tv.material3.LocalContentColor
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.NavigationDrawer
-import androidx.tv.material3.Text
-import androidx.tv.material3.rememberDrawerState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
@@ -94,6 +93,11 @@ internal fun resolveNavDrawerFocusTarget(pages: List<DrawerPage>): DrawerPage? =
  */
 internal val NAV_DRAWER_COLLAPSED_WIDTH = SafeArea.horizontal + COMPACT_NAV_DRAWER_ITEM_WIDTH
 internal val NAV_DRAWER_EXPANDED_WIDTH = SafeArea.horizontal + 168.dp
+
+internal enum class DrawerValue {
+    Open,
+    Closed,
+}
 
 internal fun resolveNavDrawerWidth(drawerValue: DrawerValue): Dp =
     if (drawerValue == DrawerValue.Open) {
@@ -143,7 +147,7 @@ fun NavDrawer(
     refreshTrigger: Int = 0,
     onRefresh: (() -> Unit)? = null,
 ) {
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var drawerValue by remember { mutableStateOf(DrawerValue.Closed) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -160,9 +164,9 @@ fun NavDrawer(
         }
     }
 
-    var prevDrawerValue by remember { mutableStateOf(drawerState.currentValue) }
-    LaunchedEffect(drawerState.currentValue) {
-        val nowOpen = drawerState.currentValue == DrawerValue.Open
+    var prevDrawerValue by remember { mutableStateOf(drawerValue) }
+    LaunchedEffect(drawerValue) {
+        val nowOpen = drawerValue == DrawerValue.Open
         if (nowOpen && prevDrawerValue != DrawerValue.Open) {
             val targetIdx = pages.indexOf(defaultFocusPage)
             if (targetIdx >= 0) {
@@ -175,12 +179,12 @@ fun NavDrawer(
             yield()
             initialFocus.tryRequestFocus()
         }
-        prevDrawerValue = drawerState.currentValue
+        prevDrawerValue = drawerValue
     }
 
     val drawerFocusRequester = remember { FocusRequester() }
-    BackHandler(enabled = (drawerState.currentValue == DrawerValue.Closed && destination == Destination.Main)) {
-        drawerState.setValue(DrawerValue.Open)
+    BackHandler(enabled = (drawerValue == DrawerValue.Closed && destination == Destination.Main)) {
+        drawerValue = DrawerValue.Open
         scope.launch {
             yield()
             initialFocus.tryRequestFocus()
@@ -189,162 +193,170 @@ fun NavDrawer(
 
     val tokens = LocalAppDesignTokens.current
     val drawerWidth by animateDpAsState(
-        targetValue = resolveNavDrawerWidth(drawerState.currentValue),
+        targetValue = resolveNavDrawerWidth(drawerValue),
         label = "NavDrawerWidth",
     )
 
-    NavigationDrawer(
+    Row(
         modifier =
             modifier
+                .fillMaxSize()
                 .focusRequester(drawerFocusRequester),
-        drawerState = drawerState,
-        drawerContent = {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(vertical = 6.dp),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier =
-                    Modifier
-                        .fillMaxHeight()
-                        .width(drawerWidth)
-                        .clipToBounds()
-                        .background(tokens.drawerBackground)
-                        .drawBehind {
-                            drawLine(
-                                color = tokens.drawerDivider,
-                                start = Offset(size.width, 0f),
-                                end = Offset(size.width, size.height),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                        }
-                        // Background and divider stay full-height; the items' viewport is inset so the
-                        // first/last entries (Search, Settings) stay inside the vertical overscan-safe area
-                        // and every entry starts outside the left 5% overscan band
-                        .padding(
-                            start = SafeArea.horizontal,
-                            top = SafeArea.vertical,
-                            bottom = SafeArea.vertical,
-                        )
-                        .focusGroup()
-                        .focusProperties {
-                            onExit = {
-                                val selectedIndex = pages.indexOf(selectedScreen)
-                                if (selectedIndex >= 0 && selectedIndex !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
-                                    scope.launch(StashCoroutineExceptionHandler()) {
-                                        listState.animateScrollToItem(selectedIndex)
-                                    }
-                                }
-                            }
-                            onEnter = {
-                                initialFocus.tryRequestFocus()
-                            }
-                        }
-//                                    .focusRestorer(initialFocus)
-                        .selectableGroup()
-                        .ifElse(
-                            isNotTvDevice,
-                            Modifier.clickable(true) {
-                                if (drawerState.currentValue == DrawerValue.Open) {
-                                    drawerState.setValue(DrawerValue.Closed)
-                                } else {
-                                    drawerState.setValue(DrawerValue.Open)
-                                }
-                            },
-                        ),
-            ) {
-                val drawerOpen = drawerState.currentValue == DrawerValue.Open
-                if (drawerOpen) {
-                    item(key = "drawer_brand") {
-                        ThemeBrandMark(
-                            tokens = tokens,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(vertical = 6.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    .width(drawerWidth)
+                    .clipToBounds()
+                    .background(tokens.drawerBackground)
+                    .drawBehind {
+                        drawLine(
+                            color = tokens.drawerDivider,
+                            start = Offset(size.width, 0f),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 1.dp.toPx(),
                         )
                     }
-                }
-                items(
-                    pages,
-                    key = { page -> drawerPageKey(page) },
-                ) { page ->
-                    NavDrawerListItem(
-                        page = page,
-                        selectedScreen = selectedScreen,
-                        initialFocus = initialFocus,
-                        composeUiConfig = composeUiConfig,
-                        drawerOpen = drawerState.currentValue == DrawerValue.Open,
-                        onClick = {
-                            if (composeUiConfig.playSoundOnFocus) {
-                                playOnClickSound(
-                                    context,
-                                )
+                    // Background and divider stay full-height; the items' viewport is inset so the
+                    // first/last entries (Search, Settings) stay inside the vertical overscan-safe area
+                    // and every entry starts outside the left 5% overscan band
+                    .padding(
+                        start = SafeArea.horizontal,
+                        top = SafeArea.vertical,
+                        bottom = SafeArea.vertical,
+                    )
+                    .onFocusChanged { focusState ->
+                        drawerValue = if (focusState.hasFocus) DrawerValue.Open else DrawerValue.Closed
+                    }
+                    .focusGroup()
+                    .focusProperties {
+                        onExit = {
+                            val selectedIndex = pages.indexOf(selectedScreen)
+                            if (selectedIndex >= 0 && selectedIndex !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
+                                scope.launch(StashCoroutineExceptionHandler()) {
+                                    listState.animateScrollToItem(selectedIndex)
+                                }
                             }
-                            drawerState.setValue(DrawerValue.Closed)
-                            onSelectScreen(page)
+                        }
+                        onEnter = {
+                            initialFocus.tryRequestFocus()
+                        }
+                    }
+                    .selectableGroup()
+                    .ifElse(
+                        isNotTvDevice,
+                        Modifier.clickable(true) {
+                            drawerValue =
+                                if (drawerValue == DrawerValue.Open) {
+                                    DrawerValue.Closed
+                                } else {
+                                    DrawerValue.Open
+                                }
                         },
-                        onVisible = { visiblePages[page] = it },
-                        modifier = Modifier,
-                        isInitialFocusTarget = (page == defaultFocusPage),
+                    ),
+        ) {
+            val drawerOpen = drawerValue == DrawerValue.Open
+            if (drawerOpen) {
+                item(key = "drawer_brand") {
+                    ThemeBrandMark(
+                        tokens = tokens,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
-                if (onRefresh != null) {
-                    item(key = "drawer_refresh") {
-                        val refreshOnClick = {
-                            if (composeUiConfig.playSoundOnFocus) {
-                                playOnClickSound(context)
-                            }
-                            drawerState.setValue(DrawerValue.Closed)
-                            Toast
-                                .makeText(
-                                    context,
-                                    R.string.refreshing,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            onRefresh.invoke()
-                        }
-                        CompactNavDrawerItem(
-                            modifier = Modifier.playSoundOnFocus(composeUiConfig.playSoundOnFocus),
-                            selected = false,
-                            drawerOpen = drawerOpen,
-                            onClick = refreshOnClick,
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(R.string.refresh),
-                                )
-                            },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.refresh),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            }
+            items(
+                pages,
+                key = { page -> drawerPageKey(page) },
+            ) { page ->
+                NavDrawerListItem(
+                    page = page,
+                    selectedScreen = selectedScreen,
+                    initialFocus = initialFocus,
+                    composeUiConfig = composeUiConfig,
+                    drawerOpen = drawerValue == DrawerValue.Open,
+                    onClick = {
+                        if (composeUiConfig.playSoundOnFocus) {
+                            playOnClickSound(
+                                context,
                             )
                         }
+                        drawerValue = DrawerValue.Closed
+                        onSelectScreen(page)
+                    },
+                    onVisible = { visiblePages[page] = it },
+                    modifier = Modifier,
+                    isInitialFocusTarget = (page == defaultFocusPage),
+                )
+            }
+            if (onRefresh != null) {
+                item(key = "drawer_refresh") {
+                    val refreshOnClick = {
+                        if (composeUiConfig.playSoundOnFocus) {
+                            playOnClickSound(context)
+                        }
+                        drawerValue = DrawerValue.Closed
+                        Toast
+                            .makeText(
+                                context,
+                                R.string.refreshing,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        onRefresh.invoke()
+                    }
+                    CompactNavDrawerItem(
+                        modifier = Modifier.playSoundOnFocus(composeUiConfig.playSoundOnFocus),
+                        selected = false,
+                        drawerOpen = drawerOpen,
+                        onClick = refreshOnClick,
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                            )
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.refresh),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-        },
-    ) {
-        CompositionLocalProvider(
-            LocalPlayerContext provides PlayerContext,
+        }
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
         ) {
-            DestinationContent(
-                navManager = navigationManager,
-                server = server,
-                destination = destination,
-                composeUiConfig = composeUiConfig,
-                itemOnClick = itemOnClick,
-                longClicker = longClicker,
-                onChangeTheme = onChangeTheme,
-                onSwitchServer = onSwitchServer,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .themeAmbientBackground(tokens)
-                        // Background stays full-bleed, content is inset to the overscan-safe area
-                        .padding(resolveDestinationSafeAreaPadding(destination)),
-                refreshTrigger = refreshTrigger,
-            )
+            CompositionLocalProvider(
+                LocalPlayerContext provides PlayerContext,
+            ) {
+                DestinationContent(
+                    navManager = navigationManager,
+                    server = server,
+                    destination = destination,
+                    composeUiConfig = composeUiConfig,
+                    itemOnClick = itemOnClick,
+                    longClicker = longClicker,
+                    onChangeTheme = onChangeTheme,
+                    onSwitchServer = onSwitchServer,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .themeAmbientBackground(tokens)
+                            // Background stays full-bleed, content is inset to the overscan-safe area
+                            .padding(resolveDestinationSafeAreaPadding(destination)),
+                    refreshTrigger = refreshTrigger,
+                )
+            }
         }
     }
 }

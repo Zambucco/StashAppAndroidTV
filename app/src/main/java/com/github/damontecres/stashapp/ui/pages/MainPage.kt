@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,13 +61,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transitionFactory
+import coil3.size.Size
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.StatisticsQuery
 import com.github.damontecres.stashapp.api.fragment.GalleryData
@@ -129,6 +131,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,6 +140,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "MainPage"
+
+/**
+ * How long focus has to rest on a card before its image is fetched as the home backdrop
+ */
+private const val BACKDROP_SETTLE_MILLIS = 180L
 
 object MainPageStartupUtils {
     /**
@@ -706,7 +714,9 @@ fun HomePage(
         jumpToTop()
     }
 
-    LaunchedEffect(focusedIndex) {
+    // Only the row index matters here: keying on focusedIndex restarted the vertical scroll
+    // animation on every horizontal D-pad move, which made row browsing feel slippery/slow.
+    LaunchedEffect(focusedRow) {
         listState.animateScrollToItem(focusedRow)
     }
 
@@ -715,94 +725,11 @@ fun HomePage(
             modifier
                 .fillMaxSize(),
     ) {
-        focusedItem?.let { item ->
-            val imageUrl =
-                when (item) {
-                    is SlimSceneData -> item.paths.screenshot
-                    is ImageData -> item.paths.image
-                    is PerformerData -> item.image_path
-                    is StudioData -> item.image_path
-                    is TagData -> item.image_path
-                    is MarkerData -> item.screenshot
-                    is GroupData -> item.front_image_path
-                    is GalleryData -> item.paths.cover
-                    else -> null
-                }
-            if (imageUrl.isNotNullOrBlank()) {
-                val gradientColor = MaterialTheme.colorScheme.background
-                val isSceneBackground = item is SlimSceneData
-                AsyncImage(
-                    model =
-                        ImageRequest
-                            .Builder(LocalContext.current)
-                            .data(imageUrl)
-                            .transitionFactory(CrossFadeFactory(250.milliseconds))
-                            .build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = if (isSceneBackground) Alignment.Center else Alignment.TopEnd,
-                    modifier =
-                        if (isSceneBackground) {
-                            Modifier.fillMaxSize()
-                        } else {
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .fillMaxWidth(0.72f)
-                                .fillMaxHeight(0.82f)
-                        }.drawWithContent {
-                            drawContent()
-                            if (isSceneBackground) {
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        colorStops =
-                                            arrayOf(
-                                                0f to gradientColor.copy(alpha = 0.35f),
-                                                0.55f to gradientColor.copy(alpha = 0.65f),
-                                                0.95f to gradientColor,
-                                            ),
-                                        startY = 0f,
-                                    ),
-                                )
-                                drawRect(
-                                    Brush.horizontalGradient(
-                                        colorStops =
-                                            arrayOf(
-                                                0f to gradientColor.copy(alpha = 0.72f),
-                                                0.35f to Color.Transparent,
-                                            ),
-                                        startX = 0f,
-                                        endX = size.width,
-                                    ),
-                                )
-                            } else {
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        colorStops =
-                                            arrayOf(
-                                                0f to Color.Transparent,
-                                                0.55f to gradientColor.copy(alpha = 0.55f),
-                                                0.95f to gradientColor,
-                                            ),
-                                        startY = 0f,
-                                    ),
-                                )
-                                drawRect(
-                                    Brush.horizontalGradient(
-                                        colorStops =
-                                            arrayOf(
-                                                0f to gradientColor,
-                                                0.28f to gradientColor.copy(alpha = 0.72f),
-                                                0.68f to Color.Transparent,
-                                            ),
-                                        startX = 0f,
-                                        endX = size.width,
-                                    ),
-                                )
-                            }
-                        },
-                )
-            }
-        }
+        val focusedImageUrl = backdropUrlFor(focusedItem).takeIf { it.isNotNullOrBlank() }
+        HomeBackdrop(
+            imageUrl = focusedImageUrl,
+            isSceneBackground = focusedItem is SlimSceneData,
+        )
         val homeColumns =
             resolveHomeCardColumns(
                 homeCardSize = uiConfig.preferences.interfacePreferences.homeCardSize,
@@ -902,6 +829,126 @@ fun HomePage(
             }
         }
     }
+}
+
+/**
+ * The image which should be shown behind the home screen rows for the currently focused item
+ */
+private fun backdropUrlFor(item: Any?): String? =
+    when (item) {
+        is SlimSceneData -> item.paths.screenshot
+        is ImageData -> item.paths.image
+        is PerformerData -> item.image_path
+        is StudioData -> item.image_path
+        is TagData -> item.image_path
+        is MarkerData -> item.screenshot
+        is GroupData -> item.front_image_path
+        is GalleryData -> item.paths.cover
+        else -> null
+    }
+
+/**
+ * Full bleed backdrop for the focused home card.
+ *
+ * The [ImageRequest] is remembered per URL and the URL only changes once focus has settled, so
+ * quickly scrubbing along a row no longer starts a new fetch, decode and 250ms crossfade for every
+ * card that is passed over. The decode size is pinned so the request no longer depends on the
+ * measured layout, which keeps it stable (and therefore cached) across recompositions.
+ */
+@Composable
+private fun BoxScope.HomeBackdrop(
+    imageUrl: String?,
+    isSceneBackground: Boolean,
+) {
+    val context = LocalContext.current
+    // Debounced state: the first backdrop shows immediately, later ones only once focus settles
+    var backdropUrl by remember { mutableStateOf<String?>(null) }
+    var backdropIsScene by remember { mutableStateOf(isSceneBackground) }
+    LaunchedEffect(imageUrl, isSceneBackground) {
+        if (imageUrl == null) {
+            // Nothing to show, so drop the backdrop right away
+            backdropUrl = null
+        } else {
+            if (backdropUrl != null) {
+                delay(BACKDROP_SETTLE_MILLIS)
+            }
+            backdropUrl = imageUrl
+            backdropIsScene = isSceneBackground
+        }
+    }
+    val url = backdropUrl ?: return
+    val request =
+        remember(url, context) {
+            ImageRequest
+                .Builder(context)
+                .data(url)
+                .size(Size(960, 540))
+                .transitionFactory(CrossFadeFactory(150.milliseconds))
+                .build()
+        }
+    val gradientColor = MaterialTheme.colorScheme.background
+    val (verticalScrim, horizontalScrim) =
+        remember(gradientColor, backdropIsScene) {
+            if (backdropIsScene) {
+                Brush.verticalGradient(
+                    colorStops =
+                        arrayOf(
+                            0f to gradientColor.copy(alpha = 0.35f),
+                            0.55f to gradientColor.copy(alpha = 0.65f),
+                            0.95f to gradientColor,
+                        ),
+                    startY = 0f,
+                ) to
+                    Brush.horizontalGradient(
+                        colorStops =
+                            arrayOf(
+                                0f to gradientColor.copy(alpha = 0.72f),
+                                0.35f to Color.Transparent,
+                            ),
+                        startX = 0f,
+                        endX = Float.POSITIVE_INFINITY,
+                    )
+            } else {
+                Brush.verticalGradient(
+                    colorStops =
+                        arrayOf(
+                            0f to Color.Transparent,
+                            0.55f to gradientColor.copy(alpha = 0.55f),
+                            0.95f to gradientColor,
+                        ),
+                    startY = 0f,
+                ) to
+                    Brush.horizontalGradient(
+                        colorStops =
+                            arrayOf(
+                                0f to gradientColor,
+                                0.28f to gradientColor.copy(alpha = 0.72f),
+                                0.68f to Color.Transparent,
+                            ),
+                        startX = 0f,
+                        endX = Float.POSITIVE_INFINITY,
+                    )
+            }
+        }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        alignment = if (backdropIsScene) Alignment.Center else Alignment.TopEnd,
+        modifier =
+            if (backdropIsScene) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .fillMaxWidth(0.72f)
+                    .fillMaxHeight(0.82f)
+            }.drawWithContent {
+                drawContent()
+                drawRect(verticalScrim)
+                drawRect(horizontalScrim)
+            },
+    )
 }
 
 @Composable

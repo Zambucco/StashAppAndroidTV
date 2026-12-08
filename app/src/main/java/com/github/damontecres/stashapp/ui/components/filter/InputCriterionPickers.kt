@@ -49,13 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.leanback.widget.picker.DatePicker
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.Switch
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.api.type.CriterionModifier
@@ -71,7 +70,6 @@ import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.nullCheck
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.tryRequestFocus
-import com.github.damontecres.stashapp.views.DurationPicker
 import com.github.damontecres.stashapp.views.getString
 import com.sd.lib.compose.wheel_picker.FVerticalWheelPicker
 import com.sd.lib.compose.wheel_picker.rememberFWheelPickerState
@@ -612,59 +610,7 @@ fun DatePickerDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (isTvDevice) {
-        DatePickerDialogTv(name, value, onSave, onDismiss, modifier)
-    } else {
-        DatePickerDialogTouch(name, value, onSave, onDismiss, modifier)
-    }
-}
-
-@Composable
-fun DatePickerDialogTv(
-    name: String,
-    value: Date,
-    onSave: (Date) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(),
-    ) {
-        LazyColumn(
-            modifier =
-                modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                        shape = RoundedCornerShape(16.dp),
-                    ),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            stickyHeader {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            item {
-                AndroidView(
-                    factory = {
-                        DatePicker(it, null)
-                    },
-                    update = { picker ->
-                        picker.date = value.time
-                        picker.isActivated = true
-                        picker.setOnClickListener {
-                            onSave.invoke(Date(picker.date))
-                            onDismiss.invoke()
-                        }
-                    },
-                )
-            }
-        }
-    }
+    DatePickerDialogTouch(name, value, onSave, onDismiss, modifier)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -736,60 +682,7 @@ fun DurationPickerDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (isTvDevice) {
-        DurationPickerDialogTv(name, value, onSave, onDismiss, modifier)
-    } else {
-        DurationPickerDialogTouch(name, value, onSave, onDismiss, modifier)
-    }
-}
-
-@Composable
-fun DurationPickerDialogTv(
-    name: String,
-    value: Int?,
-    onSave: (Int) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(),
-    ) {
-        LazyColumn(
-            modifier =
-                modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                        shape = RoundedCornerShape(16.dp),
-                    ),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            stickyHeader {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            item {
-                AndroidView(
-                    factory = {
-                        DurationPicker(it, null)
-                    },
-                    update = { picker ->
-                        picker.duration = value ?: 0
-                        picker.isActivated = true
-                        picker.setOnClickListener {
-                            onSave.invoke(picker.duration)
-                            onDismiss.invoke()
-                        }
-                    },
-                )
-            }
-        }
-    }
+    DurationPickerDialogTouch(name, value, onSave, onDismiss, modifier)
 }
 
 @Composable

@@ -54,12 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.Glow
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.data.DataType
@@ -81,6 +78,7 @@ import com.github.damontecres.stashapp.ui.getTheme
 import com.github.damontecres.stashapp.ui.parseThemeJson
 import com.github.damontecres.stashapp.ui.readThemeJson
 import com.github.damontecres.stashapp.ui.theme.BuiltInThemeDefinition
+import com.github.damontecres.stashapp.ui.theme.DYNAMIC_MONET_THEME_NAME
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.NavActiveIndicatorStyle
 import com.github.damontecres.stashapp.ui.theme.STASH_UI_MIDNIGHT_THEME_NAME
@@ -90,6 +88,8 @@ import com.github.damontecres.stashapp.ui.theme.ThemeBrandMark
 import com.github.damontecres.stashapp.ui.theme.ThemeCategory
 import com.github.damontecres.stashapp.ui.theme.ThemePreset
 import com.github.damontecres.stashapp.ui.theme.builtInThemePresets
+import com.github.damontecres.stashapp.ui.theme.dynamicThemeDefinition
+import com.github.damontecres.stashapp.ui.theme.isDynamicThemeName
 import com.github.damontecres.stashapp.ui.theme.resolveBuiltInTheme
 import com.github.damontecres.stashapp.ui.theme.themeAmbientBackground
 import com.github.damontecres.stashapp.ui.uiConfigPreview
@@ -117,11 +117,17 @@ fun ChooseThemePage(
     val scope = rememberCoroutineScope()
     val isSystemInDark = isSystemInDarkTheme()
     val themeStyle = uiConfig.preferences.interfacePreferences.themeStyle
-    val builtInThemes = remember { builtInThemePresets() }
+    val dynamicTheme = remember(context) { dynamicThemeDefinition(context) }
+    val builtInThemes =
+        remember(dynamicTheme) {
+            listOfNotNull(dynamicTheme) + builtInThemePresets()
+        }
 
     val initialThemeName =
         uiConfig.preferences.interfacePreferences.theme
-            .ifBlank { STASH_UI_MIDNIGHT_THEME_NAME }
+            .ifBlank {
+                if (dynamicTheme != null) DYNAMIC_MONET_THEME_NAME else STASH_UI_MIDNIGHT_THEME_NAME
+            }
 
     var selectedName by remember { mutableStateOf(initialThemeName) }
     var previewedName by remember { mutableStateOf(initialThemeName) }
@@ -140,11 +146,13 @@ fun ChooseThemePage(
     var showDialog by remember { mutableStateOf(false) }
 
     val activeTokens = LocalAppDesignTokens.current
-    val selectedBuiltIn = resolveBuiltInTheme(selectedName)
+    val selectedBuiltIn =
+        if (isDynamicThemeName(selectedName)) dynamicTheme else resolveBuiltInTheme(selectedName)
     val selectedTitle = selectedBuiltIn?.preset?.displayName ?: selectedName
     val selectedSubtitle =
         selectedBuiltIn?.preset?.subtitle ?: "Custom Stash tag theme"
-    val previewedBuiltIn = resolveBuiltInTheme(previewedName)
+    val previewedBuiltIn =
+        if (isDynamicThemeName(previewedName)) dynamicTheme else resolveBuiltInTheme(previewedName)
     val previewTitle = previewedBuiltIn?.preset?.displayName ?: previewedName
     val headerStatusText =
         if (previewedName.equals(selectedName, ignoreCase = true)) {
@@ -153,6 +161,10 @@ fun ChooseThemePage(
             "Selected: $selectedTitle  •  Previewing: $previewTitle"
         }
 
+    val dynamicThemes =
+        remember(builtInThemes) {
+            builtInThemes.filter { it.preset.category == ThemeCategory.DYNAMIC }
+        }
     val stashUiThemes =
         remember(builtInThemes) {
             builtInThemes.filter { it.preset.category == ThemeCategory.STASH_UI }
@@ -163,7 +175,13 @@ fun ChooseThemePage(
         }
     val initialFocusThemeId =
         remember(builtInThemes, initialThemeName) {
-            resolveBuiltInTheme(initialThemeName)?.preset?.id ?: stashUiThemes.firstOrNull()?.preset?.id
+            if (isDynamicThemeName(initialThemeName) && dynamicTheme != null) {
+                dynamicTheme.preset.id
+            } else {
+                resolveBuiltInTheme(initialThemeName)?.preset?.id
+                    ?: dynamicThemes.firstOrNull()?.preset?.id
+                    ?: stashUiThemes.firstOrNull()?.preset?.id
+            }
         }
     val initialFocusRequester = remember { FocusRequester() }
     val applyButtonFocusRequester = remember { FocusRequester() }
@@ -244,6 +262,37 @@ fun ChooseThemePage(
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (dynamicThemes.isNotEmpty()) {
+                item {
+                    BuiltInThemeRow(
+                        title = ThemeCategory.DYNAMIC.label,
+                        themes = dynamicThemes,
+                        selectedName = selectedName,
+                        initialFocusThemeId = initialFocusThemeId,
+                        initialFocusRequester = initialFocusRequester,
+                        onPreview = { def ->
+                            previewedName = def.preset.id
+                            previewAppScheme =
+                                chooseColorScheme(
+                                    themeStyle,
+                                    isSystemInDark,
+                                    def.colorSchemeSet,
+                                )
+                        },
+                        onSelect = { def ->
+                            selectedName = def.preset.id
+                            previewedName = def.preset.id
+                            previewAppScheme =
+                                chooseColorScheme(
+                                    themeStyle,
+                                    isSystemInDark,
+                                    def.colorSchemeSet,
+                                )
+                            runCatching { applyButtonFocusRequester.requestFocus() }
+                        },
+                    )
+                }
+            }
             // Stash UI Themes Carousel
             item {
                 BuiltInThemeRow(
@@ -503,31 +552,14 @@ private fun BuiltInThemeSwatchCard(
                         onPreview()
                     }
                 },
-        shape = CardDefaults.shape(shape = cardShape),
-        colors =
-            CardDefaults.colors(
-                containerColor = if (isSelected) tokens.elevatedSurface else tokens.cardContainer,
+        shape = cardShape,
+        containerColor = if (isSelected) tokens.elevatedSurface else tokens.cardContainer,
+        unfocusedBorder =
+            BorderStroke(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = if (isSelected) tokens.accent else tokens.subtleBorder,
             ),
-        border =
-            CardDefaults.border(
-                border =
-                    Border(
-                        BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) tokens.accent else tokens.subtleBorder,
-                        ),
-                        shape = cardShape,
-                    ),
-                focusedBorder =
-                    Border(
-                        BorderStroke(tokens.focusBorderWidth, tokens.focusBorder),
-                        shape = cardShape,
-                    ),
-            ),
-        glow =
-            CardDefaults.glow(
-                focusedGlow = Glow(tokens.focusGlow, tokens.focusGlowElevation),
-            ),
+        focusedBorder = BorderStroke(tokens.focusBorderWidth, tokens.focusBorder),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),

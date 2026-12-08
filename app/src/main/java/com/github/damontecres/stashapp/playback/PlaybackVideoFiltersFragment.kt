@@ -12,7 +12,6 @@ import androidx.preference.PreferenceManager
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.VideoFilter
-import com.github.damontecres.stashapp.views.StashOnFocusChangeListener
 
 /**
  * Display the [VideoFilter] options to manipulate
@@ -98,21 +97,17 @@ class PlaybackVideoFiltersFragment : Fragment(R.layout.apply_video_filters) {
             blurText.text = getString(R.string.format_pixels, it / 10f)
         }
 
-        val onFocusChangeListener = StashOnFocusChangeListener(requireContext())
         val rotateLeftButton = view.findViewById<Button>(R.id.rotate_left_button)
         val rotateRightButton = view.findViewById<Button>(R.id.rotate_right_button)
-        rotateLeftButton.onFocusChangeListener = onFocusChangeListener
         rotateLeftButton.setOnClickListener {
             val vf = getOrCreateVideoFilter()
             viewModel.videoFilter.value = vf.copy(rotation = vf.rotation + 90)
         }
-        rotateRightButton.onFocusChangeListener = onFocusChangeListener
         rotateRightButton.setOnClickListener {
             val vf = getOrCreateVideoFilter()
             viewModel.videoFilter.value = vf.copy(rotation = vf.rotation - 90)
         }
         val saveButton = view.findViewById<Button>(R.id.save_button)
-        saveButton.onFocusChangeListener = onFocusChangeListener
         saveButton.setOnClickListener {
             viewModel.maybeSaveFilter()
         }
@@ -126,7 +121,6 @@ class PlaybackVideoFiltersFragment : Fragment(R.layout.apply_video_filters) {
         }
 
         val resetButton = view.findViewById<Button>(R.id.reset_button)
-        resetButton.onFocusChangeListener = onFocusChangeListener
         resetButton.setOnClickListener {
             val vf = VideoFilter()
             viewModel.videoFilter.value = vf

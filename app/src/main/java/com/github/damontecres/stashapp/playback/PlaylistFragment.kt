@@ -44,8 +44,6 @@ abstract class PlaylistFragment<T : Query.Data, D : StashData, C : Query.Data> :
 
     protected lateinit var pagingSource: StashPagingSource<T, D, D, C>
 
-    private val playlistListFragment = PlaylistListFragment<T, D, C>()
-
     // Pages are 1-indexed
     private var currentPage = 1
     private var totalCount = -1
@@ -62,13 +60,6 @@ abstract class PlaylistFragment<T : Query.Data, D : StashData, C : Query.Data> :
         savedInstanceState: Bundle?,
     ) {
         super.onViewCreated(view, savedInstanceState)
-        if (savedInstanceState == null) {
-            // Add the playlist list fragment, but keep it hidden
-            childFragmentManager.commit {
-                add(R.id.video_overlay, playlistListFragment)
-                hide(playlistListFragment)
-            }
-        }
     }
 
     @OptIn(UnstableApi::class)
@@ -298,23 +289,13 @@ abstract class PlaylistFragment<T : Query.Data, D : StashData, C : Query.Data> :
         }
         hideControlsIfVisible()
         videoView.useController = false
-        childFragmentManager.commit {
-            setCustomAnimations(android.R.anim.slide_in_left, R.anim.slide_out_left)
-            show(playlistListFragment)
-        }
     }
 
     /**
      * Hide the playlist list. This will enable the video controls.
      */
     fun hidePlaylist() {
-        if (!playlistListFragment.isHidden) {
-            childFragmentManager.commit {
-                setCustomAnimations(android.R.anim.slide_in_left, R.anim.slide_out_left)
-                hide(playlistListFragment)
-            }
-            videoView.useController = true
-        }
+        videoView.useController = true
     }
 
     /**

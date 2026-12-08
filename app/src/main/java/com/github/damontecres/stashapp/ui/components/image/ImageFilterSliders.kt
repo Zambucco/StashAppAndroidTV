@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.VideoFilter
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -187,7 +187,7 @@ fun SliderBarRow(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     interval: Int = 1,
-    color: Color = MaterialTheme.colorScheme.border,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),

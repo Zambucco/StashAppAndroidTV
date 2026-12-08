@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.stringResource
-import androidx.tv.material3.Text
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +77,7 @@ import androidx.media3.ui.compose.state.rememberNextButtonState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.media3.ui.compose.state.rememberPreviousButtonState
-import androidx.tv.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -1489,7 +1489,7 @@ fun PlaybackPageContent(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomStart)
-                                .background(MaterialTheme.colorScheme.border)
+                                .background(MaterialTheme.colorScheme.primary)
                                 .clip(RectangleShape)
                                 .height(3.dp)
                                 .fillMaxWidth(percent),

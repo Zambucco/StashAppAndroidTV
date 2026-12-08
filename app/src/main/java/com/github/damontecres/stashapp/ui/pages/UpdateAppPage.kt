@@ -46,9 +46,9 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.Material3AppTheme
@@ -410,7 +410,7 @@ fun DownloadDialog(
                 if (progress != null) {
                     CircularProgressIndicator(
                         progress = { progress },
-                        color = MaterialTheme.colorScheme.border,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier =
                             Modifier
                                 .size(48.dp)
@@ -418,7 +418,7 @@ fun DownloadDialog(
                     )
                 } else {
                     CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.border,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier =
                             Modifier
                                 .size(48.dp)

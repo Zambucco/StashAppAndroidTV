@@ -4,13 +4,11 @@ import android.os.Bundle
 import android.util.Log
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
-import androidx.leanback.app.GuidedStepSupportFragment
 import com.github.damontecres.stashapp.LicenseFragment
 import com.github.damontecres.stashapp.PinFragment
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.RootActivity
 import com.github.damontecres.stashapp.UpdateChangelogFragment
-import com.github.damontecres.stashapp.setup.readonly.SettingsPinEntryFragment
 import com.github.damontecres.stashapp.ui.NavDrawerFragment
 import com.github.damontecres.stashapp.util.putDestination
 import com.github.damontecres.stashapp.views.models.ServerViewModel
@@ -74,12 +72,6 @@ class NavigationManagerCompose(
                     PinFragment()
                 }
 
-                Destination.SettingsPin -> {
-                    SettingsPinEntryFragment()
-                }
-
-                //                Destination.Setup -> SetupFragment()
-
                 is Destination.ReleaseChangelog -> {
                     UpdateChangelogFragment()
                 }
@@ -120,30 +112,26 @@ class NavigationManagerCompose(
             } else {
                 destination.fragmentTag
             }
-        if (fragment is GuidedStepSupportFragment) {
-            GuidedStepSupportFragment.add(fragmentManager, fragment, R.id.root_fragment)
-        } else {
-            fragmentManager.commit {
-                if (destination != Destination.Main) {
-                    addToBackStack(destination.fragmentTag)
-                }
-                if (destination in slideAnimDestinations) {
-                    setCustomAnimations(
-                        R.anim.slide_in_right,
-                        R.anim.slide_out_left,
-                        android.R.anim.slide_in_left,
-                        android.R.anim.slide_out_right,
-                    )
-                } else {
-                    setCustomAnimations(
-                        R.animator.fade_in,
-                        R.animator.fade_out,
-                        R.animator.fade_in,
-                        R.animator.fade_out,
-                    )
-                }
-                replace(R.id.root_fragment, fragment, tag)
+        fragmentManager.commit {
+            if (destination != Destination.Main) {
+                addToBackStack(destination.fragmentTag)
             }
+            if (destination in slideAnimDestinations) {
+                setCustomAnimations(
+                    R.anim.slide_in_right,
+                    R.anim.slide_out_left,
+                    android.R.anim.slide_in_left,
+                    android.R.anim.slide_out_right,
+                )
+            } else {
+                setCustomAnimations(
+                    R.animator.fade_in,
+                    R.animator.fade_out,
+                    R.animator.fade_in,
+                    R.animator.fade_out,
+                )
+            }
+            replace(R.id.root_fragment, fragment, tag)
         }
     }
 

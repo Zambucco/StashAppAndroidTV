@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
-import androidx.tv.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme
 import coil3.annotation.ExperimentalCoilApi
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.navigation.Destination

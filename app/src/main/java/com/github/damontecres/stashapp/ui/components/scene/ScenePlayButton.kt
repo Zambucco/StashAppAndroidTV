@@ -2,11 +2,13 @@ package com.github.damontecres.stashapp.ui.components.scene
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
@@ -16,28 +18,26 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PlayButtons(
     sfwMode: Boolean,
@@ -63,115 +63,105 @@ fun PlayButtons(
     isWatched: Boolean = false,
     onToggleWatched: (() -> Unit)? = null,
 ) {
-    val firstFocus = remember { FocusRequester() }
-    LazyRow(
+    val scrollState = rememberScrollState()
+    Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
-                .focusGroup()
-                .focusRestorer(firstFocus),
+                .horizontalScroll(scrollState)
+                .padding(6.dp)
+                .focusGroup(),
     ) {
         val showResume = resumePosition > 0 && !alwaysStartFromBeginning
-        item(key = "primary_play") {
+        PlayButton(
+            title = if (showResume) R.string.resume else R.string.play_scene,
+            resume = if (showResume) resumePosition else 0L,
+            icon = Icons.Default.PlayArrow,
+            mode = PlaybackMode.Choose,
+            playOnClick = playOnClick,
+            modifier =
+                Modifier
+                    .onFocusChanged(buttonOnFocusChanged)
+                    .focusRequester(focusRequester),
+            isPrimary = false,
+        )
+        if (showResume) {
             PlayButton(
-                title = if (showResume) R.string.resume else R.string.play_scene,
-                resume = if (showResume) resumePosition else 0L,
-                icon = Icons.Default.PlayArrow,
+                title = R.string.restart,
+                resume = 0L,
+                icon = Icons.Default.Refresh,
                 mode = PlaybackMode.Choose,
                 playOnClick = playOnClick,
-                modifier =
-                    Modifier
-                        .onFocusChanged(buttonOnFocusChanged)
-                        .focusRequester(firstFocus)
-                        .focusRequester(focusRequester),
+                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
                 isPrimary = false,
             )
         }
-        if (showResume) {
-            item(key = "restart") {
-                PlayButton(
-                    title = R.string.restart,
-                    resume = 0L,
-                    icon = Icons.Default.Refresh,
-                    mode = PlaybackMode.Choose,
-                    playOnClick = playOnClick,
-                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    isPrimary = false,
-                )
-            }
-        }
         // 1-click Favourite toggle
         if (showEditButton && onToggleFavourite != null) {
-            item(key = "hero_favourite") {
-                Button(
-                    onClick = onToggleFavourite,
-                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                ) {
-                    Icon(
-                        imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text =
-                            if (isFavourite) {
-                                "Favourited"
-                            } else {
-                                "Favourite"
-                            },
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-            }
-        }
-        // 1-click Watched toggle
-        if (showEditButton && onToggleWatched != null) {
-            item(key = "hero_watched") {
-                Button(
-                    onClick = onToggleWatched,
-                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text =
-                            if (isWatched) {
-                                "Watched"
-                            } else {
-                                stringResource(R.string.mark_watched)
-                            },
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-            }
-        }
-
-        // More button (opens 2-column action sheet with Restart, Markers, O-Count, Edit, Upscale, Subtitles)
-        item(key = "more") {
             Button(
-                onClick = moreOnClick,
-                onLongClick = {},
-                modifier =
-                    Modifier
-                        .onFocusChanged(buttonOnFocusChanged),
+                onClick = onToggleFavourite,
+                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = null,
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    text = stringResource(R.string.more),
+                    text =
+                        if (isFavourite) {
+                            "Favourited"
+                        } else {
+                            "Favourite"
+                        },
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
+        }
+        // 1-click Watched toggle
+        if (showEditButton && onToggleWatched != null) {
+            Button(
+                onClick = onToggleWatched,
+                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text =
+                        if (isWatched) {
+                            "Watched"
+                        } else {
+                            stringResource(R.string.mark_watched)
+                        },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+
+        // More button (opens 2-column action sheet with Restart, Markers, O-Count, Edit, Upscale, Subtitles)
+        Button(
+            onClick = moreOnClick,
+            onLongClick = {},
+            modifier =
+                Modifier
+                    .onFocusChanged(buttonOnFocusChanged),
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = null,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = stringResource(R.string.more),
+                style = MaterialTheme.typography.titleSmall,
+            )
         }
     }
 }

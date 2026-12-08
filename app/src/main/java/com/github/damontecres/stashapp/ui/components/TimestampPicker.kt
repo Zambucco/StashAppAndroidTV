@@ -21,8 +21,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
@@ -101,7 +101,7 @@ fun TimestampPicker(
             modifier
                 .background(
                     if (focused) {
-                        MaterialTheme.colorScheme.border.copy(alpha = .33f)
+                        MaterialTheme.colorScheme.primary.copy(alpha = .33f)
                     } else {
                         Color.Unspecified
                     },

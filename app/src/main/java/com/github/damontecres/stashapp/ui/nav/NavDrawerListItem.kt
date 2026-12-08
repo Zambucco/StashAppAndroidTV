@@ -15,32 +15,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Icon
-import androidx.tv.material3.LocalContentColor
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.NavigationDrawerScope
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.SelectableSurfaceDefaults
-import androidx.tv.material3.SelectableSurfaceScale
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
@@ -76,6 +80,20 @@ fun CompactNavDrawerItem(
         } else {
             tokens.accent.copy(alpha = 0.16f)
         }
+    var isFocused by remember { mutableStateOf(false) }
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val containerColor =
+        when {
+            isFocused -> MaterialTheme.colorScheme.inverseSurface
+            selected -> selectedBg
+            else -> Color.Transparent
+        }
+    val contentColor =
+        when {
+            isFocused -> MaterialTheme.colorScheme.inverseOnSurface
+            selected -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterStart,
@@ -90,31 +108,22 @@ fun CompactNavDrawerItem(
             )
         }
         Surface(
-            selected = selected,
-            onClick = onClick,
             modifier =
                 modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp)
-                    .height(44.dp),
-            shape = SelectableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
-            scale = SelectableSurfaceScale.None,
-            colors =
-                SelectableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                    focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                    pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    selectedContainerColor = selectedBg,
-                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                    focusedSelectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                    focusedSelectedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    pressedSelectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                    pressedSelectedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                ),
-            interactionSource = interactionSource,
+                    .height(44.dp)
+                    .onFocusChanged { isFocused = it.isFocused }
+                    .selectable(
+                        selected = selected,
+                        onClick = onClick,
+                        interactionSource = resolvedInteractionSource,
+                        indication = null,
+                        role = Role.Tab,
+                    ),
+            shape = RoundedCornerShape(10.dp),
+            color = containerColor,
+            contentColor = contentColor,
         ) {
             Row(
                 modifier =
@@ -150,7 +159,7 @@ fun CompactNavDrawerItem(
 }
 
 @Composable
-fun NavigationDrawerScope.NavDrawerListItem(
+fun NavDrawerListItem(
     page: DrawerPage,
     selectedScreen: DrawerPage?,
     initialFocus: FocusRequester,

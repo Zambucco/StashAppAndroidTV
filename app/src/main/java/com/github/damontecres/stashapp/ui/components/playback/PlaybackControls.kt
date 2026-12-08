@@ -7,6 +7,7 @@ import android.view.Gravity
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -35,8 +36,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,10 +73,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.media3.common.util.UnstableApi
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.Scene
 import com.github.damontecres.stashapp.playback.TrackSupport
@@ -817,19 +818,29 @@ fun PlaybackButton(
     val tokens = LocalAppDesignTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    Button(
+    val buttonShape = RoundedCornerShape(tokens.buttonCornerRadius)
+    Surface(
         enabled = enabled,
         onClick = onClick,
-        colors =
-            ButtonDefaults.colors(
-                containerColor = Color(0x66000000),
-                contentColor = Color.White,
-                focusedContainerColor = tokens.accent,
-                focusedContentColor = tokens.onAccent,
-                disabledContainerColor = Color(0x33000000),
-                disabledContentColor = Color.White.copy(alpha = 0.35f),
-            ),
-        contentPadding = PaddingValues(buttonPadding),
+        shape = buttonShape,
+        color =
+            when {
+                !enabled -> Color(0x33000000)
+                focused -> tokens.accent
+                else -> Color(0x66000000)
+            },
+        contentColor =
+            when {
+                !enabled -> Color.White.copy(alpha = 0.35f)
+                focused -> tokens.onAccent
+                else -> Color.White
+            },
+        border =
+            if (focused) {
+                BorderStroke(tokens.focusBorderWidth, tokens.focusBorder)
+            } else {
+                BorderStroke(1.dp, tokens.subtleBorder.copy(alpha = 0.75f))
+            },
         interactionSource = interactionSource,
         modifier =
             modifier
@@ -837,17 +848,24 @@ fun PlaybackButton(
                 .size(buttonSize)
                 .onFocusChanged { onControllerInteraction.invoke() },
     ) {
-        Icon(
-            modifier = Modifier.fillMaxSize(),
-            painter = painterResource(iconRes),
-            contentDescription = "",
-            tint =
-                when {
-                    !enabled -> Color.White.copy(alpha = 0.35f)
-                    focused -> tokens.onAccent
-                    else -> Color.White
-                },
-        )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(buttonPadding),
+        ) {
+            Icon(
+                modifier = Modifier.fillMaxSize(),
+                painter = painterResource(iconRes),
+                contentDescription = "",
+                tint =
+                    when {
+                        !enabled -> Color.White.copy(alpha = 0.35f)
+                        focused -> tokens.onAccent
+                        else -> Color.White
+                    },
+            )
+        }
     }
 }
 
@@ -862,17 +880,24 @@ fun PlaybackFaButton(
     val tokens = LocalAppDesignTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    Button(
+    val buttonShape = RoundedCornerShape(tokens.buttonCornerRadius)
+    Surface(
         enabled = enabled,
         onClick = onClick,
-        colors =
-            ButtonDefaults.colors(
-                containerColor = Color(0x66000000),
-                contentColor = Color.White,
-                focusedContainerColor = tokens.accent,
-                focusedContentColor = tokens.onAccent,
-            ),
-        contentPadding = PaddingValues(buttonPadding),
+        shape = buttonShape,
+        color =
+            when {
+                !enabled -> Color(0x33000000)
+                focused -> tokens.accent
+                else -> Color(0x66000000)
+            },
+        contentColor = if (focused) tokens.onAccent else Color.White,
+        border =
+            if (focused) {
+                BorderStroke(tokens.focusBorderWidth, tokens.focusBorder)
+            } else {
+                BorderStroke(1.dp, tokens.subtleBorder.copy(alpha = 0.75f))
+            },
         interactionSource = interactionSource,
         modifier =
             modifier
@@ -881,7 +906,10 @@ fun PlaybackFaButton(
                 .onFocusChanged { onControllerInteraction.invoke() },
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(buttonPadding),
         ) {
             Text(
                 text = stringResource(iconRes),

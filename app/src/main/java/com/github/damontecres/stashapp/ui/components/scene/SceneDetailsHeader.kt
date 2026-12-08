@@ -43,9 +43,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
@@ -108,9 +108,15 @@ fun SceneDetailsHeader(
     onToggleFavourite: (() -> Unit)? = null,
     isWatched: Boolean = false,
     onToggleWatched: (() -> Unit)? = null,
+    shouldBringHeaderIntoView: () -> Boolean = { true },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val bringHeaderIntoViewIfNeeded = {
+        if (shouldBringHeaderIntoView()) {
+            scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+        }
+    }
 
     Box(
         modifier =
@@ -176,6 +182,7 @@ fun SceneDetailsHeader(
                 detailsOnClick = detailsOnClick,
                 onRatingChange = onRatingChange,
                 bringIntoViewRequester = bringIntoViewRequester,
+                onBringHeaderIntoView = bringHeaderIntoViewIfNeeded,
                 removeLongClicker = removeLongClicker,
                 modifier = Modifier.fillMaxWidth(),
                 showRatingBar = showRatingBar,
@@ -201,7 +208,7 @@ fun SceneDetailsHeader(
                         focusRequester = focusRequester,
                         buttonOnFocusChanged = {
                             if (it.isFocused) {
-                                scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                                bringHeaderIntoViewIfNeeded()
                             }
                         },
                         alwaysStartFromBeginning = alwaysStartFromBeginning,
@@ -225,6 +232,7 @@ fun SceneDetailsHeader(
                         uiConfig = uiConfig,
                         itemOnClick = itemOnClick,
                         bringIntoViewRequester = bringIntoViewRequester,
+                        onBringHeaderIntoView = bringHeaderIntoViewIfNeeded,
                         removeLongClicker = removeLongClicker,
                     )
                 }
@@ -240,7 +248,7 @@ fun SceneDetailsHeader(
                     focusRequester = focusRequester,
                     buttonOnFocusChanged = {
                         if (it.isFocused) {
-                            scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                            bringHeaderIntoViewIfNeeded()
                         }
                     },
                     alwaysStartFromBeginning = alwaysStartFromBeginning,
@@ -274,6 +282,7 @@ fun SceneDetailsHeaderInfo(
     bringIntoViewRequester: BringIntoViewRequester,
     removeLongClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
+    onBringHeaderIntoView: () -> Unit = {},
     showRatingBar: Boolean = true,
     markerCount: Int = 0,
     showMetadataBar: Boolean = true,
@@ -321,9 +330,7 @@ fun SceneDetailsHeaderInfo(
                                 .height(ratingBarHeight)
                                 .onFocusChanged {
                                     if (it.isFocused) {
-                                        scope.launch(StashCoroutineExceptionHandler()) {
-                                            bringIntoViewRequester.bringIntoView()
-                                        }
+                                        onBringHeaderIntoView()
                                     }
                                 },
                     )
@@ -350,6 +357,7 @@ fun SceneDetailsHeaderInfo(
                         uiConfig = uiConfig,
                         detailsOnClick = detailsOnClick,
                         bringIntoViewRequester = bringIntoViewRequester,
+                        onBringHeaderIntoView = onBringHeaderIntoView,
                         textShadow = textShadow,
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
@@ -397,6 +405,7 @@ fun SceneDetailsHeaderInfo(
                         uiConfig = uiConfig,
                         detailsOnClick = detailsOnClick,
                         bringIntoViewRequester = bringIntoViewRequester,
+                        onBringHeaderIntoView = onBringHeaderIntoView,
                         textShadow = textShadow,
                         maxLines = 3,
                     )
@@ -411,6 +420,7 @@ fun SceneDetailsHeaderInfo(
                 uiConfig = uiConfig,
                 itemOnClick = itemOnClick,
                 bringIntoViewRequester = bringIntoViewRequester,
+                onBringHeaderIntoView = onBringHeaderIntoView,
                 removeLongClicker = removeLongClicker,
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp),
             )
@@ -487,6 +497,7 @@ private fun SceneDescriptionChip(
     textShadow: Shadow,
     maxLines: Int,
     modifier: Modifier = Modifier,
+    onBringHeaderIntoView: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -509,7 +520,7 @@ private fun SceneDescriptionChip(
                     Modifier.border(1.5.dp, tokens.focusBorder, descShape),
                 ).onFocusChanged {
                     if (it.isFocused) {
-                        scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                        onBringHeaderIntoView()
                     }
                 }.playSoundOnFocus(uiConfig.playSoundOnFocus)
                 .clickable(
@@ -542,6 +553,7 @@ private fun SceneMetadataBar(
     removeLongClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
     oCount: Int = scene.o_counter ?: 0,
+    onBringHeaderIntoView: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val tokens = LocalAppDesignTokens.current
@@ -571,7 +583,7 @@ private fun SceneMetadataBar(
                     modifier =
                         Modifier.onFocusChanged {
                             if (it.isFocused) {
-                                scope.launch(StashCoroutineExceptionHandler()) { bringIntoViewRequester.bringIntoView() }
+                                onBringHeaderIntoView()
                             }
                         },
                     onClick = {

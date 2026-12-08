@@ -54,8 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -553,7 +553,7 @@ fun SeekPreviewImage(
                             .width(width)
                             .height(height)
                             .background(Color.Black)
-                            .border(1.5.dp, color = MaterialTheme.colorScheme.border),
+                            .border(1.5.dp, color = MaterialTheme.colorScheme.primary),
                     model =
                         ImageRequest
                             .Builder(context)

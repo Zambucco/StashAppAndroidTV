@@ -41,11 +41,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.Icon
-import androidx.tv.material3.ListItemDefaults
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.DialogItem
@@ -162,7 +161,7 @@ fun ManageServers(
 
                             ServerTestResult.Pending -> {
                                 CircularProgress(
-                                    modifier = Modifier.size(ListItemDefaults.IconSize),
+                                    modifier = Modifier.size(24.dp),
                                     fillMaxSize = false,
                                 )
                             }

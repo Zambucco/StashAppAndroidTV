@@ -71,14 +71,14 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.preference.PreferenceManager
-import androidx.tv.material3.Border
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.SelectableSurfaceDefaults
-import androidx.tv.material3.SelectableSurfaceScale
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.PreferenceScreenOption
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.RootActivity
@@ -800,48 +800,50 @@ private fun SettingsCategoryRailItem(
 ) {
     val tokens = LocalAppDesignTokens.current
     val itemShape = RoundedCornerShape(tokens.buttonCornerRadius)
+    var isFocused by remember { mutableStateOf(false) }
+    val containerColor =
+        when {
+            isFocused -> MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+            selected -> tokens.accentMuted
+            else -> Color.Transparent
+        }
+    val contentColor =
+        if (isFocused || selected) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val borderStroke =
+        when {
+            isFocused -> BorderStroke(tokens.focusBorderWidth, tokens.focusBorder)
+            selected -> BorderStroke(1.dp, tokens.accent.copy(alpha = 0.45f))
+            else -> BorderStroke(1.dp, Color.Transparent)
+        }
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Surface(
-            selected = selected,
-            onClick = onActivate,
-            shape = SelectableSurfaceDefaults.shape(shape = itemShape),
-            scale = SelectableSurfaceScale.None,
-            colors =
-                SelectableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
-                    focusedContentColor = MaterialTheme.colorScheme.onSurface,
-                    pressedContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
-                    pressedContentColor = MaterialTheme.colorScheme.onSurface,
-                    selectedContainerColor = tokens.accentMuted,
-                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                    focusedSelectedContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
-                    focusedSelectedContentColor = MaterialTheme.colorScheme.onSurface,
-                    pressedSelectedContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
-                    pressedSelectedContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            border =
-                SelectableSurfaceDefaults.border(
-                    border = Border(BorderStroke(1.dp, Color.Transparent), shape = itemShape),
-                    selectedBorder = Border(BorderStroke(1.dp, tokens.accent.copy(alpha = 0.45f)), shape = itemShape),
-                    focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = itemShape),
-                    focusedSelectedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = itemShape),
-                ),
+            shape = itemShape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = borderStroke,
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .focusProperties { right = rightTargetFocus }
                     .onFocusChanged {
+                        isFocused = it.isFocused
                         if (it.isFocused) {
                             if (movementSounds) playOnClickSound(context)
                             onFocused()
                         }
-                    }.onPreviewKeyEvent { event ->
+                    }.selectable(
+                        selected = selected,
+                        onClick = onActivate,
+                        role = Role.Tab,
+                    ).onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
                             rightTargetFocus.tryRequestFocus()
                             true

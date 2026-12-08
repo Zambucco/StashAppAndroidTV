@@ -270,9 +270,6 @@ protobuf {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.leanback)
-    implementation(libs.androidx.leanback.preference)
-    implementation(libs.androidx.leanback.tab)
 
     implementation(libs.glide)
     implementation(libs.glide.okhttp3.integration)
@@ -326,12 +323,11 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling)
+    implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.androidx.material3.android)
     implementation(libs.androidx.material3.adaptive)
     implementation(libs.androidx.material3.window.size)
     debugImplementation(libs.androidx.ui.tooling)
-    implementation(libs.androidx.tv.foundation)
-    implementation(libs.androidx.tv.material)
     implementation(libs.androidx.ui.viewbinding)
     implementation(libs.androidx.runtime.livedata)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -26,11 +26,9 @@ import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationListener
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.navigation.NavigationManagerCompose
-import com.github.damontecres.stashapp.navigation.NavigationManagerLeanback
 import com.github.damontecres.stashapp.util.KeyEventDispatcher
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.animateToInvisible
-import com.github.damontecres.stashapp.util.composeEnabled
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.maybeGetDestination
 import com.github.damontecres.stashapp.util.putDestination
@@ -45,7 +43,7 @@ class RootActivity :
     AppCompatActivity(),
     NavigationListener {
     private val serverViewModel by viewModels<ServerViewModel>()
-    private var useCompose by Delegates.notNull<Boolean>()
+    private val useCompose: Boolean = true
     private lateinit var navigationManager: NavigationManager
     private var currentFragment: Fragment? = null
     lateinit var rootFragmentView: View
@@ -56,22 +54,12 @@ class RootActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        useCompose = composeEnabled(this)
-        navigationManager =
-            if (useCompose) {
-                NavigationManagerCompose(this, serverViewModel)
-            } else {
-                NavigationManagerLeanback(this)
-            }
+        navigationManager = NavigationManagerCompose(this, serverViewModel)
         navigationManager.addListener(this)
         StashApplication.navigationManager = navigationManager
         serverViewModel.navigationManager = navigationManager
 
-        if (useCompose) {
-            setContentView(R.layout.activity_root_compose)
-        } else {
-            setContentView(R.layout.activity_root)
-        }
+        setContentView(R.layout.activity_root_compose)
         rootFragmentView = findViewById(R.id.root_fragment)
 
         setUpLifeCycleListeners()

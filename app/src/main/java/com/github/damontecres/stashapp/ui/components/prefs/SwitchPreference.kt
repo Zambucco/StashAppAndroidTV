@@ -49,11 +49,11 @@ fun SwitchPreference(
             PreferenceSummary(summary)
         },
         trailingContent = {
-            androidx.tv.material3.Switch(
+            androidx.compose.material3.Switch(
                 checked = value,
                 onCheckedChange = { onClick.invoke() },
                 colors =
-                    androidx.tv.material3.SwitchDefaults
+                    androidx.compose.material3.SwitchDefaults
                         .colors(),
             )
         },

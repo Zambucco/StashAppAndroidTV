@@ -54,10 +54,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.AppColors
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -211,7 +211,7 @@ fun StarRating(
 
                     val focusedColor =
                         if (focused) {
-                            MaterialTheme.colorScheme.border
+                            MaterialTheme.colorScheme.primary
                         } else {
                             Color.Unspecified
                         }
@@ -308,7 +308,7 @@ fun DecimalRating(
     val focused by interactionSource.collectIsFocusedAsState()
     val background =
         if (focused) {
-            MaterialTheme.colorScheme.border.copy(alpha = .75f)
+            MaterialTheme.colorScheme.primary.copy(alpha = .75f)
         } else {
             Color.Unspecified
         }

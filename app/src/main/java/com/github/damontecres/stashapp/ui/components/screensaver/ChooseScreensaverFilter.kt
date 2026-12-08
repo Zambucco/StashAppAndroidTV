@@ -43,8 +43,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
@@ -68,8 +68,8 @@ import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.ListItem
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import com.github.damontecres.stashapp.ui.components.BasicDialog
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup

@@ -70,18 +70,10 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
-import androidx.tv.material3.Border
-import androidx.tv.material3.CardBorder
-import androidx.tv.material3.CardColors
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.Glow
-import androidx.tv.material3.Icon
-import androidx.tv.material3.CardGlow
-import androidx.tv.material3.CardScale
-import androidx.tv.material3.CardShape
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.Disposable
@@ -363,11 +355,6 @@ fun RootCard(
     subtitle: @Composable (focused: Boolean) -> Unit = {},
     description: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     footerBadges: (@Composable () -> Unit)? = null,
-    shape: CardShape? = null,
-    colors: CardColors? = null,
-    scale: CardScale? = null,
-    border: CardBorder? = null,
-    glow: CardGlow? = null,
     contentPadding: PaddingValues = PaddingValues(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     extraImageUrls: List<String> = listOf(),
@@ -375,22 +362,6 @@ fun RootCard(
 ) {
     val tokens = LocalAppDesignTokens.current
     val resolvedCornerShape = RoundedCornerShape(tokens.cardCornerRadius)
-    val resolvedShape = shape ?: CardDefaults.shape(shape = resolvedCornerShape)
-    val resolvedColors =
-        colors ?: CardDefaults.colors(containerColor = tokens.cardContainer)
-    val resolvedScale =
-        scale ?: CardDefaults.scale(focusedScale = tokens.focusScale)
-    val resolvedBorder =
-        border
-            ?: CardDefaults.border(
-                border = Border(BorderStroke(1.dp, tokens.cardBorderUnfocused), shape = resolvedCornerShape),
-                focusedBorder = Border(BorderStroke(tokens.focusBorderWidth, tokens.focusBorder), shape = resolvedCornerShape),
-            )
-    val resolvedGlow =
-        glow
-            ?: CardDefaults.glow(
-                focusedGlow = Glow(elevationColor = tokens.focusGlow, elevation = tokens.focusGlowElevation),
-            )
     val context = LocalContext.current
     val videoDelay = uiConfig.preferences.interfacePreferences.cardPreviewDelayMs
 
@@ -487,11 +458,7 @@ fun RootCard(
                     }
                 },
         interactionSource = interactionSource,
-        shape = resolvedShape,
-        colors = resolvedColors,
-        scale = resolvedScale,
-        border = resolvedBorder,
-        glow = resolvedGlow,
+        shape = resolvedCornerShape,
     ) {
         // Image/Video
         Box(

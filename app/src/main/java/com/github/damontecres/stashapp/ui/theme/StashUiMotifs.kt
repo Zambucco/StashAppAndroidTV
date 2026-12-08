@@ -21,8 +21,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import kotlin.math.hypot
 import kotlin.math.tan
 
@@ -161,6 +161,7 @@ fun ThemeBrandMark(
     modifier: Modifier = Modifier,
 ) {
     when (tokens.preset) {
+        ThemePreset.MATERIAL_YOU_DYNAMIC,
         ThemePreset.STASH_UI_PLUM,
         ThemePreset.STASH_UI_MIDNIGHT,
         ThemePreset.STASH_UI_OLED_BLACK,

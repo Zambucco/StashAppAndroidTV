@@ -34,10 +34,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.type.SceneFilterType
@@ -122,7 +122,7 @@ fun FilterPage(
         } else {
             0
         }
-    val showPerformerHeader = activeDataType == DataType.PERFORMER && !isNotTvDevice
+    val showPerformerHeader = false
     var focusedPerformer by remember(pager) { mutableStateOf<PerformerData?>(null) }
 
     Column(

@@ -26,15 +26,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.R
-import com.github.damontecres.stashapp.SearchForFragment
-import com.github.damontecres.stashapp.SearchForFragment.Companion.DATA_TYPE_SUGGESTIONS
 import com.github.damontecres.stashapp.StashApplication
+import com.github.damontecres.stashapp.api.fragment.GroupData
+import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.StashData
+import com.github.damontecres.stashapp.api.fragment.StudioData
+import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.api.type.CriterionModifier
 import com.github.damontecres.stashapp.api.type.FindFilterType
 import com.github.damontecres.stashapp.api.type.GalleryFilterType
@@ -150,6 +152,48 @@ fun SearchForDialog(
     }
 }
 
+private val DATA_TYPE_SUGGESTIONS =
+    setOf(
+        DataType.TAG,
+        DataType.PERFORMER,
+        DataType.STUDIO,
+        DataType.GALLERY,
+        DataType.GROUP,
+    )
+
+private fun allowCreate(
+    dataType: DataType,
+    query: String,
+    items: List<StashData>,
+): Boolean {
+    val q = query.lowercase()
+    return when (dataType) {
+        DataType.GROUP -> {
+            items as List<GroupData>
+            items.none { it.name.lowercase() == q || it.aliases?.lowercase() == q }
+        }
+
+        DataType.PERFORMER -> {
+            items as List<PerformerData>
+            items.none { it.name.lowercase() == q || it.alias_list.any { it.lowercase() == q } }
+        }
+
+        DataType.TAG -> {
+            items as List<TagData>
+            items.none { it.name.lowercase() == q || it.aliases.any { it.lowercase() == q } }
+        }
+
+        DataType.STUDIO -> {
+            items as List<StudioData>
+            items.none { it.name.lowercase() == q || it.aliases.any { it.lowercase() == q } }
+        }
+
+        else -> {
+            false
+        }
+    }
+}
+
 @Composable
 fun SearchForPage(
     server: StashServer,
@@ -241,7 +285,7 @@ fun SearchForPage(
                             SearchState.Success(
                                 if (allowCreate &&
                                     uiConfig.readOnlyModeDisabled &&
-                                    SearchForFragment.allowCreate(
+                                    allowCreate(
                                         dataType,
                                         trimmed,
                                         items,
@@ -406,7 +450,7 @@ fun SearchForPage(
                         )
                         if (allowCreate &&
                             uiConfig.readOnlyModeDisabled &&
-                            SearchForFragment.allowCreate(
+                            allowCreate(
                                 dataType,
                                 searchQuery,
                                 listOf(),

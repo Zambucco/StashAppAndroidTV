@@ -14,6 +14,7 @@ import com.github.damontecres.stashapp.ui.ColorSchemeSet
 enum class ThemeCategory(
     val label: String,
 ) {
+    DYNAMIC("Material You"),
     STASH_UI("Stash UI themes"),
     STREAMING("Streaming & media themes"),
 }
@@ -24,6 +25,12 @@ enum class ThemePreset(
     val subtitle: String,
     val category: ThemeCategory,
 ) {
+    MATERIAL_YOU_DYNAMIC(
+        id = DYNAMIC_MONET_THEME_NAME,
+        displayName = "Material You — Dynamic",
+        subtitle = "Wallpaper-extracted Monet color scheme (Android 12+)",
+        category = ThemeCategory.DYNAMIC,
+    ),
     STASH_UI_MIDNIGHT(
         id = STASH_UI_MIDNIGHT_THEME_NAME,
         displayName = "Stash UI — Midnight",

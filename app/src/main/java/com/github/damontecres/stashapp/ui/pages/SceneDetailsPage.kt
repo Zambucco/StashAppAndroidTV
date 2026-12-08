@@ -53,9 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.ExtraImageData
@@ -303,7 +303,7 @@ fun SceneDetailsPage(
                     }
                 },
                 onRefresh = { viewModel.init() },
-                modifier = modifier.animateContentSize(),
+                modifier = modifier,
             )
         }
 
@@ -833,6 +833,9 @@ fun SceneDetails(
                         }
                     },
                 bringIntoViewRequester = bringIntoViewRequester,
+                shouldBringHeaderIntoView = {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                },
                 focusRequester = headerFocusRequester,
                 scene = scene,
                 rating100 = rating100,

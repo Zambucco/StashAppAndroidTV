@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +32,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.preference.PreferenceManager
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabRow
-import androidx.tv.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.api.fragment.StashData
@@ -134,68 +134,40 @@ fun TabPage(
             showTabRow,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
-            if (isTvDevice) {
-                TabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    modifier =
-                        Modifier
-                            .focusRestorer(focusRequesters[selectedTabIndex])
-                            .focusRequester(tabRowFocusRequester),
-                ) {
-                    tabs.forEachIndexed { index, tab ->
-                        key(index) {
-                            Tab(
-                                selected = index == selectedTabIndex,
-                                onFocus = { selectedTabIndex = index },
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.CenterHorizontally)
-                                        .focusRequester(focusRequesters[index]),
-                            ) {
-                                ProvideTextStyle(MaterialTheme.typography.titleMedium) {
-                                    Text(
-                                        text = tab.name,
-                                        modifier =
-                                            Modifier.padding(
-                                                horizontal = 16.dp,
-                                                vertical = 6.dp,
-                                            ),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Not tv
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    modifier = Modifier,
-                ) {
-                    tabs.forEachIndexed { index, tab ->
-                        key(index) {
-                            androidx.compose.material3.Tab(
-                                selected = index == selectedTabIndex,
-                                onClick = { selectedTabIndex = index },
-                                selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                                text = {
-                                    androidx.compose.material3.Text(
-                                        text = tab.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        modifier =
-                                            Modifier.padding(
-                                                horizontal = 16.dp,
-                                                vertical = 6.dp,
-                                            ),
-                                    )
-                                },
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.CenterHorizontally)
-                                        .focusRequester(focusRequesters[index]),
-                            )
-                        }
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTabIndex,
+                modifier =
+                    Modifier
+                        .focusRestorer(focusRequesters[selectedTabIndex])
+                        .focusRequester(tabRowFocusRequester),
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    key(index) {
+                        Tab(
+                            selected = index == selectedTabIndex,
+                            onClick = { selectedTabIndex = index },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = {
+                                Text(
+                                    text = tab.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier =
+                                        Modifier.padding(
+                                            horizontal = 16.dp,
+                                            vertical = 6.dp,
+                                        ),
+                                )
+                            },
+                            modifier =
+                                Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) {
+                                            selectedTabIndex = index
+                                        }
+                                    }.focusRequester(focusRequesters[index]),
+                        )
                     }
                 }
             }

@@ -35,7 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.MaterialTheme
+import androidx.compose.material3.MaterialTheme
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
@@ -265,7 +265,7 @@ fun NavDropdownMenu(
                         else -> {
                             val color =
                                 if (selectedScreen == page) {
-                                    MaterialTheme.colorScheme.border
+                                    MaterialTheme.colorScheme.primary
                                 } else {
                                     Color.Unspecified
                                 }

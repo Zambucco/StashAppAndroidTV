@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
-import com.github.damontecres.stashapp.SettingsFragment
+import com.github.damontecres.stashapp.SettingsSupport
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.StashExoPlayer
 import java.util.concurrent.ConcurrentHashMap
@@ -97,8 +97,8 @@ data class StashServer(
 
         fun findConfiguredStashServer(context: Context): StashServer? {
             val manager = PreferenceManager.getDefaultSharedPreferences(context)
-            val url = manager.getString(SettingsFragment.PREF_STASH_URL, null)
-            val apiKey = manager.getString(SettingsFragment.PREF_STASH_API_KEY, null)
+            val url = manager.getString(SettingsSupport.PREF_STASH_URL, null)
+            val apiKey = manager.getString(SettingsSupport.PREF_STASH_API_KEY, null)
             return if (url.isNotNullOrBlank()) {
                 servers.getOrPut(url) { StashServer(url, apiKey) }
             } else {
@@ -112,8 +112,8 @@ data class StashServer(
         ) {
             val manager = PreferenceManager.getDefaultSharedPreferences(context)
             manager.edit(true) {
-                putString(SettingsFragment.PREF_STASH_URL, server.url)
-                putString(SettingsFragment.PREF_STASH_API_KEY, server.apiKey)
+                putString(SettingsSupport.PREF_STASH_URL, server.url)
+                putString(SettingsSupport.PREF_STASH_API_KEY, server.apiKey)
             }
             StashExoPlayer.releasePlayer()
             StashApplication.currentServer = server
@@ -168,8 +168,8 @@ data class StashServer(
                 }
                 putString(newServerKey, newServer.url)
                 putString(newApiKeyKey, newServer.apiKey)
-                putString(SettingsFragment.PREF_STASH_URL, newServer.url)
-                putString(SettingsFragment.PREF_STASH_API_KEY, newServer.apiKey)
+                putString(SettingsSupport.PREF_STASH_URL, newServer.url)
+                putString(SettingsSupport.PREF_STASH_API_KEY, newServer.apiKey)
                 if (otherSettings != null) {
                     otherSettings(this)
                 }

@@ -31,8 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Icon
-import androidx.tv.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
@@ -514,7 +514,12 @@ class DefaultLongClicker(
         filterAndPosition: FilterAndPosition?,
         extraTopItems: List<DialogItem>,
     ) {
-        item as StashData
+        if (item !is StashData) {
+            // Filter cards (eg the "View all" card) carry a FilterArgs rather than a stash item,
+            // so there is nothing to act on. This used to crash with a ClassCastException.
+            Log.w("DefaultLongClicker", "Cannot long click on ${item::class.simpleName}")
+            return
+        }
         val context = StashApplication.getApplication()
         val title = extractTitle(item) ?: ""
         val items =

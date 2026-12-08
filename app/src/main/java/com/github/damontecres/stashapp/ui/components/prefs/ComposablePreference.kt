@@ -36,12 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
-import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import com.github.damontecres.stashapp.R
-import com.github.damontecres.stashapp.SettingsFragment
+import com.github.damontecres.stashapp.SettingsSupport
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
@@ -95,7 +95,7 @@ fun <T> ComposablePreference(
                 }
 
                 StashPreference.CacheClear -> {
-                    SettingsFragment.clearCaches(context)
+                    SettingsSupport.clearCaches(context)
                     onCacheClear.invoke()
                 }
 
