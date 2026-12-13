@@ -193,20 +193,52 @@ object WebLookup {
         delay(1100L)
     }
 
-    suspend fun searchPlaces(query: String): List<Place> = withContext(Dispatchers.IO) {
-        val encodedQuery = URLEncoder.encode(query, "UTF-8")
-        val url = "https://nominatim.openstreetmap.org/search?q=$encodedQuery&format=jsonv2&limit=8&addressdetails=0"
-        val response = executeGet(url)
-        val jsonArray = JSONArray(response)
-        val places = mutableListOf<Place>()
-        for (i in 0 until jsonArray.length()) {
-            val obj = jsonArray.getJSONObject(i)
-            val displayName = obj.getString("display_name")
-            val lat = obj.getString("lat").toDouble()
-            val lon = obj.getString("lon").toDouble()
-            places.add(Place(displayName, lat, lon))
+    private val UK_POSTCODE_REGEX = Regex("""\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b""", RegexOption.IGNORE_CASE)
+
+    private fun buildPlaceFallbackQueries(query: String): List<String> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val candidates = linkedSetOf(trimmed)
+        val parts = trimmed.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val postcode = UK_POSTCODE_REGEX.find(trimmed)?.value?.trim()
+        if (parts.size >= 2) {
+            val nonPostcodes = parts.filterNot { UK_POSTCODE_REGEX.matches(it) }
+            if (nonPostcodes.size >= 2) {
+                // e.g. "Cwmbran RFC, Cwmbran"
+                candidates += "${nonPostcodes.first()}, ${nonPostcodes.last()}"
+            }
+            if (parts.size >= 3) {
+                // Drop street/prefix noise like "Off Station Road"
+                candidates += parts.drop(1).joinToString(", ")
+            }
         }
-        places
+        if (!postcode.isNullOrBlank()) {
+            candidates += postcode
+        }
+        return candidates.toList()
+    }
+
+    suspend fun searchPlaces(query: String): List<Place> = withContext(Dispatchers.IO) {
+        val candidates = buildPlaceFallbackQueries(query)
+        for ((index, candidate) in candidates.withIndex()) {
+            if (index > 0) delay(1100L)
+            val encodedQuery = URLEncoder.encode(candidate, "UTF-8")
+            val url = "https://nominatim.openstreetmap.org/search?q=$encodedQuery&format=jsonv2&limit=8&addressdetails=0"
+            val response = executeGet(url)
+            val jsonArray = JSONArray(response)
+            if (jsonArray.length() > 0) {
+                val places = mutableListOf<Place>()
+                for (i in 0 until jsonArray.length()) {
+                    val obj = jsonArray.getJSONObject(i)
+                    val displayName = obj.getString("display_name")
+                    val lat = obj.getString("lat").toDouble()
+                    val lon = obj.getString("lon").toDouble()
+                    places.add(Place(displayName, lat, lon))
+                }
+                return@withContext places
+            }
+        }
+        emptyList()
     }
 
     suspend fun reverseGeocode(lat: Double, lon: Double): String? = withContext(Dispatchers.IO) {
