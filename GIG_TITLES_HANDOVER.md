@@ -314,22 +314,53 @@ MusicBrainz/Setlist.fm/Discogs release spelled a venue differently.
 names are refused, single words never fuzzy-match (`Tavrn` ≠ `Tavern`), `similarity` ordering, and `searchTerm`
 returning the same `rockin` for both spellings.
 
-## 12. Unraid container side — status: not done, needs the code path
+## 12. Unraid container side — done: `entityDedupe` plugin on Stash 2
 
-The other two targets live in this repo; the container one does not (yet):
+**Correction to every earlier note in this file:** the box *is* reachable. `ssh unraid` works from this workstation
+(key auth; `~/.ssh/config` → `Host unraid`, `192.168.1.172`, user `root`, `id_ed25519`), and `docker ps` shows every
+container. Only SMB (`\\192.168.1.172\appdata`) is access-denied for the Windows user — SSH is the path in. `scp`
+hangs (silently, no error); upload with `(Get-Content -Raw .\local.py) | ssh unraid "cat > '/mnt/user/appdata/...'"`.
 
-- `stash-server/` here is **stock upstream Stash** (`git log -- stash-server` = "Update server to v0.32.0"), so there
-  is no GigVault code in it to patch.
-- Stash 2 (`http://192.168.1.172:10000`) reports only `bulkImportPerformers`, `renamefile`, `stashAppAndroidTvCompanion`
-  and `folderSort` — no title/venue plugin.
-- `\\192.168.1.172\appdata` exists but is **access denied** for the current Windows user, and no local copy of the
-  plugin exists (`C:\Ai` searched for `*ompanion*`, `*Location*`, and every `*.py` outside `stash-server/ui`).
+What the container actually is:
 
-To finish it, one of these is needed:
+- `stash2` = `stashapp/stash` **v0.31.1**; `/root/.stash` ⇄ `/mnt/user/appdata/stash2`; host port 10000 → 9999.
+- `custom.js` = GigVault branding + nav order; `fill_titles.py` = fills empty titles from filenames.
+- `plugins/` = `bulkImportPerformers`, `folderSort`, `community/{qxSceneCard, renamefile, stashAppAndroidTvCompanion}`.
+- **No title/venue parsing code exists server-side**, so there was never a `searchTerm`/`best` to patch there. Stash's
+  core is Go, and a plugin cannot intercept "studio created" from the web UI — the equivalent lever is *report + repair*.
 
-1. The plugin folder inside the container (e.g. `\\192.168.1.172\appdata\stash2\plugins\<name>` with credentials, or
-   SSH to Tower) — then the existing Python/JS gets the same `searchTerm` + `best`/`similarity` logic.
-2. Or a decision to write a new Stash 2 plugin (Python port of `PerformanceTitleParser` + `NameMatch`) in this repo and
-   copy it into `plugins/`; `reloadPlugins` / restart the container after copying.
+### `tools/stash-plugins/entityDedupe/` (new, in this repo)
+
+- `entityDedupe.py` — 1:1 port of `entityKey` / `fuzzyTokens` / `closeToken` / `fuzzyNameMatches` (ratio `0.6`,
+  2-char prefix tolerance, edit distance ≤1 for 5+ letter words, filler/type words and numbers dropped), plus the
+  deliberate whole-library additions:
+  - two **single-word** names of 6+ letters that are a plural/typo apart are duplicates (`Wonkydonk`/`Wonkydonks`) —
+    the splitter's "two tokens or nothing" rule can never catch those;
+  - **conflicting** numbers block a merge (`…2016` vs `…2015`); a year on only one side does not
+    (`Rockin Chair 2016` ↔ `Rocking Chair Festival`).
+- Two tasks: `Report duplicate names` (read-only) and `Merge duplicate names` (refuses unless `confirm=yes`).
+- Merge policy: keep the entry with most scenes, tie → lowest id. Performers → `performerMerge`, tags → `tagsMerge`.
+  **v0.31.1 has no `studioMerge`**, so a studio drop is: scenes/galleries/groups re-pointed with
+  `bulkSceneUpdate`/`bulkGalleryUpdate`/`bulkGroupUpdate`, then `studioDestroy`.
+- `test_entityDedupe.py` — 13 unit tests mirroring `NameMatchTest.kt` plus the merge plumbing (fake client).
+
+### Installed & verified (2026-12-13)
+
+- Copied to `/mnt/user/appdata/stash2/plugins/entityDedupe` (`chown -R 99:users`), then `mutation{reloadPlugins}` →
+  Settings → Tasks lists **Entity Dedupe** with both tasks, `enabled: true`.
+- `python -m unittest test_entityDedupe` → **13/13 OK** on the workstation (3.14) *and* inside the container (3.11).
+- Live report through Stash's own runner: studios 38 / performers 38 / tags 12 → **0 duplicate groups** (library is
+  clean today); the merge task logs `mode=merge but confirm is not 'yes': reported only, nothing changed`.
+- `findScenes(scene_filter:{studios:{value:["49"], modifier:EQUALS}})` → 6 = studio 49's `scene_count`, so the
+  reassignment filters used by the studio merge are correct.
+
+### Operating notes
+
+- Run it from Settings → Tasks, or `runPluginTask(plugin_id:"entityDedupe", task_name:"Report duplicate names")`.
+- Read output with `ssh unraid "docker logs stash2 --tail 40 | grep 'Entity Dedupe'"`.
+- `stashapi.log.info()` takes **one** string — the plugin wraps it in `_info`/`_error`; printf-style args kill the task.
+- Run `Report` after any big import/scan; `Merge` only when the report looks right, since it is not reversible.
+- Division of labour: the app stops duplicates at creation (`NameMatch` in `TaggerEngine`/`LongClicker`); the plugin
+  catches everything created outside the app (web UI Scrape, Tagger, `bulkImportPerformers`, folder watchers).
 
 

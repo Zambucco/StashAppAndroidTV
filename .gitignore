@@ -76,3 +76,7 @@ scripts/mpv/prefix/
 
 # Local audit previews
 _settings_audit_preview.html
+
+# Python plugin caches (tools/stash-plugins)
+__pycache__/
+*.pyc

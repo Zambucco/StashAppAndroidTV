@@ -1,0 +1,18 @@
+name: Entity Dedupe
+description: Finds (and, only when asked, merges) studios, performers and tags whose names differ only by spelling or a typo, using the same fuzzy rules as the StashAppAndroidTV title splitter.
+version: 1.0.0
+url: https://github.com/damontecres/StashAppAndroidTV
+exec:
+  - python
+  - "{pluginDir}/entityDedupe.py"
+interface: raw
+tasks:
+  - name: Report duplicate names
+    description: Dry run. Logs every group of studios, performers and tags that look like the same entity. Changes nothing.
+    defaultArgs:
+      mode: report
+  - name: Merge duplicate names
+    description: Repeats the report, then merges each group into the entry with the most scenes. Refuses unless confirm=yes is passed as an argument.
+    defaultArgs:
+      mode: merge
+      confirm: "no"
