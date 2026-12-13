@@ -263,4 +263,73 @@ powershell -NoProfile -File .\scripts\deploy-tv.ps1 -Flavor music               
 - The `editor` tool rejects single writes >6000 characters — insert in chunks.
 - `search_codebase` timed out repeatedly on this repo; use
   `Get-ChildItem -Recurse -Include *.kt | Select-String -Pattern …` instead.
+## 11. Reuse outside the parser: music-service tagging + location finder
+
+The fuzzy comparison is no longer only the splitter's tie-breaker. It now backs two other flows that used to match
+names with `equals(ignoreCase = true)` only, which is what produced duplicate studios/tags/performers whenever a
+MusicBrainz/Setlist.fm/Discogs release spelled a venue differently.
+
+**New: `app/src/main/java/com/github/damontecres/stashapp/util/NameMatch.kt`**
+
+| Function | Purpose |
+|---|---|
+| `key(name)` / `tokens(name)` | Thin delegates to `PerformanceTitleParser.entityKey` / `fuzzyTokens` — one source of truth. |
+| `matches(candidate, known)` | Exact key **or** `PerformanceTitleParser.fuzzyNameMatches` (same tolerance as the splitter). |
+| `best(candidate, names)` | Exact wins; otherwise the **single** fuzzy hit; several different hits ⇒ `null` (ambiguous is never guessed). |
+| `similarity(query, text)` | `0..1` coverage score used to sort online results, with a small penalty per extra word. |
+| `searchTerm(name)` | Longest distinctive word cut to 6 chars (`rockin`), used as the server-side `INCLUDES` pre-filter so both spellings are returned. |
+
+`PerformanceTitleParser.closeToken` was made public (Kdoc updated) so `NameMatch` ranks results with the identical
+`rockin`/`rocking` tolerance — no behaviour change inside the parser.
+
+**Tagging via the music services — `util/TaggerEngine.kt`**
+
+- `findOrCreateStudio` and `findOrCreateTag` no longer inline an `EQUALS` lookup; they call the new
+  `existingStudioId(name)` / `existingTagId(name)`: exact first, then `INCLUDES(searchTerm)` + `NameMatch.best`.
+- `createPerformerFromScraped` now calls `existingPerformerId(name, aliases)`: exact matches for the scraped name **and
+  its aliases** first, then one fuzzy pass. So `Rockin Chair 2016` + `Rocking Chair Festival` resolve to one studio and
+  `Backwater Roll Blues Band` + `the backwater roll blues bands` to one performer instead of two.
+- Ambiguity guard: if two different existing names fuzzy-match, the engine keeps the old behaviour (create the new
+  record) rather than merging two real venues/bands into one.
+- Cost: at most two extra queries per scraped studio/tag/performer, and only on the create path (`createMissing`),
+  i.e. only for names that missed the exact lookup.
+
+**Location finder — `ui/components/LongClicker.kt`**
+
+- `locationLookupEdit`: OSM Nominatim results are now sorted by `NameMatch.similarity(query, displayName)`, so typing
+  `Two Pigs Alton` offers `The Two Pigs, Alton, Hampshire` above `The Pig & Whistle, Alton`. The raw result count in
+  `location_pick_address` follows the sorted list.
+- `lookupFestivalOnline`: Wikipedia + MusicBrainz festival candidates are sorted the same way against the group name,
+  so a festival stored as `Rockin Chair` still surfaces `Rocking Chair Festival` first.
+
+**Verification**
+
+```powershell
+.\gradlew.bat :app:testStashDebugUnitTest --console=plain        # ✔ 434 tests, 0 failures (incl. NameMatchTest, 6 tests)
+.\gradlew.bat :app:compileMusicSideBySideKotlin --console=plain  # ✔ BUILD OK
+& .\tools\TitleSplit\Invoke-TitleSplit.ps1                       # ✔ "All 29 fixture cases match"
+```
+
+`NameMatchTest` pins the rules the two callers depend on: exact beats fuzzy, a misspelt venue resolves, ambiguous
+names are refused, single words never fuzzy-match (`Tavrn` ≠ `Tavern`), `similarity` ordering, and `searchTerm`
+returning the same `rockin` for both spellings.
+
+## 12. Unraid container side — status: not done, needs the code path
+
+The other two targets live in this repo; the container one does not (yet):
+
+- `stash-server/` here is **stock upstream Stash** (`git log -- stash-server` = "Update server to v0.32.0"), so there
+  is no GigVault code in it to patch.
+- Stash 2 (`http://192.168.1.172:10000`) reports only `bulkImportPerformers`, `renamefile`, `stashAppAndroidTvCompanion`
+  and `folderSort` — no title/venue plugin.
+- `\\192.168.1.172\appdata` exists but is **access denied** for the current Windows user, and no local copy of the
+  plugin exists (`C:\Ai` searched for `*ompanion*`, `*Location*`, and every `*.py` outside `stash-server/ui`).
+
+To finish it, one of these is needed:
+
+1. The plugin folder inside the container (e.g. `\\192.168.1.172\appdata\stash2\plugins\<name>` with credentials, or
+   SSH to Tower) — then the existing Python/JS gets the same `searchTerm` + `best`/`similarity` logic.
+2. Or a decision to write a new Stash 2 plugin (Python port of `PerformanceTitleParser` + `NameMatch`) in this repo and
+   copy it into `plugins/`; `reloadPlugins` / restart the container after copying.
+
 

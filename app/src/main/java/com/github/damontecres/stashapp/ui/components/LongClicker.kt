@@ -57,6 +57,7 @@ import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.MAX_PLAYLIST_SIZE
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
+import com.github.damontecres.stashapp.util.NameMatch
 import com.github.damontecres.stashapp.util.PerformerImageTargetAction
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
@@ -608,9 +609,12 @@ class DefaultLongClicker(
                                 Log.w("DefaultLongClicker", "Address lookup failed", ex)
                                 emptyList()
                             }
+                        // Closest names first (shared fuzzy matcher), so a venue typed as `Rockin Chair` offers
+                        // the `Rocking Chair …` address above unrelated streets of the same town.
+                        val ranked = places.sortedByDescending { NameMatch.similarity(query, it.displayName) }
                         val items =
                             buildList {
-                                places.forEach { place ->
+                                ranked.forEach { place ->
                                     add(
                                         DialogItem(
                                             headlineContent = { Text(place.displayName, maxLines = 2) },
@@ -641,7 +645,7 @@ class DefaultLongClicker(
                         onLongClick.invoke(
                             DialogParams(
                                 fromLongClick = false,
-                                title = context.getString(R.string.location_pick_address, places.size),
+                                title = context.getString(R.string.location_pick_address, ranked.size),
                                 items = items,
                             ),
                         )
@@ -732,30 +736,32 @@ class DefaultLongClicker(
                 return@launch
             }
             val items =
-                results.map { info ->
-                    DialogItem(
-                        headlineContent = { Text(info.title, maxLines = 1) },
-                        supportingContent = {
-                            Text(
-                                listOfNotNull(info.source, info.date, info.location ?: info.description)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" · "),
-                                maxLines = 2,
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
-                        onClick = {
-                            launchSceneQuickAction(context, scope, onSceneMutated) {
-                                val changed = VenueTools.applyFestivalInfo(server, group, info)
-                                if (changed.isEmpty()) {
-                                    context.getString(R.string.festival_lookup_nothing_new)
-                                } else {
-                                    context.getString(R.string.festival_lookup_applied, changed.joinToString(", "))
+                results
+                    .sortedByDescending { NameMatch.similarity(group.name, it.title) }
+                    .map { info ->
+                        DialogItem(
+                            headlineContent = { Text(info.title, maxLines = 1) },
+                            supportingContent = {
+                                Text(
+                                    listOfNotNull(info.source, info.date, info.location ?: info.description)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    maxLines = 2,
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+                            onClick = {
+                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                    val changed = VenueTools.applyFestivalInfo(server, group, info)
+                                    if (changed.isEmpty()) {
+                                        context.getString(R.string.festival_lookup_nothing_new)
+                                    } else {
+                                        context.getString(R.string.festival_lookup_applied, changed.joinToString(", "))
+                                    }
                                 }
-                            }
-                        },
-                    )
-                }
+                            },
+                        )
+                    }
             onLongClick.invoke(
                 DialogParams(
                     fromLongClick = false,

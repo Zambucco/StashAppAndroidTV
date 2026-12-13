@@ -13,6 +13,8 @@ import com.github.damontecres.stashapp.api.ScrapeSingleSceneQuery
 import com.github.damontecres.stashapp.api.TaggerSourcesQuery
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
+import com.github.damontecres.stashapp.api.fragment.StudioData
+import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.api.type.CircumcisedEnum
 import com.github.damontecres.stashapp.api.type.CriterionModifier
 import com.github.damontecres.stashapp.api.type.FindFilterType
@@ -21,6 +23,7 @@ import com.github.damontecres.stashapp.api.type.IdentifyMetadataInput
 import com.github.damontecres.stashapp.api.type.IdentifyMetadataOptionsInput
 import com.github.damontecres.stashapp.api.type.IdentifySourceInput
 import com.github.damontecres.stashapp.api.type.PerformerCreateInput
+import com.github.damontecres.stashapp.api.type.PerformerFilterType
 import com.github.damontecres.stashapp.api.type.PerformerUpdateInput
 import com.github.damontecres.stashapp.api.type.SceneFilterType
 import com.github.damontecres.stashapp.api.type.SceneUpdateInput
@@ -1235,25 +1238,7 @@ class TaggerEngine(
         val name = scrapedStudio.name.trim()
         if (name.isEmpty()) return null
 
-        val existing =
-            runCatching {
-                queryEngine
-                    .findStudios(
-                        findFilter = FindFilterType(per_page = Optional.present(10)),
-                        studioFilter =
-                            StudioFilterType(
-                                name =
-                                    Optional.present(
-                                        StringCriterionInput(
-                                            value = name,
-                                            modifier = CriterionModifier.EQUALS,
-                                        ),
-                                    ),
-                            ),
-                        useRandom = false,
-                    ).firstOrNull { it.name.equals(name, ignoreCase = true) }
-            }.getOrNull()
-        if (existing != null) return existing.id
+        existingStudioId(name)?.let { return it }
 
         val stashIds =
             TaggerUtils.mergeStashIds(
@@ -1283,31 +1268,109 @@ class TaggerEngine(
         val name = rawName.trim()
         if (name.isEmpty()) return null
 
-        val existing =
-            runCatching {
-                queryEngine
-                    .findTags(
-                        findFilter = FindFilterType(per_page = Optional.present(10)),
-                        tagFilter =
-                            TagFilterType(
-                                name =
-                                    Optional.present(
-                                        StringCriterionInput(
-                                            value = name,
-                                            modifier = CriterionModifier.EQUALS,
-                                        ),
-                                    ),
-                            ),
-                        useRandom = false,
-                    ).firstOrNull { it.name.equals(name, ignoreCase = true) }
-            }.getOrNull()
-        if (existing != null) return existing.id
+        existingTagId(name)?.let { return it }
 
         return runCatching {
             mutationEngine.createTag(TagCreateInput(name = name))?.id
         }.onFailure {
             Log.w(TAG, "Failed creating tag '$name'", it)
         }.getOrNull()
+    }
+
+    // ---- fuzzy lookups used before creating anything ---------------------------------------------------------
+    // The music services retitle a venue/festival/artist every now and then (`Rockin Chair 2016` one year,
+    // `Rocking Chair Festival` the next). Matching only exact names created a duplicate studio/tag/performer for
+    // every spelling, so the lookups below first try the exact name and then the shared [NameMatch] comparison
+    // (the same one the TV title splitter uses). Ambiguous names are never guessed.
+
+    private suspend fun findStudiosByName(
+        name: String,
+        modifier: CriterionModifier,
+    ): List<StudioData> =
+        runCatching {
+            queryEngine.findStudios(
+                findFilter = FindFilterType(per_page = Optional.present(50)),
+                studioFilter =
+                    StudioFilterType(
+                        name = Optional.present(StringCriterionInput(value = name, modifier = modifier)),
+                    ),
+                useRandom = false,
+            )
+        }.getOrNull().orEmpty()
+
+    /** Existing studio for [name] — exact first, then the single fuzzy candidate, else `null`. */
+    private suspend fun existingStudioId(name: String): String? {
+        findStudiosByName(name, CriterionModifier.EQUALS)
+            .firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?.let { return it.id }
+
+        val term = NameMatch.searchTerm(name) ?: return null
+        val candidates = findStudiosByName(term, CriterionModifier.INCLUDES)
+        val best = NameMatch.best(name, candidates.map { it.name }) ?: return null
+        return candidates.firstOrNull { it.name == best }?.id
+    }
+
+    private suspend fun findTagsByName(
+        name: String,
+        modifier: CriterionModifier,
+    ): List<TagData> =
+        runCatching {
+            queryEngine.findTags(
+                findFilter = FindFilterType(per_page = Optional.present(50)),
+                tagFilter =
+                    TagFilterType(
+                        name = Optional.present(StringCriterionInput(value = name, modifier = modifier)),
+                    ),
+                useRandom = false,
+            )
+        }.getOrNull().orEmpty()
+
+    /** Existing tag for [name] — exact first, then the single fuzzy candidate, else `null`. */
+    private suspend fun existingTagId(name: String): String? {
+        findTagsByName(name, CriterionModifier.EQUALS)
+            .firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?.let { return it.id }
+
+        val term = NameMatch.searchTerm(name) ?: return null
+        val candidates = findTagsByName(term, CriterionModifier.INCLUDES)
+        val best = NameMatch.best(name, candidates.map { it.name }) ?: return null
+        return candidates.firstOrNull { it.name == best }?.id
+    }
+
+    private suspend fun findPerformersByName(
+        name: String,
+        modifier: CriterionModifier,
+    ): List<PerformerData> =
+        runCatching {
+            queryEngine.findPerformers(
+                findFilter = FindFilterType(per_page = Optional.present(50)),
+                performerFilter =
+                    PerformerFilterType(
+                        name = Optional.present(StringCriterionInput(value = name, modifier = modifier)),
+                    ),
+                useRandom = false,
+            )
+        }.getOrNull().orEmpty()
+
+    /**
+     * Existing performer for a scraped name/alias — exact names first (so `Big Boss Man` never becomes a second
+     * record), then the single fuzzy candidate, else `null` so the caller creates it.
+     */
+    private suspend fun existingPerformerId(
+        name: String,
+        aliases: List<String>,
+    ): String? {
+        val names = (listOf(name) + aliases).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        for (candidate in names) {
+            findPerformersByName(candidate, CriterionModifier.EQUALS)
+                .firstOrNull { it.name.equals(candidate, ignoreCase = true) }
+                ?.let { return it.id }
+        }
+
+        val term = NameMatch.searchTerm(name) ?: return null
+        val candidates = findPerformersByName(term, CriterionModifier.INCLUDES)
+        val best = NameMatch.best(name, candidates.map { it.name }) ?: return null
+        return candidates.firstOrNull { it.name == best }?.id
     }
 
     private suspend fun createPerformerFromScraped(
@@ -1322,6 +1385,7 @@ class TaggerEngine(
             )
         val name = identity.name ?: return null
         val aliases = identity.aliases
+        existingPerformerId(name, aliases)?.let { return it }
         val stashIds =
             TaggerUtils.mergeStashIds(
                 existing = emptyList(),

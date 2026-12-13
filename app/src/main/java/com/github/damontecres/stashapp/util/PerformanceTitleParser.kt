@@ -381,8 +381,11 @@ object PerformanceTitleParser {
             .filterNot { NUMBER_TOKEN.matches(it) }
             .distinct()
 
-    /** True when two single words are close enough to be the same word (`rockin` / `rocking`, `tavrn` / `tavern`). */
-    private fun closeToken(
+    /**
+     * True when two single words are close enough to be the same word (`rockin` / `rocking`, `tavrn` / `tavern`).
+     * Public so [NameMatch] can rank online results with exactly the same tolerance the splitter uses.
+     */
+    fun closeToken(
         a: String,
         b: String,
     ): Boolean {
