@@ -257,6 +257,20 @@ class PerformanceTitleParserTest {
         assertFalse(isUnknownSongTitle("Unknown"))
         assertFalse(isUnknownSongTitle(null))
     }
+
+    @Test
+    fun `humanReadableNote formats machine notes cleanly`() {
+        assertEquals("Matched festival: Rocking Chair Festival", PerformanceTitleParser.humanReadableNote("fuzzy_festival:Rocking Chair Festival"))
+        assertEquals("Matched venue: The Two Pigs", PerformanceTitleParser.humanReadableNote("fuzzy_venue:The Two Pigs"))
+        assertEquals("Matched artist: Big Boss Man", PerformanceTitleParser.humanReadableNote("fuzzy_artist:Big Boss Man"))
+        assertEquals("Extra festival ignored", PerformanceTitleParser.humanReadableNote("second_festival:rocking chair festival"))
+        assertEquals("Artist missing", PerformanceTitleParser.humanReadableNote("artist_missing"))
+        assertEquals("Multiple song candidates", PerformanceTitleParser.humanReadableNote("multiple_song_candidates"))
+        assertEquals(
+            "Matched festival: Rocking Chair Festival • Artist missing",
+            PerformanceTitleParser.humanReadableNotes(listOf("fuzzy_festival:Rocking Chair Festival", "artist_missing")),
+        )
+    }
 }
 
 private fun JsonObject.string(key: String): String = getValue(key).jsonPrimitive.content

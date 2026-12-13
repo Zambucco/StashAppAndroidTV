@@ -341,6 +341,22 @@
         "needsSong": false,
         "notesContain": ["fuzzy_festival:Rocking Chair Festival", "second_festival"]
       }
+    },
+    {
+      "name": "venue with extra town token resolves known venue alongside fuzzy festival (Two Pigs Alton)",
+      "title": "Rockin Chair 2016 - Big Boss Man - Two Pigs Alton @ Rocking Chair Festival (August 2016)",
+      "expect": {
+        "status": "READY",
+        "song": "Big Boss Man",
+        "artists": [],
+        "venue": "The Two Pigs",
+        "festival": "Rocking Chair Festival",
+        "date": "2016-08-01",
+        "precision": "MONTH",
+        "confidence": "MEDIUM",
+        "needsSong": false,
+        "notesContain": ["fuzzy_festival:Rocking Chair Festival", "second_festival", "artist_missing"]
+      }
     }
   ]
 }

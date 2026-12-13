@@ -714,5 +714,31 @@ object PerformanceTitleParser {
             confidence = TitleConfidence.LOW,
             notes = listOf(note),
         )
+
+    /**
+     * Maps a machine-readable parser note to a concise TV-friendly label.
+     */
+    fun humanReadableNote(note: String): String =
+        when {
+            note.startsWith("fuzzy_festival:") -> "Matched festival: ${note.substringAfter(":")}"
+            note.startsWith("fuzzy_venue:") -> "Matched venue: ${note.substringAfter(":")}"
+            note.startsWith("fuzzy_artist:") -> "Matched artist: ${note.substringAfter(":")}"
+            note.startsWith("second_date_ignored:") -> "Extra date ignored (${note.substringAfter(":")})"
+            note.startsWith("second_venue:") -> "Extra venue ignored"
+            note.startsWith("second_festival:") -> "Extra festival ignored"
+            note.startsWith("not_a_song:") -> "Not a song: ${note.substringAfter(":")}"
+            note == "artist_missing" -> "Artist missing"
+            note == "song_unknown" -> "Song unknown"
+            note == "presenter_clip" -> "Presenter / non-performance clip"
+            note == "empty_title" -> "Empty title"
+            note == "already_processed" -> "Already marked"
+            note.startsWith("blacklisted:") -> "Ignored: ${note.substringAfter(":")}"
+            note == "unparsed_date_like" -> "Unparsed date-like text"
+            note.startsWith("unclassified_repeats:") -> "Repeated unknown (${note.substringAfter(":")}x)"
+            note == "multiple_song_candidates" -> "Multiple song candidates"
+            else -> note
+        }
+
+    fun humanReadableNotes(notes: List<String>): String = notes.joinToString(" • ") { humanReadableNote(it) }
 }
 
