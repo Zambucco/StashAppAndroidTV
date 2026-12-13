@@ -56,6 +56,7 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
 import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.DialogItem
@@ -241,7 +242,7 @@ fun GalleryPage(
             )
         val uiTabs =
             getUiTabs(uiConfig.preferences.interfacePreferences.tabPreferences, DataType.GALLERY)
-        val performersTabTitle = stringResource(DataType.PERFORMER.pluralStringId)
+        val performersTabTitle = dataTypePluralName(DataType.PERFORMER)
         val tabs =
             listOf(
                 TabProvider(stringResource(R.string.stashapp_details), TabType.DETAILS) {

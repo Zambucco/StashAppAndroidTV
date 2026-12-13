@@ -27,6 +27,7 @@ import com.github.damontecres.stashapp.api.ImageResetOMutation
 import com.github.damontecres.stashapp.api.InstallPackagesMutation
 import com.github.damontecres.stashapp.api.MetadataAutoTagMutation
 import com.github.damontecres.stashapp.api.MetadataGenerateMutation
+import com.github.damontecres.stashapp.api.MetadataIdentifyMutation
 import com.github.damontecres.stashapp.api.MetadataScanMutation
 import com.github.damontecres.stashapp.api.RunPluginTaskMutation
 import com.github.damontecres.stashapp.api.SaveFilterMutation
@@ -92,6 +93,29 @@ internal fun normalizeEditedName(raw: String?): String? =
         ?.takeIf { it.isNotEmpty() }
 
 internal fun isValidEditedName(raw: String?): Boolean = normalizeEditedName(raw) != null
+
+private val ISO_DATE_REGEX = Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})$""")
+private val DMY_DATE_REGEX = Regex("""^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$""")
+
+/**
+ * Normalizes a typed date to Stash's `YYYY-MM-DD`. Accepts `YYYY-MM-DD` or day-first `DD/MM/YYYY`
+ * (also `-` or `.` separators). Returns an empty string for blank input (clear the date) and null when invalid.
+ */
+internal fun normalizeEditedDate(raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return ""
+    val (y, m, d) =
+        ISO_DATE_REGEX.matchEntire(text)?.destructured?.let { (y, m, d) -> Triple(y, m, d) }
+            ?: DMY_DATE_REGEX.matchEntire(text)?.destructured?.let { (d, m, y) -> Triple(y, m, d) }
+            ?: return null
+    return runCatching {
+        java.time.LocalDate
+            .of(y.toInt(), m.toInt(), d.toInt())
+            .toString()
+    }.getOrNull()
+}
+
+internal fun isValidEditedDate(raw: String?): Boolean = normalizeEditedDate(raw) != null
 
 /**
  * Class for sending graphql mutations
@@ -285,6 +309,13 @@ class MutationEngine(
         return executeMutation(mutation).data!!.metadataGenerate
     }
 
+    suspend fun startMetadataIdentify(
+        input: com.github.damontecres.stashapp.api.type.IdentifyMetadataInput,
+    ): String {
+        val mutation = MetadataIdentifyMutation(input)
+        return executeMutation(mutation).data!!.metadataIdentify
+    }
+
     suspend fun runPluginTask(
         pluginId: String,
         taskName: String,
@@ -319,18 +350,21 @@ class MutationEngine(
     }
 
     /**
-     * Saves the home screen rows (the server UI config key `frontPageContent`, shared with the Stash web UI).
+     * Saves a single key inside Stash's server UI configuration (`configuration.ui`).
      *
      * Uses `configureUISetting` so only that one key is changed. If the server does not support it
      * (older Stash), falls back to reading the full current UI config and writing it back with only
-     * `frontPageContent` replaced, so other UI settings are preserved.
+     * [key] replaced, so other UI settings are preserved.
      */
-    suspend fun setFrontPageContent(content: List<Map<String, Any?>>) {
+    suspend fun setUISetting(
+        key: String,
+        value: Any,
+    ) {
         try {
-            executeMutation(ConfigureUISettingMutation(key = "frontPageContent", value = content))
+            executeMutation(ConfigureUISettingMutation(key = key, value = value))
             return
         } catch (ex: MutationException) {
-            Log.w(TAG, "configureUISetting failed, falling back to full configureUI write", ex)
+            Log.w(TAG, "configureUISetting failed for key=$key, falling back to full configureUI write", ex)
         }
         val current =
             client
@@ -343,9 +377,24 @@ class MutationEngine(
         val updated = LinkedHashMap<String, Any?>()
         current.forEach { (k, v) -> if (k is String) updated[k] = v }
         // Replace case-insensitively in case the key is stored with a different case
-        updated.keys.filter { it.equals("frontPageContent", ignoreCase = true) }.forEach { updated.remove(it) }
-        updated["frontPageContent"] = content
+        updated.keys.filter { it.equals(key, ignoreCase = true) }.forEach { updated.remove(it) }
+        updated[key] = value
         executeMutation(ConfigureUIMutation(input = updated))
+    }
+
+    /**
+     * Saves the home screen rows (the server UI config key `frontPageContent`, shared with the Stash web UI).
+     */
+    suspend fun setFrontPageContent(content: List<Map<String, Any?>>) {
+        setUISetting("frontPageContent", content)
+    }
+
+    /**
+     * Saves the synced TV Home Layout state (preserves presets, custom saved layouts, active selection,
+     * and deletion tombstones across TVs connected to the same Stash server).
+     */
+    suspend fun setHomeLayouts(encodedStateJson: String) {
+        setUISetting(HomeLayoutStore.SERVER_UI_KEY, encodedStateJson)
     }
 
     suspend fun setTagsOnScene(
@@ -539,6 +588,21 @@ class MutationEngine(
         )
     }
 
+    suspend fun updateSceneDate(
+        sceneId: String,
+        date: String,
+    ): SceneUpdateMutation.SceneUpdate? {
+        val normalized = normalizeEditedDate(date) ?: return null
+        Log.v(TAG, "updateSceneDate sceneId=$sceneId, date=$normalized")
+        return updateScene(
+            SceneUpdateInput(
+                id = sceneId,
+                // Blank clears the date on the server
+                date = Optional.present(normalized.ifEmpty { null }),
+            ),
+        )
+    }
+
     suspend fun deleteScene(
         sceneId: String,
         deleteFiles: Boolean,
@@ -723,6 +787,25 @@ class MutationEngine(
                     ),
             )
         return executeMutation(mutation).data?.setGalleryCover == true
+    }
+
+    /**
+     * Set a scene's cover (screenshot) image from a remote image URL.
+     *
+     * The Stash server downloads the URL and regenerates the scene screenshot, so this can also be
+     * used to point a scene's cover at a gallery's cover image (or any of its images).
+     */
+    suspend fun setSceneCoverFromUrl(
+        sceneId: String,
+        imageUrl: String,
+    ): SceneUpdateMutation.SceneUpdate? {
+        Log.v(TAG, "setSceneCoverFromUrl: sceneId=$sceneId, imageUrl=$imageUrl")
+        return updateScene(
+            SceneUpdateInput(
+                id = sceneId,
+                cover_image = Optional.present(imageUrl),
+            ),
+        )
     }
 
     suspend fun deleteTag(tagId: String): Boolean {

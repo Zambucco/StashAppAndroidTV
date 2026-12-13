@@ -44,6 +44,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Download
+
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -127,6 +129,7 @@ import com.github.damontecres.stashapp.util.DiscoverStudioScope
 import com.github.damontecres.stashapp.util.DiscoverUtils
 import com.github.damontecres.stashapp.util.PerformerStashLink
 import com.github.damontecres.stashapp.util.ResolvedScenePreview
+import com.github.damontecres.stashapp.util.refreshSceneFromStashBox
 import com.github.damontecres.stashapp.util.StashBoxConfig
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.StudioStashLink
@@ -137,8 +140,10 @@ import com.github.damontecres.stashapp.util.WhisparrProfile
 import com.github.damontecres.stashapp.util.WhisparrRootFolder
 import com.github.damontecres.stashapp.util.WhisparrSceneStatus
 import com.github.damontecres.stashapp.util.WhisparrStatusCache
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
 internal sealed interface StashBoxCatalogTarget {
@@ -1937,6 +1942,19 @@ fun StashBoxSceneBrowser(
                 activeSceneDetail = null
                 showWhisparrSettings = true
             },
+            onRedownloadLocalScene = { localId, sceneTitle ->
+                // Hand off to the shared re-download menu after closing this dialog: one dialog
+                // window at a time keeps D-pad focus/Back behaviour predictable on TV.
+                activeSceneDetail = null
+                triggerRedownloadSceneFromWhisparr(
+                    context = context,
+                    server = server,
+                    scope = scope,
+                    sceneId = localId,
+                    sceneTitle = sceneTitle,
+                    showDialog = { longPressMenu = it },
+                )
+            },
             onDismissRequest = { activeSceneDetail = null },
         )
     }
@@ -2428,6 +2446,7 @@ internal fun DiscoverSceneDetailDialog(
     onOpenWhisparrSettings: () -> Unit,
     onDismissRequest: () -> Unit,
     initialWhisparrStatus: WhisparrSceneStatus = WhisparrSceneStatus.UNKNOWN,
+    onRedownloadLocalScene: ((sceneId: String, sceneTitle: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val globalCtx = LocalGlobalContext.current
@@ -2707,13 +2726,92 @@ internal fun DiscoverSceneDetailDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.discover_open_in_library))
                     }
+                    var refreshing by remember(openableLocalId) { mutableStateOf(false) }
+                    // Scene is already in Stash: offer to fetch a fresh copy instead of a plain download.
+                    // Adult-library only (Whisparr/StashDB tooling must not appear in Music & Events mode).
+                    if (onRedownloadLocalScene != null && whisparrConfig != null && !globalCtx.server.serverPreferences.musicEventsMode) {
+                        Button(
+                            onClick = { onRedownloadLocalScene(openableLocalId, scene.title) },
+                            enabled = !refreshing && !sending,
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.discover_redownload))
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            closeFocus.tryRequestFocus()
+                            refreshing = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        refreshSceneFromStashBox(
+                                            server = globalCtx.server,
+                                            sceneId = openableLocalId,
+                                            preferredEndpoint = scene.endpoint,
+                                            musicEventsMode = globalCtx.server.serverPreferences.musicEventsMode,
+                                        )
+                                    }
+                                refreshing = false
+                                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+
+                                repeat(4) {
+                                    withFrameNanos { }
+                                    if (primaryFocus.tryRequestFocus()) return@launch
+                                }
+                            }
+                        },
+                        enabled = !refreshing && !sending,
+                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text =
+                                if (refreshing) {
+                                    stringResource(R.string.refreshing)
+                                } else {
+                                    stringResource(R.string.discover_refresh_from_box, boxName)
+                                },
+                        )
+                    }
                 } else {
                     val alreadyInWhisparr =
                         isSent || whisparrStatus.isInWhisparr
+                    // Whisparr never grabs a second copy while it still has a file, so only wanted/queued
+                    // scenes can be searched again from here (replacing a file lives in the long-press
+                    // re-download menu, which knows the local scene id).
+                    val canRedownload =
+                        alreadyInWhisparr && whisparrStatus != WhisparrSceneStatus.HAS_FILE
                     PrimaryActionButton(
                         onClick = {
                             if (whisparrConfig == null) {
                                 onOpenWhisparrSettings()
+                            } else if (canRedownload) {
+                                closeFocus.tryRequestFocus()
+                                sending = true
+                                launchStartDownloads(scope, context, whisparrClient, whisparrConfig, listOf(scene.id)) { started ->
+                                    sending = false
+                                    if (started.isNotEmpty()) {
+                                        whisparrStatus = WhisparrSceneStatus.MONITORED
+                                    }
+                                    scope.launch {
+                                        repeat(4) {
+                                            withFrameNanos { }
+                                            if (primaryFocus.tryRequestFocus()) return@launch
+                                        }
+                                    }
+                                }
                             } else {
                                 // The send button disables itself while sending / once sent, which would drop focus
                                 // out of the dialog; park focus on Close so OK/Back only closes this popup.
@@ -2743,11 +2841,16 @@ internal fun DiscoverSceneDetailDialog(
                                 }
                             }
                         },
-                        enabled = !sending && !alreadyInWhisparr,
+                        enabled = !sending && (!alreadyInWhisparr || canRedownload),
                         modifier = Modifier.focusRequester(primaryFocus),
                     ) {
                         Icon(
-                            imageVector = if (alreadyInWhisparr) Icons.Default.Check else Icons.Default.Add,
+                            imageVector =
+                                when {
+                                    canRedownload -> Icons.Default.Download
+                                    alreadyInWhisparr -> Icons.Default.Check
+                                    else -> Icons.Default.Add
+                                },
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -2755,6 +2858,8 @@ internal fun DiscoverSceneDetailDialog(
                         Text(
                             text =
                                 when {
+                                    canRedownload && sending -> stringResource(R.string.discover_redownloading)
+                                    canRedownload -> stringResource(R.string.discover_redownload)
                                     sending -> stringResource(R.string.discover_sending_to_whisparr)
                                     alreadyInWhisparr -> stringResource(R.string.discover_already_in_whisparr)
                                     else -> stringResource(R.string.discover_send_to_whisparr)
@@ -2771,22 +2876,8 @@ internal fun DiscoverSceneDetailDialog(
 
                     if (whisparrConfig != null) {
                         if (whisparrStatus == WhisparrSceneStatus.UNMONITORED) {
-                            Button(
-                                onClick = {
-                                    closeFocus.tryRequestFocus()
-                                    sending = true
-                                    launchStartDownloads(scope, context, whisparrClient, whisparrConfig, listOf(scene.id)) { started ->
-                                        sending = false
-                                        if (started.isNotEmpty()) whisparrStatus = WhisparrSceneStatus.MONITORED
-                                    }
-                                },
-                                enabled = !sending,
-                                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Download now")
-                            }
+                            // Starting the download is the primary "Re-download" action now, so this
+                            // branch only offers removing the scene from the Whisparr queue.
                             Button(
                                 onClick = {
                                     closeFocus.tryRequestFocus()

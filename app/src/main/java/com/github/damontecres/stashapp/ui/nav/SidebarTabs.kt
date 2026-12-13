@@ -18,6 +18,7 @@ enum class SidebarTab(
     MARKERS("MARKERS", DrawerPage.DataTypePage(DataType.MARKER)),
     IMAGES("IMAGES", DrawerPage.DataTypePage(DataType.IMAGE)),
     DISCOVER("DISCOVER", DrawerPage.DiscoverPage),
+    BANDS("BANDS", DrawerPage.BandPage),
     BROWSE("BROWSE", DrawerPage.BrowsePage),
     UTILITIES("UTILITIES", DrawerPage.UtilitiesPage),
     SETTINGS("SETTINGS", DrawerPage.SettingPage, required = true),

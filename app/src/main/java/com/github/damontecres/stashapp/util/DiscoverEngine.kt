@@ -167,7 +167,7 @@ enum class DiscoverPerformerScope(
 ) {
     ALL("All Performers"),
     MY_PERFORMERS("My Performers"),
-    FAVORITES("Favorites"),
+    FAVORITES("Favourites"),
 }
 
 enum class DiscoverStudioScope(
@@ -1142,25 +1142,7 @@ class DiscoverEngine(
                     put("variables", buildJsonObject { put("i", inputJson) })
                 }.toString()
 
-            val reqBuilder =
-                Request
-                    .Builder()
-                    .url(box.endpoint)
-                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-            if (box.apiKey.isNotBlank()) {
-                reqBuilder.header("ApiKey", box.apiKey)
-            }
-
-            val bodyString =
-                httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                    val text = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful && text.isBlank()) {
-                        throw IOException("${box.name}: HTTP ${resp.code}")
-                    }
-                    text
-                }
+            val bodyString = postStashBoxPayload(box, payload)
 
             val root =
                 runCatching { DiscoverUtils.json.parseToJsonElement(bodyString) as? JsonObject }.getOrNull()
@@ -1358,37 +1340,50 @@ class DiscoverEngine(
         genders: Set<String> = setOf("FEMALE"),
     ): List<DiscoverTrendingPerformer> =
         withContext(Dispatchers.IO) {
-            if (box.endpoint.contains("theporndb.net", ignoreCase = true)) {
-                return@withContext emptyList()
-            }
             val fetchCount = (perPage * 3).coerceAtLeast(90).coerceAtMost(100)
-            val inputJson =
-                buildJsonObject {
-                    put("page", 1)
-                    put("per_page", fetchCount)
-                    put("sort", "LAST_SCENE")
-                    put("direction", "DESC")
+            val sortCandidates =
+                if (box.endpoint.contains("theporndb.net", ignoreCase = true)) {
+                    listOf("SCENE_COUNT", "UPDATED_AT", "NAME")
+                } else {
+                    listOf("LAST_SCENE", "SCENE_COUNT", "NAME")
                 }
-            val payload =
-                buildJsonObject {
-                    put(
-                        "query",
-                        "query(\$i: PerformerQueryInput!) { queryPerformers(input: \$i) { count performers { id name gender birth_date images { url } scene_count } } }",
-                    )
-                    put("variables", buildJsonObject { put("i", inputJson) })
-                }.toString()
-
-            val bodyString = postStashBoxPayload(box, payload)
-            val root =
-                runCatching { DiscoverUtils.json.parseToJsonElement(bodyString) as? JsonObject }.getOrNull()
-                    ?: throw IOException("${box.name}: Invalid JSON response")
-            val errors = root["errors"] as? JsonArray
-            if (errors != null && errors.isNotEmpty()) {
-                val msg =
-                    errors.joinToString("; ") { el ->
-                        (el as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: el.toString()
+            var bodyString = ""
+            var lastError: String? = null
+            for (sortKey in sortCandidates) {
+                val inputJson =
+                    buildJsonObject {
+                        put("page", 1)
+                        put("per_page", fetchCount)
+                        put("sort", sortKey)
+                        put("direction", if (sortKey == "NAME") "ASC" else "DESC")
                     }
-                throw IOException("${box.name}: $msg")
+                val payload =
+                    buildJsonObject {
+                        put(
+                            "query",
+                            "query(\$i: PerformerQueryInput!) { queryPerformers(input: \$i) { count performers { id name gender birth_date images { url } scene_count } } }",
+                        )
+                        put("variables", buildJsonObject { put("i", inputJson) })
+                    }.toString()
+
+                bodyString = postStashBoxPayload(box, payload)
+                val root =
+                    runCatching { DiscoverUtils.json.parseToJsonElement(bodyString) as? JsonObject }.getOrNull()
+                        ?: throw IOException("${box.name}: Invalid JSON response")
+                val errors = root["errors"] as? JsonArray
+                if (errors != null && errors.isNotEmpty()) {
+                    val msg =
+                        errors.joinToString("; ") { el ->
+                            (el as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: el.toString()
+                        }
+                    lastError = msg
+                    continue
+                }
+                lastError = null
+                break
+            }
+            if (lastError != null) {
+                throw IOException("${box.name}: $lastError")
             }
 
             val allRows = DiscoverUtils.parsePerformersResponse(bodyString)
@@ -1682,23 +1677,42 @@ class DiscoverEngine(
         box: StashBoxConfig,
         payload: String,
     ): String {
-        val reqBuilder =
-            Request
-                .Builder()
-                .url(box.endpoint)
-                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-        if (box.apiKey.isNotBlank()) {
-            reqBuilder.header("ApiKey", box.apiKey)
-        }
-        return httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful && text.isBlank()) {
-                throw IOException("${box.name}: HTTP ${resp.code}")
+        fun executeWithAuth(useBearer: Boolean): Pair<Int, String> {
+            val reqBuilder =
+                Request
+                    .Builder()
+                    .url(box.endpoint)
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "StashAppAndroidTV")
+            if (box.apiKey.isNotBlank()) {
+                if (useBearer) {
+                    reqBuilder.header("Authorization", "Bearer ${box.apiKey}")
+                } else {
+                    reqBuilder.header("ApiKey", box.apiKey)
+                }
             }
-            text
+            return httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                resp.code to resp.body?.string().orEmpty()
+            }
         }
+
+        val (code, text) = executeWithAuth(useBearer = false)
+        if ((code == 401 || code == 403) &&
+            box.apiKey.isNotBlank() &&
+            box.endpoint.contains("theporndb.net", ignoreCase = true)
+        ) {
+            val (retryCode, retryText) = executeWithAuth(useBearer = true)
+            if (retryCode !in 200..299 && retryText.isBlank()) {
+                throw IOException("${box.name}: HTTP $retryCode")
+            }
+            return retryText
+        }
+        if (code !in 200..299 && text.isBlank()) {
+            throw IOException("${box.name}: HTTP $code")
+        }
+        return text
     }
 
     private suspend fun executeStashBoxSceneQuery(

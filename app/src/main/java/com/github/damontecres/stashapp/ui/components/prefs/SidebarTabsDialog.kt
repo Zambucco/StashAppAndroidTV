@@ -41,6 +41,9 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.BasicDialog
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
+import com.github.damontecres.stashapp.ui.drawerPageName
+
 import com.github.damontecres.stashapp.ui.nav.DrawerPage
 import com.github.damontecres.stashapp.ui.nav.SidebarTab
 import com.github.damontecres.stashapp.ui.nav.buildEditableSidebarEntries
@@ -55,8 +58,10 @@ fun SidebarTabsDialog(
     onSave: (List<String>) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    var entries by remember(savedKeys, customized) {
-        mutableStateOf(buildEditableSidebarEntries(savedKeys, customized))
+    // Discover is a stash-box adult content browser, so it cannot be added in music/events mode
+    val musicEventsMode = LocalMusicEventsMode.current
+    var entries by remember(savedKeys, customized, musicEventsMode) {
+        mutableStateOf(hideDiscoverIfNeeded(buildEditableSidebarEntries(savedKeys, customized), musicEventsMode))
     }
 
     BasicDialog(
@@ -108,7 +113,7 @@ fun SidebarTabsDialog(
             ) {
                 Button(
                     onClick = {
-                        entries = buildEditableSidebarEntries(emptyList(), false)
+                        entries = hideDiscoverIfNeeded(buildEditableSidebarEntries(emptyList(), false), musicEventsMode)
                     },
                 ) {
                     Text(text = stringResource(R.string.reset_defaults))
@@ -196,7 +201,7 @@ private fun SidebarTabEditorRow(
                 }
             }
             Text(
-                text = stringResource(id = tab.drawerPage.name),
+                text = drawerPageName(tab.drawerPage),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -237,3 +242,19 @@ private fun SidebarTabEditorRow(
         }
     }
 }
+
+/**
+ * Removes the tabs that cannot be shown for the current server's library mode:
+ * - Discover is a stash-box adult content browser, so it is hidden for a music/events library
+ * - Bands only exists for a music/events library
+ */
+private fun hideDiscoverIfNeeded(
+    entries: List<Pair<SidebarTab, Boolean>>,
+    musicEventsMode: Boolean,
+): List<Pair<SidebarTab, Boolean>> =
+    if (musicEventsMode) {
+        entries.filterNot { it.first == SidebarTab.DISCOVER }
+    } else {
+        entries.filterNot { it.first == SidebarTab.BANDS }
+    }
+

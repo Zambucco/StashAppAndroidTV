@@ -62,6 +62,8 @@ fun PlayButtons(
     onToggleFavourite: (() -> Unit)? = null,
     isWatched: Boolean = false,
     onToggleWatched: (() -> Unit)? = null,
+    previewLabel: String? = null,
+    previewOnClick: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     Row(
@@ -139,6 +141,25 @@ fun PlayButtons(
                         } else {
                             stringResource(R.string.mark_watched)
                         },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+
+        // Preview / Cover fullscreen button
+        if (previewOnClick != null) {
+            Button(
+                onClick = previewOnClick,
+                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = previewLabel ?: "Preview",
                     style = MaterialTheme.typography.titleSmall,
                 )
             }

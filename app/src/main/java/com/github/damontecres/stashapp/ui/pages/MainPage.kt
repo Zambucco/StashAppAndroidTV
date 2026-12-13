@@ -22,9 +22,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,20 +82,28 @@ import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.api.fragment.TagData
+import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.FilterAndPosition
-import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.proto.StashPreferences
 import com.github.damontecres.stashapp.proto.UpdatePreferences
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.cards.StashCard
 import com.github.damontecres.stashapp.ui.cards.ClearAllCard
 import com.github.damontecres.stashapp.ui.cards.ContinueWatchingEmptyCard
 import com.github.damontecres.stashapp.ui.cards.ViewAllCard
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
+import com.github.damontecres.stashapp.ui.components.HomeLayoutPickerDialog
+import com.github.damontecres.stashapp.ui.components.normalizeServerFrontPageRows
+import com.github.damontecres.stashapp.util.HomeLayoutCodec
+import com.github.damontecres.stashapp.util.HomeLayoutIds
+import com.github.damontecres.stashapp.util.HomeLayoutPresets
+import com.github.damontecres.stashapp.util.HomeLayoutStore
 import com.github.damontecres.stashapp.util.MutationEngine
+import com.github.damontecres.stashapp.util.SavedHomeLayout
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
@@ -103,6 +113,7 @@ import com.github.damontecres.stashapp.ui.components.RowColumn
 import com.github.damontecres.stashapp.ui.components.TitleValueText
 import com.github.damontecres.stashapp.ui.components.main.MainPageHeader
 import com.github.damontecres.stashapp.ui.components.prefs.showContinueWatchingRowOrDefault
+import com.github.damontecres.stashapp.ui.components.prefs.stashUiDefaultHomeOrDefault
 import com.github.damontecres.stashapp.ui.components.shouldScrollGridToTopOnBack
 import com.github.damontecres.stashapp.ui.isPlayKeyUp
 import com.github.damontecres.stashapp.ui.theme.SafeArea
@@ -185,6 +196,41 @@ object MainPageStartupUtils {
                 "mode" to "SCENES",
             ),
         )
+
+    fun randomForYouFrontPageItem(): Map<String, Any> =
+        mapOf(
+            "__typename" to "CustomFilter",
+            "message" to
+                mapOf(
+                    "id" to "random_for_you",
+                    "values" to mapOf("objects" to "Scenes"),
+                ),
+            "sortBy" to "random",
+            "direction" to "ASC",
+            "mode" to "SCENES",
+        )
+
+    fun resolveFrontPageContent(
+        configuredRows: List<Map<String, *>>?,
+        stashUiDefaultHome: Boolean,
+    ): List<Map<String, *>> =
+        resolveFrontPageContent(
+            configuredRows = configuredRows,
+            activeLayoutId = if (stashUiDefaultHome) HomeLayoutIds.STASH_UI else HomeLayoutIds.SERVER,
+            savedLayouts = emptyList(),
+        )
+
+    fun resolveFrontPageContent(
+        configuredRows: List<Map<String, *>>?,
+        activeLayoutId: String,
+        savedLayouts: List<SavedHomeLayout>,
+    ): List<Map<String, *>> =
+        HomeLayoutCodec.resolveLayoutRows(
+            activeLayoutId = activeLayoutId,
+            savedLayouts = savedLayouts,
+            serverRows = configuredRows,
+            defaultServerRows = defaultFrontPageContent(),
+        )
 }
 
 class MainPageViewModel : ViewModel() {
@@ -211,6 +257,7 @@ class MainPageViewModel : ViewModel() {
         server: StashServer,
         prefs: StashPreferences,
         force: Boolean = false,
+        canWriteServer: Boolean = true,
     ) {
         val sameServer = this::server.isInitialized && this.server == server
         val currentVersion = MainPageStartupUtils.frontPageVersion
@@ -239,43 +286,77 @@ class MainPageViewModel : ViewModel() {
         loadJob =
             viewModelScope.launchDefault(LoggingCoroutineExceptionHandler(server, viewModelScope)) {
                 try {
-                    if (server.serverPreferences.uiConfiguration == null) {
-                        withContext(Dispatchers.IO) {
-                            server.updateServerPrefs()
-                        }
-                    }
-                    val queryEngine = QueryEngine(server)
-                    val continueWatchingJob =
-                        async(Dispatchers.IO) {
-                            try {
-                                fetchContinueWatchingRow(context, queryEngine, prefs)
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (ex: Exception) {
-                                Log.e(TAG, "Error fetching Continue Watching row", ex)
-                                null
+                    HomeLayoutStore.selectServer(server)
+                    val preSyncLayoutId =
+                        HomeLayoutStore.resolveActiveLayoutId(
+                            prefs.interfacePreferences.stashUiDefaultHomeOrDefault,
+                        )
+                    val shouldFetchServerPrefs =
+                        server.serverPreferences.uiConfiguration == null ||
+                            force ||
+                            (reload && preSyncLayoutId == HomeLayoutIds.SERVER)
+                    if (shouldFetchServerPrefs) {
+                        if (server.serverPreferences.uiConfiguration == null) {
+                            withContext(Dispatchers.IO) {
+                                server.updateServerPrefs()
+                            }
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                runCatching { server.updateServerPrefs() }
+                                    .onFailure { ex ->
+                                        if (ex is CancellationException) throw ex
+                                        Log.w(TAG, "Failed refreshing server prefs; keeping cached uiConfiguration", ex)
+                                    }
                             }
                         }
+                    }
+                    HomeLayoutStore.syncFromServer(server, canWriteServer)
+                    val activeLayoutId =
+                        HomeLayoutStore.resolveActiveLayoutId(
+                            prefs.interfacePreferences.stashUiDefaultHomeOrDefault,
+                        )
+                    val queryEngine = QueryEngine(server)
                     val filterParser = FilterParser(server.version)
                     val configuredRows =
                         server.serverPreferences.uiConfiguration
                             ?.getCaseInsensitive("frontPageContent") as? List<Map<String, *>>
                     val frontPageContent =
-                        configuredRows
-                            ?.takeIf { it.isNotEmpty() }
-                            ?: MainPageStartupUtils.defaultFrontPageContent()
-                    Log.d(TAG, "${frontPageContent.size} front page rows")
+                        MainPageStartupUtils.resolveFrontPageContent(
+                            configuredRows = configuredRows,
+                            activeLayoutId = activeLayoutId,
+                            savedLayouts = HomeLayoutStore.savedLayouts(),
+                        )
+                    val shouldPrependClientContinueWatching =
+                        activeLayoutId == HomeLayoutIds.SERVER &&
+                            !HomeLayoutPresets.containsContinueWatchingRow(frontPageContent)
+                    val continueWatchingJob =
+                        if (shouldPrependClientContinueWatching) {
+                            async(Dispatchers.IO) {
+                                try {
+                                    fetchContinueWatchingRow(context, queryEngine, prefs)
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (ex: Exception) {
+                                    Log.e(TAG, "Error fetching Continue Watching row", ex)
+                                    null
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    Log.d(TAG, "${frontPageContent.size} front page rows (layout=$activeLayoutId)")
                     val frontPageParser =
                         FrontPageParser(
                             context,
                             queryEngine,
                             filterParser,
                             prefs.searchPreferences.maxResults,
+                            server.serverPreferences.musicEventsMode,
                         )
                     val jobs = frontPageParser.parse(frontPageContent)
 
                     // Client-only Continue Watching row goes first, ahead of the server rows
-                    val continueWatchingRow = continueWatchingJob.await()
+                    val continueWatchingRow = continueWatchingJob?.await()
                     if (continueWatchingRow != null) {
                         withContext(Dispatchers.Main) {
                             frontPageRows.add(0, continueWatchingRow)
@@ -319,8 +400,9 @@ class MainPageViewModel : ViewModel() {
         context: Context,
         server: StashServer,
         prefs: StashPreferences,
+        canWriteServer: Boolean = true,
     ) {
-        init(context, server, prefs, force = true)
+        init(context, server, prefs, force = true, canWriteServer = canWriteServer)
         updateStatistics()
     }
 
@@ -505,13 +587,13 @@ fun MainPage(
     val context = LocalContext.current
     val frontPageVersion = MainPageStartupUtils.frontPageVersion
     LaunchedEffect(server, frontPageVersion) {
-        viewModel.init(context, server, uiConfig.preferences)
+        viewModel.init(context, server, uiConfig.preferences, canWriteServer = uiConfig.readOnlyModeDisabled)
     }
     var lastHandledRefresh by remember { mutableIntStateOf(refreshTrigger) }
     LaunchedEffect(refreshTrigger) {
         if (refreshTrigger != lastHandledRefresh) {
             lastHandledRefresh = refreshTrigger
-            viewModel.refresh(context, server, uiConfig.preferences)
+            viewModel.refresh(context, server, uiConfig.preferences, canWriteServer = uiConfig.readOnlyModeDisabled)
         }
     }
 
@@ -646,40 +728,55 @@ fun HomePage(
             waitToLoad = false,
         )
     }
+    LaunchedEffect(server) {
+        HomeLayoutStore.selectServer(server)
+    }
+    val navigationManager = LocalGlobalContext.current.navigationManager
+    val layoutState by HomeLayoutStore.state.collectAsState()
+    val legacyStashUi = uiConfig.preferences.interfacePreferences.stashUiDefaultHomeOrDefault
+    val activeLayoutId = HomeLayoutCodec.resolveActiveLayoutId(layoutState, legacyStashUi)
+    val activeLayoutName =
+        HomeLayoutStore.layoutDisplayName(
+            layoutId = activeLayoutId,
+            serverLabel = stringResource(R.string.home_layout_server),
+            stashUiLabel = stringResource(R.string.home_layout_stash_ui),
+        )
+    var showLayoutPicker by remember { mutableStateOf(false) }
+
+    HomeLayoutPickerDialog(
+        show = showLayoutPicker,
+        server = server,
+        legacyStashUiDefaultHome = legacyStashUi,
+        serverFrontPageRows = normalizeServerFrontPageRows(server.serverPreferences.uiConfiguration),
+        onDismissRequest = { showLayoutPicker = false },
+        canWriteServer = uiConfig.readOnlyModeDisabled,
+        onOpenCustomise = { navigationManager.navigate(Destination.CustomiseHome) },
+    )
+
     val focusRequester = remember { FocusRequester() }
-    var focusedIndex by rememberSaveable { mutableStateOf(RowColumn(0, 0)) }
-    var focusedRow by rememberSaveable { mutableIntStateOf(0) }
+    var focusedIndex by rememberSaveable(activeLayoutId) { mutableStateOf(RowColumn(0, 0)) }
+    var focusedRow by rememberSaveable(activeLayoutId) { mutableIntStateOf(0) }
     // Stable identity of the focused row, so focus follows the row when the client-only Continue
     // Watching row is inserted/removed at the top (R2)
-    var focusedRowKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedRowKey by rememberSaveable(activeLayoutId) { mutableStateOf<String?>(null) }
     val currentRows = rows.toList()
     val rowKeys = homeRowKeys(currentRows)
     LaunchedEffect(rowKeys) {
-        val key = focusedRowKey ?: return@LaunchedEffect
-        val newRow = rowKeys.indexOf(key)
-        if (newRow >= 0 && newRow != focusedRow) {
-            focusedRow = newRow
-            focusedIndex = RowColumn(newRow, focusedIndex.column)
+        val key = focusedRowKey
+        if (key != null) {
+            val newRow = rowKeys.indexOf(key)
+            if (newRow >= 0 && newRow != focusedRow) {
+                focusedRow = newRow
+                focusedIndex = RowColumn(newRow, focusedIndex.column)
+            } else if (newRow < 0 && focusedRow >= currentRows.size) {
+                focusedRow = 0
+                focusedIndex = RowColumn(0, 0)
+            }
+        } else if (focusedRow >= currentRows.size) {
+            focusedRow = 0
+            focusedIndex = RowColumn(0, 0)
         }
     }
-    val navigationManager = LocalGlobalContext.current.navigationManager
-    // Continue Watching: Center resumes directly at the saved position
-    val continueWatchingOnClick =
-        remember(navigationManager, itemOnClick) {
-            ItemOnClicker<Any> { item, filterAndPosition ->
-                if (item is SlimSceneData) {
-                    navigationManager.navigate(
-                        Destination.Playback(
-                            item.id,
-                            ContinueWatching.resumePositionMs(item),
-                            PlaybackMode.Choose,
-                        ),
-                    )
-                } else {
-                    itemOnClick.onClick(item, filterAndPosition)
-                }
-            }
-        }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val jumpToTop = {
@@ -691,6 +788,17 @@ fun HomePage(
                 withFrameNanos { }
                 if (focusRequester.tryRequestFocus()) return@launch
             }
+        }
+    }
+
+    var lastLayoutId by rememberSaveable { mutableStateOf(activeLayoutId) }
+    LaunchedEffect(activeLayoutId) {
+        if (lastLayoutId != activeLayoutId) {
+            lastLayoutId = activeLayoutId
+            focusedRow = 0
+            focusedIndex = RowColumn(0, 0)
+            focusedRowKey = null
+            listState.scrollToItem(0)
         }
     }
 
@@ -783,11 +891,14 @@ fun HomePage(
                             focusedRow = index
                             focusedRowKey = rowKeys.getOrNull(index)
                         },
-                        rowFocusRequester = if (index == focusedIndex.row) focusRequester else null,
+                        rowFocusRequester =
+                            if (index == focusedIndex.row.coerceIn(0, (currentRows.size - 1).coerceAtLeast(0))) {
+                                focusRequester
+                            } else {
+                                null
+                            },
                         modifier = Modifier,
                         compactRows = compactHomeRows,
-                        rowItemOnClick =
-                            if (ContinueWatching.isContinueWatchingRow(row)) continueWatchingOnClick else null,
                         continueWatchingClearProgress = continueWatchingClearProgress,
                         onClearAll =
                             if (clearContinueWatching != null && ContinueWatching.isContinueWatchingRow(row)) {
@@ -810,12 +921,23 @@ fun HomePage(
                                 .padding(top = 24.dp),
                     )
                 }
-                if (uiConfig.readOnlyModeDisabled) {
-                    item(key = "customise_home") {
-                        val navigationManager = LocalGlobalContext.current.navigationManager
+                item(key = "home_layout_actions") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(top = 16.dp, start = 16.dp),
+                    ) {
+                        Button(
+                            onClick = { showLayoutPicker = true },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = null,
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(text = "${stringResource(R.string.home_layout_switch)}: $activeLayoutName")
+                        }
                         Button(
                             onClick = { navigationManager.navigate(Destination.CustomiseHome) },
-                            modifier = Modifier.padding(top = 16.dp, start = 16.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
@@ -1176,13 +1298,14 @@ fun ServerStatsRow(
     serverStats: StatisticsQuery.Stats?,
     modifier: Modifier = Modifier,
 ) {
+    val musicEventsMode = LocalMusicEventsMode.current
     serverStats?.let { stats ->
         Row(
             modifier = modifier,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             TitleValueText(
-                stringResource(R.string.stashapp_scenes),
+                stringResource(DataType.SCENE.pluralNameRes(musicEventsMode)),
                 formatNumber(stats.scene_count, server.serverPreferences.abbreviateCounters),
             )
             TitleValueText(
@@ -1208,10 +1331,13 @@ fun ServerStatsRow(
                     .seconds
                     .toString(),
             )
-            TitleValueText(
-                stringResource(R.string.stashapp_stats_total_o_count),
-                formatNumber(stats.total_o_count, server.serverPreferences.abbreviateCounters),
-            )
+            if (!musicEventsMode) {
+                // The O counter is an adult-only statistic, so it is not shown for a music/events library
+                TitleValueText(
+                    stringResource(R.string.stashapp_stats_total_o_count),
+                    formatNumber(stats.total_o_count, server.serverPreferences.abbreviateCounters),
+                )
+            }
         }
     }
 }

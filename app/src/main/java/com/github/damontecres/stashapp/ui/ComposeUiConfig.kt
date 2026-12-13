@@ -21,8 +21,13 @@ data class ComposeUiConfig(
     val sfwMode: Boolean,
     val persistVideoFilters: Boolean = true,
     val cardSettings: CardUiSettings,
+    /** Present this server's library as a music/events library. See [ServerPreferences.musicEventsMode] */
+    val musicEventsMode: Boolean = false,
 ) {
     val readOnlyModeDisabled = !readOnlyModeEnabled
+
+    /** Whether adult-only UI (O counters, body measurements, etc) must not be shown */
+    val hideAdultContent: Boolean get() = sfwMode || musicEventsMode
 
     companion object {
         fun fromStashServer(
@@ -48,6 +53,7 @@ data class ComposeUiConfig(
                 readOnlyModeEnabled = preferences.pinPreferences.readOnlyPin.isNotNullOrBlank(),
                 persistVideoFilters = preferences.playbackPreferences.saveVideoFilters,
                 sfwMode = server.serverPreferences.sfwMode,
+                musicEventsMode = server.serverPreferences.musicEventsMode,
             )
     }
 }

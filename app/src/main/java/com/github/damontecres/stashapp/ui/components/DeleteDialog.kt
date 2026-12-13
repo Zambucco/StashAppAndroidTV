@@ -39,6 +39,8 @@ import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.PreviewTvSpec
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.dataTypeName
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 
 @Composable
@@ -84,7 +86,7 @@ fun DeleteDialog(
                         tint = Color.Red,
                     )
                     Text(
-                        text = stringResource(R.string.stashapp_actions_delete_entity, stringResource(dataType.stringId)) + ": $name",
+                        text = stringResource(R.string.stashapp_actions_delete_entity, dataTypeName(dataType)) + ": $name",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier,
@@ -98,8 +100,8 @@ fun DeleteDialog(
                             .format(
                                 mapOf(
                                     "count" to 1,
-                                    "singularEntity" to stringResource(dataType.stringId),
-                                    "pluralEntity" to stringResource(dataType.pluralStringId),
+                                    "singularEntity" to dataTypeName(dataType),
+                                    "pluralEntity" to dataTypePluralName(dataType),
                                 ),
                             )
                     } else {

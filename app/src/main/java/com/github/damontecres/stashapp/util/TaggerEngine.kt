@@ -2,8 +2,12 @@ package com.github.damontecres.stashapp.util
 
 import android.util.Log
 import com.apollographql.apollo.api.Optional
+import com.github.damontecres.stashapp.api.FindBatchScenesQuery
+import com.github.damontecres.stashapp.api.GetSceneQuery
 import com.github.damontecres.stashapp.api.PerformerStashIdsQuery
 import com.github.damontecres.stashapp.api.SceneStashIdsQuery
+import com.github.damontecres.stashapp.api.ScrapeMultiScenesQuery
+import com.github.damontecres.stashapp.api.ScrapeSceneURLQuery
 import com.github.damontecres.stashapp.api.ScrapeSinglePerformerQuery
 import com.github.damontecres.stashapp.api.ScrapeSingleSceneQuery
 import com.github.damontecres.stashapp.api.TaggerSourcesQuery
@@ -13,10 +17,15 @@ import com.github.damontecres.stashapp.api.type.CircumcisedEnum
 import com.github.damontecres.stashapp.api.type.CriterionModifier
 import com.github.damontecres.stashapp.api.type.FindFilterType
 import com.github.damontecres.stashapp.api.type.GenderEnum
+import com.github.damontecres.stashapp.api.type.IdentifyMetadataInput
+import com.github.damontecres.stashapp.api.type.IdentifyMetadataOptionsInput
+import com.github.damontecres.stashapp.api.type.IdentifySourceInput
 import com.github.damontecres.stashapp.api.type.PerformerCreateInput
 import com.github.damontecres.stashapp.api.type.PerformerUpdateInput
+import com.github.damontecres.stashapp.api.type.SceneFilterType
 import com.github.damontecres.stashapp.api.type.SceneUpdateInput
 import com.github.damontecres.stashapp.api.type.ScrapeContentType
+import com.github.damontecres.stashapp.api.type.ScrapeMultiScenesInput
 import com.github.damontecres.stashapp.api.type.ScrapeSinglePerformerInput
 import com.github.damontecres.stashapp.api.type.ScrapeSingleSceneInput
 import com.github.damontecres.stashapp.api.type.ScrapeType
@@ -54,7 +63,50 @@ data class TaggerSource(
         } else {
             ScraperSourceInput(scraper_id = Optional.present(scraperId!!))
         }
+
+    fun toIdentifySourceInput(options: IdentifyMetadataOptionsInput? = null): IdentifySourceInput =
+        IdentifySourceInput(
+            source = toScraperSourceInput(),
+            options = Optional.presentIfNotNull(options),
+        )
 }
+
+data class BatchSceneItem(
+    val id: String,
+    val title: String?,
+    val basename: String?,
+    val screenshot: String?,
+    val organized: Boolean,
+) {
+    val displayTitle: String
+        get() = title?.takeIf { it.isNotBlank() } ?: basename?.takeIf { it.isNotBlank() } ?: "Scene #$id"
+}
+
+data class BatchIdentifyOptions(
+    val setOrganized: Boolean = true,
+    val setCoverImage: Boolean = true,
+    val skipMultipleMatches: Boolean = true,
+    val skipSingleNamePerformers: Boolean = true,
+)
+
+data class SceneScrapeContext(
+    val title: String? = null,
+    val code: String? = null,
+    val urls: List<String> = emptyList(),
+    val date: String? = null,
+    val details: String? = null,
+    val director: String? = null,
+)
+
+fun FullSceneData.toScrapeContext(): SceneScrapeContext =
+    SceneScrapeContext(
+        title = titleOrFilename?.takeIf { it.isNotBlank() },
+        code = code?.takeIf { it.isNotBlank() },
+        urls = urls,
+        date = date?.takeIf { it.isNotBlank() },
+        details = details?.takeIf { it.isNotBlank() },
+        director = director?.takeIf { it.isNotBlank() },
+    )
 
 data class SceneApplyOptions(
     val applyTitle: Boolean = true,
@@ -69,7 +121,7 @@ data class SceneApplyOptions(
     val applyUrls: Boolean = true,
     val applyStashId: Boolean = true,
     val createMissing: Boolean = true,
-    val markOrganized: Boolean = false,
+    val markOrganized: Boolean = true,
 )
 
 data class PerformerApplyOptions(
@@ -106,8 +158,12 @@ object TaggerUtils {
             }
         }.lowercase()
 
-    fun sortSceneSources(sources: List<TaggerSource>): List<TaggerSource> =
-        sources.sortedWith(
+    fun sortSceneSources(
+        sources: List<TaggerSource>,
+        musicEventsMode: Boolean = false,
+    ): List<TaggerSource> {
+        if (musicEventsMode) return sortMusicSources(sources)
+        return sources.sortedWith(
             compareBy<TaggerSource> { source ->
                 val text = source.haystack()
                 when {
@@ -119,9 +175,14 @@ object TaggerUtils {
                 }
             }.thenByDescending { it.isStashBox }.thenBy { it.name.lowercase() },
         )
+    }
 
-    fun sortPerformerSources(sources: List<TaggerSource>): List<TaggerSource> =
-        sources.sortedWith(
+    fun sortPerformerSources(
+        sources: List<TaggerSource>,
+        musicEventsMode: Boolean = false,
+    ): List<TaggerSource> {
+        if (musicEventsMode) return sortMusicSources(sources)
+        return sources.sortedWith(
             compareBy<TaggerSource> { source ->
                 val text = source.haystack()
                 when {
@@ -134,6 +195,54 @@ object TaggerUtils {
                 }
             }.thenByDescending { it.isStashBox }.thenBy { it.name.lowercase() },
         )
+    }
+
+    private val ADULT_SOURCE_KEYWORDS =
+        listOf(
+            "stashdb",
+            "porndb",
+            "tpdb",
+            "javstash",
+            "javlibrary",
+            "javbus",
+            "r18",
+            "thenude",
+            "the nude",
+            "iafd",
+            "babepedia",
+            "freeones",
+            "indexxx",
+            "adult",
+            "nsfw",
+            "xxx",
+        )
+
+    private fun isAdultSource(source: TaggerSource): Boolean {
+        val text = source.haystack()
+        return ADULT_SOURCE_KEYWORDS.any { it in text } || Regex("""\bjav\b""").containsMatchIn(text)
+    }
+
+    private fun sortMusicSources(sources: List<TaggerSource>): List<TaggerSource> =
+        sources
+            .filterNot(::isAdultSource)
+            .sortedWith(
+                compareBy<TaggerSource> { source ->
+                    val text = source.haystack()
+                    when {
+                        "musicbrainz" in text -> 0
+                        "setlist" in text -> 1
+                        "discogs" in text -> 2
+                        "bandcamp" in text -> 3
+                        "lastfm" in text || "last.fm" in text -> 4
+                        "spotify" in text -> 5
+                        "allmusic" in text -> 6
+                        "tmdb" in text -> 7
+                        "wikipedia" in text -> 8
+                        "youtube" in text || "ytdlp" in text || "yt-dlp" in text -> 9
+                        else -> 10
+                    }
+                }.thenBy { it.name.lowercase() },
+            )
 
     fun parseGender(raw: String?): GenderEnum? =
         when (raw?.trim()?.uppercase()?.replace('-', '_')?.replace(' ', '_')) {
@@ -391,16 +500,62 @@ object TaggerUtils {
         match: ScrapeSingleSceneQuery.ScrapeSingleScene,
     ): Boolean {
         if (source.isStashBox) return false
-        if (!source.supportsName && !source.supportsFragment) return false
+        if (!source.supportsFragment && !source.supportsUrl) return false
         val hasHandle = !match.urls.isNullOrEmpty() || !match.remote_site_id.isNullOrBlank()
         if (!hasHandle) return false
         val hasRichData =
             match.studio != null ||
                 !match.performers.isNullOrEmpty() ||
                 !match.tags.isNullOrEmpty() ||
-                !match.details.isNullOrBlank() ||
-                !match.date.isNullOrBlank()
+                !match.details.isNullOrBlank()
         return !hasRichData
+    }
+
+    private val SCENE_EXT_REGEX = Regex("""\.(mp4|mkv|avi|wmv|mov|m4v|ts|webm|flv|iso)$""", RegexOption.IGNORE_CASE)
+    private val SCENE_NOISE_REGEX =
+        Regex("""\b(2160p|1080p|720p|480p|4k|x264|x265|h264|h265|hevc|web-dl|webrip|bluray|uncensored)\b""", RegexOption.IGNORE_CASE)
+    private val JAV_CODE_REGEX = Regex("""(?:^|[^A-Za-z0-9])([A-Za-z]{2,10}-\d{2,6})(?:$|[^A-Za-z0-9])""")
+
+    fun extractSceneCode(raw: String?): String? {
+        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val noExt = SCENE_EXT_REGEX.replace(text, "")
+        return JAV_CODE_REGEX.find(noExt)?.groupValues?.getOrNull(1)?.uppercase()
+    }
+
+    fun cleanSceneSearchQuery(raw: String?): String? {
+        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val noExt = SCENE_EXT_REGEX.replace(text, "")
+        val noNoise = SCENE_NOISE_REGEX.replace(noExt, " ")
+        val normalized =
+            noNoise
+                .replace('.', ' ')
+                .replace('_', ' ')
+                .replace(WHITESPACE_REGEX, " ")
+                .trim()
+        return normalized.takeIf { it.isNotEmpty() } ?: text
+    }
+
+    fun buildSceneFragmentInput(
+        context: SceneScrapeContext?,
+        fallbackQuery: String?,
+        musicEventsMode: Boolean = false,
+    ): ScrapedSceneInput {
+        val cleanTitle =
+            context?.title?.nonBlankOrNull()?.let { cleanSceneSearchQuery(it) }
+                ?: cleanSceneSearchQuery(fallbackQuery)
+        val extractedCode =
+            context?.code?.nonBlankOrNull()
+                ?: if (musicEventsMode) null else extractSceneCode(context?.title) ?: extractSceneCode(fallbackQuery)
+        val cleanUrls = context?.urls?.mapNotNull { it.nonBlankOrNull() }?.takeIf { it.isNotEmpty() }
+        return ScrapedSceneInput(
+            title = Optional.presentIfNotNull(cleanTitle),
+            code = Optional.presentIfNotNull(extractedCode),
+            details = Optional.presentIfNotNull(context?.details.nonBlankOrNull()),
+            director = Optional.presentIfNotNull(context?.director.nonBlankOrNull()),
+            url = Optional.presentIfNotNull(cleanUrls?.firstOrNull()),
+            urls = Optional.presentIfNotNull(cleanUrls),
+            date = Optional.presentIfNotNull(context?.date.nonBlankOrNull()),
+        )
     }
 
     fun formatScrapeError(
@@ -436,7 +591,7 @@ class TaggerEngine(
     private val queryEngine = QueryEngine(server)
     private val mutationEngine = MutationEngine(server)
 
-    suspend fun listSceneSources(): List<TaggerSource> {
+    suspend fun listSceneSources(musicEventsMode: Boolean = false): List<TaggerSource> {
         val data = queryEngine.executeQuery(TaggerSourcesQuery(listOf(ScrapeContentType.SCENE))).data
         val sources = mutableListOf<TaggerSource>()
         data?.configuration?.general?.stashBoxes?.forEach { box ->
@@ -451,7 +606,7 @@ class TaggerEngine(
         }
         data?.listScrapers?.forEach { scraper ->
             val supported = scraper.scene?.supported_scrapes.orEmpty()
-            if (ScrapeType.FRAGMENT in supported || ScrapeType.NAME in supported) {
+            if (supported.isNotEmpty()) {
                 sources +=
                     TaggerSource(
                         id = "scraper:${scraper.id}",
@@ -463,10 +618,10 @@ class TaggerEngine(
                     )
             }
         }
-        return TaggerUtils.sortSceneSources(sources)
+        return TaggerUtils.sortSceneSources(sources, musicEventsMode = musicEventsMode)
     }
 
-    suspend fun listPerformerSources(): List<TaggerSource> {
+    suspend fun listPerformerSources(musicEventsMode: Boolean = false): List<TaggerSource> {
         val data = queryEngine.executeQuery(TaggerSourcesQuery(listOf(ScrapeContentType.PERFORMER))).data
         val sources = mutableListOf<TaggerSource>()
         data?.configuration?.general?.stashBoxes?.forEach { box ->
@@ -493,7 +648,7 @@ class TaggerEngine(
                     )
             }
         }
-        return TaggerUtils.sortPerformerSources(sources)
+        return TaggerUtils.sortPerformerSources(sources, musicEventsMode = musicEventsMode)
     }
 
     suspend fun scrapeScene(
@@ -501,24 +656,74 @@ class TaggerEngine(
         sceneId: String,
         fallbackQuery: String?,
         explicitQuery: String? = null,
+        sceneContext: SceneScrapeContext? = null,
+        musicEventsMode: Boolean = false,
     ): List<ScrapeSingleSceneQuery.ScrapeSingleScene> {
         val sourceInput = source.toScraperSourceInput()
         if (!explicitQuery.isNullOrBlank()) {
-            check(source.isStashBox || source.supportsName) {
-                "${source.name} does not support Search by Name"
+            val trimmed = explicitQuery.trim()
+            if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+                if (source.supportsUrl) {
+                    scrapeSceneByUrl(trimmed)?.let { return listOf(it) }
+                }
+                if (source.supportsFragment) {
+                    return queryEngine
+                        .executeQuery(
+                            ScrapeSingleSceneQuery(
+                                source = sourceInput,
+                                input =
+                                    ScrapeSingleSceneInput(
+                                        scene_input =
+                                            Optional.present(
+                                                ScrapedSceneInput(
+                                                    url = Optional.present(trimmed),
+                                                    urls = Optional.present(listOf(trimmed)),
+                                                ),
+                                            ),
+                                    ),
+                            ),
+                        ).data
+                        ?.scrapeSingleScene
+                        .orEmpty()
+                }
             }
-            return queryEngine
-                .executeQuery(
-                    ScrapeSingleSceneQuery(
-                        source = sourceInput,
-                        input = ScrapeSingleSceneInput(query = Optional.present(explicitQuery.trim())),
-                    ),
-                ).data
-                ?.scrapeSingleScene
-                .orEmpty()
+            if (source.isStashBox || source.supportsName) {
+                return queryEngine
+                    .executeQuery(
+                        ScrapeSingleSceneQuery(
+                            source = sourceInput,
+                            input = ScrapeSingleSceneInput(query = Optional.present(trimmed)),
+                        ),
+                    ).data
+                    ?.scrapeSingleScene
+                    .orEmpty()
+            }
+            if (source.supportsFragment) {
+                val extractedCode = if (musicEventsMode) null else TaggerUtils.extractSceneCode(trimmed)
+                return queryEngine
+                    .executeQuery(
+                        ScrapeSingleSceneQuery(
+                            source = sourceInput,
+                            input =
+                                ScrapeSingleSceneInput(
+                                    scene_input =
+                                        Optional.present(
+                                            ScrapedSceneInput(
+                                                title = Optional.present(trimmed),
+                                                code = Optional.present(extractedCode ?: trimmed),
+                                            ),
+                                        ),
+                                ),
+                        ),
+                    ).data
+                    ?.scrapeSingleScene
+                    .orEmpty()
+            }
+            error("${source.name} does not support Search by Name")
         }
+
         var firstError: Throwable? = null
-        if (source.isStashBox || source.supportsFragment) {
+        if (source.isStashBox) {
             val fragmentResults =
                 runCatching {
                     queryEngine
@@ -537,21 +742,259 @@ class TaggerEngine(
             if (!fragmentResults.isNullOrEmpty()) {
                 return fragmentResults
             }
+            val cleaned = TaggerUtils.cleanSceneSearchQuery(fallbackQuery)
+            if (!cleaned.isNullOrBlank() && source.supportsName) {
+                return queryEngine
+                    .executeQuery(
+                        ScrapeSingleSceneQuery(
+                            source = sourceInput,
+                            input = ScrapeSingleSceneInput(query = Optional.present(cleaned)),
+                        ),
+                    ).data
+                    ?.scrapeSingleScene
+                    .orEmpty()
+            }
+            firstError?.let { throw it }
+            return emptyList()
         }
-        if (!fallbackQuery.isNullOrBlank() && (source.isStashBox || source.supportsName)) {
-            return queryEngine
-                .executeQuery(
-                    ScrapeSingleSceneQuery(
-                        source = sourceInput,
-                        input = ScrapeSingleSceneInput(query = Optional.present(fallbackQuery.trim())),
-                    ),
-                ).data
-                ?.scrapeSingleScene
-                .orEmpty()
+
+        // Community/local scrapers (JavLibrary, Babepedia, IAFD, Freeones, etc.):
+        // 1. Try URL scrape if scene already has URLs and scraper supports URL
+        if (source.supportsUrl && !sceneContext?.urls.isNullOrEmpty()) {
+            for (url in sceneContext!!.urls) {
+                val urlMatch =
+                    runCatching { scrapeSceneByUrl(url) }
+                        .onFailure { err ->
+                            if (firstError == null) firstError = err
+                            Log.w(TAG, "Scene URL scrape failed for ${source.name}", err)
+                        }.getOrNull()
+                if (urlMatch != null) {
+                    return listOf(urlMatch)
+                }
+            }
         }
+
+        // 2. Try FRAGMENT scrape using scene_input (not scene_id fingerprint lookup)
+        if (source.supportsFragment) {
+            val fragmentInput = TaggerUtils.buildSceneFragmentInput(sceneContext, fallbackQuery, musicEventsMode = musicEventsMode)
+            val fragmentResults =
+                runCatching {
+                    queryEngine
+                        .executeQuery(
+                            ScrapeSingleSceneQuery(
+                                source = sourceInput,
+                                input = ScrapeSingleSceneInput(scene_input = Optional.present(fragmentInput)),
+                            ),
+                        ).data
+                        ?.scrapeSingleScene
+                        .orEmpty()
+                }.onFailure { err ->
+                    if (firstError == null) firstError = err
+                    Log.w(TAG, "Scene fragment input scrape failed for ${source.name}", err)
+                }.getOrNull()
+            if (!fragmentResults.isNullOrEmpty()) {
+                return fragmentResults
+            }
+        }
+
+        // 3. Try NAME scrape with extracted code first (adult mode only), then cleaned title/filename
+        if (source.supportsName) {
+            val codeCandidate =
+                sceneContext?.code?.takeIf { it.isNotBlank() }
+                    ?: if (musicEventsMode) {
+                        null
+                    } else {
+                        TaggerUtils.extractSceneCode(sceneContext?.title)
+                            ?: TaggerUtils.extractSceneCode(fallbackQuery)
+                    }
+            val cleanCandidate = TaggerUtils.cleanSceneSearchQuery(fallbackQuery)
+            val queries = listOfNotNull(codeCandidate, cleanCandidate).distinct()
+            for (q in queries) {
+                val nameResults =
+                    runCatching {
+                        queryEngine
+                            .executeQuery(
+                                ScrapeSingleSceneQuery(
+                                    source = sourceInput,
+                                    input = ScrapeSingleSceneInput(query = Optional.present(q)),
+                                ),
+                            ).data
+                            ?.scrapeSingleScene
+                            .orEmpty()
+                    }.onFailure { err ->
+                        if (firstError == null) firstError = err
+                        Log.w(TAG, "Scene name scrape failed for ${source.name} query=$q", err)
+                    }.getOrNull()
+                if (!nameResults.isNullOrEmpty()) {
+                    return nameResults
+                }
+            }
+        }
+
         firstError?.let { throw it }
         return emptyList()
     }
+
+    private suspend fun scrapeSceneByUrl(url: String): ScrapeSingleSceneQuery.ScrapeSingleScene? =
+        queryEngine
+            .executeQuery(ScrapeSceneURLQuery(url = url))
+            .data
+            ?.scrapeSceneURL
+            ?.toSingleScene()
+
+    suspend fun fetchBatchScenes(
+        sceneFilter: SceneFilterType?,
+        maxCount: Int = 500,
+        onProgress: ((fetched: Int, total: Int) -> Unit)? = null,
+    ): Pair<Int, List<BatchSceneItem>> {
+        val collected = mutableListOf<BatchSceneItem>()
+        var page = 1
+        val pageSize = 100
+        var totalCount = 0
+        while (collected.size < maxCount) {
+            val response =
+                queryEngine.executeQuery(
+                    FindBatchScenesQuery(
+                        filter =
+                            FindFilterType(
+                                page = Optional.present(page),
+                                per_page = Optional.present(pageSize),
+                            ),
+                        scene_filter = sceneFilter,
+                    ),
+                )
+            val result = response.data?.findScenes ?: break
+            totalCount = result.count
+            val batch =
+                result.scenes.map { scene ->
+                    BatchSceneItem(
+                        id = scene.id,
+                        title = scene.title,
+                        basename = scene.files.firstOrNull()?.basename,
+                        screenshot = scene.paths.screenshot,
+                        organized = scene.organized,
+                    )
+                }
+            if (batch.isEmpty()) break
+            val remaining = maxCount - collected.size
+            collected += if (batch.size > remaining) batch.take(remaining) else batch
+            onProgress?.invoke(collected.size, totalCount)
+            if (collected.size >= totalCount || batch.size < pageSize) break
+            page += 1
+        }
+        return totalCount to collected
+    }
+
+    suspend fun scrapeMultiScenes(
+        source: TaggerSource,
+        sceneIds: List<String>,
+        chunkSize: Int = 20,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
+    ): List<List<ScrapeSingleSceneQuery.ScrapeSingleScene>> {
+        if (sceneIds.isEmpty()) return emptyList()
+        val sourceInput = source.toScraperSourceInput()
+        val allResults = mutableListOf<List<ScrapeSingleSceneQuery.ScrapeSingleScene>>()
+        var processed = 0
+        for (chunk in sceneIds.chunked(chunkSize.coerceAtLeast(1))) {
+            val response =
+                queryEngine.executeQuery(
+                    ScrapeMultiScenesQuery(
+                        source = sourceInput,
+                        input = ScrapeMultiScenesInput(scene_ids = Optional.present(chunk)),
+                    ),
+                )
+            val chunkResults = response.data?.scrapeMultiScenes.orEmpty()
+            for (i in chunk.indices) {
+                val matches = chunkResults.getOrNull(i).orEmpty().map { it.toSingleScene() }
+                allResults.add(matches)
+            }
+            processed += chunk.size
+            onProgress?.invoke(processed, sceneIds.size)
+        }
+        return allResults
+    }
+
+    suspend fun loadFullScene(sceneId: String): FullSceneData? =
+        queryEngine.executeQuery(GetSceneQuery(sceneId)).data?.findScene?.fullSceneData
+
+    suspend fun startMetadataIdentify(
+        sources: List<TaggerSource>,
+        sceneIds: List<String>?,
+        options: BatchIdentifyOptions,
+    ): String {
+        val identifyOptions =
+            IdentifyMetadataOptionsInput(
+                setOrganized = Optional.present(options.setOrganized),
+                setCoverImage = Optional.present(options.setCoverImage),
+                skipMultipleMatches = Optional.present(options.skipMultipleMatches),
+                skipSingleNamePerformers = Optional.present(options.skipSingleNamePerformers),
+            )
+        val input =
+            IdentifyMetadataInput(
+                sources = sources.map { it.toIdentifySourceInput() },
+                options = Optional.present(identifyOptions),
+                sceneIDs = Optional.presentIfNotNull(sceneIds?.takeIf { it.isNotEmpty() }),
+            )
+        return mutationEngine.startMetadataIdentify(input)
+    }
+
+    private fun ScrapeMultiScenesQuery.ScrapeMultiScene.toSingleScene(): ScrapeSingleSceneQuery.ScrapeSingleScene =
+        ScrapeSingleSceneQuery.ScrapeSingleScene(
+            title = title,
+            code = code,
+            details = details,
+            director = director,
+            urls = urls,
+            date = date,
+            image = image,
+            remote_site_id = remote_site_id,
+            duration = duration,
+            studio =
+                studio?.let { s ->
+                    ScrapeSingleSceneQuery.Studio(
+                        stored_id = s.stored_id,
+                        name = s.name,
+                        urls = s.urls,
+                        image = s.image,
+                        details = s.details,
+                        remote_site_id = s.remote_site_id,
+                    )
+                },
+            tags =
+                tags?.map { t ->
+                    ScrapeSingleSceneQuery.Tag(
+                        stored_id = t.stored_id,
+                        name = t.name,
+                    )
+                },
+            performers =
+                performers?.map { p ->
+                    ScrapeSingleSceneQuery.Performer(
+                        stored_id = p.stored_id,
+                        name = p.name,
+                        disambiguation = p.disambiguation,
+                        gender = p.gender,
+                        birthdate = p.birthdate,
+                        country = p.country,
+                        ethnicity = p.ethnicity,
+                        eye_color = p.eye_color,
+                        hair_color = p.hair_color,
+                        height = p.height,
+                        weight = p.weight,
+                        measurements = p.measurements,
+                        fake_tits = p.fake_tits,
+                        tattoos = p.tattoos,
+                        piercings = p.piercings,
+                        career_start = p.career_start,
+                        career_end = p.career_end,
+                        aliases = p.aliases,
+                        urls = p.urls,
+                        images = p.images,
+                        details = p.details,
+                        remote_site_id = p.remote_site_id,
+                    )
+                },
+        )
 
     suspend fun scrapePerformer(
         source: TaggerSource,
@@ -691,23 +1134,96 @@ class TaggerEngine(
     suspend fun hydrateSceneMatch(
         source: TaggerSource,
         match: ScrapeSingleSceneQuery.ScrapeSingleScene,
-    ): ScrapeSingleSceneQuery.ScrapeSingleScene? =
-        runCatching {
-            queryEngine
-                .executeQuery(
-                    ScrapeSingleSceneQuery(
-                        source = source.toScraperSourceInput(),
-                        input =
-                            ScrapeSingleSceneInput(
-                                scene_input = Optional.present(TaggerUtils.buildSceneHydrationInput(match)),
+    ): ScrapeSingleSceneQuery.ScrapeSingleScene? {
+        if (source.supportsFragment) {
+            val fragmentHydrated =
+                runCatching {
+                    queryEngine
+                        .executeQuery(
+                            ScrapeSingleSceneQuery(
+                                source = source.toScraperSourceInput(),
+                                input =
+                                    ScrapeSingleSceneInput(
+                                        scene_input = Optional.present(TaggerUtils.buildSceneHydrationInput(match)),
+                                    ),
                             ),
-                    ),
-                ).data
-                ?.scrapeSingleScene
-                ?.firstOrNull()
-        }.onFailure { err ->
-            Log.w(TAG, "Failed hydrating scene match from ${source.name}", err)
-        }.getOrNull()
+                        ).data
+                        ?.scrapeSingleScene
+                        ?.firstOrNull()
+                }.onFailure { err ->
+                    Log.w(TAG, "Failed fragment-hydrating scene match from ${source.name}", err)
+                }.getOrNull()
+            if (fragmentHydrated != null) {
+                return fragmentHydrated
+            }
+        }
+        val firstUrl = match.urls?.firstOrNull { it.isNotBlank() }
+        if (source.supportsUrl && firstUrl != null) {
+            return runCatching { scrapeSceneByUrl(firstUrl) }
+                .onFailure { err ->
+                    Log.w(TAG, "Failed URL-hydrating scene match from ${source.name}", err)
+                }.getOrNull()
+        }
+        return null
+    }
+
+    private fun ScrapeSceneURLQuery.ScrapeSceneURL.toSingleScene(): ScrapeSingleSceneQuery.ScrapeSingleScene =
+        ScrapeSingleSceneQuery.ScrapeSingleScene(
+            title = title,
+            code = code,
+            details = details,
+            director = director,
+            urls = urls,
+            date = date,
+            image = image,
+            remote_site_id = remote_site_id,
+            duration = duration,
+            studio =
+                studio?.let { s ->
+                    ScrapeSingleSceneQuery.Studio(
+                        stored_id = s.stored_id,
+                        name = s.name,
+                        urls = s.urls,
+                        image = s.image,
+                        details = s.details,
+                        remote_site_id = s.remote_site_id,
+                    )
+                },
+            tags =
+                tags?.map { t ->
+                    ScrapeSingleSceneQuery.Tag(
+                        stored_id = t.stored_id,
+                        name = t.name,
+                    )
+                },
+            performers =
+                performers?.map { p ->
+                    ScrapeSingleSceneQuery.Performer(
+                        stored_id = p.stored_id,
+                        name = p.name,
+                        disambiguation = p.disambiguation,
+                        gender = p.gender,
+                        birthdate = p.birthdate,
+                        country = p.country,
+                        ethnicity = p.ethnicity,
+                        eye_color = p.eye_color,
+                        hair_color = p.hair_color,
+                        height = p.height,
+                        weight = p.weight,
+                        measurements = p.measurements,
+                        fake_tits = p.fake_tits,
+                        tattoos = p.tattoos,
+                        piercings = p.piercings,
+                        career_start = p.career_start,
+                        career_end = p.career_end,
+                        aliases = p.aliases,
+                        urls = p.urls,
+                        images = p.images,
+                        details = p.details,
+                        remote_site_id = p.remote_site_id,
+                    )
+                },
+        )
 
     private suspend fun findOrCreateStudio(
         scrapedStudio: ScrapeSingleSceneQuery.Studio,

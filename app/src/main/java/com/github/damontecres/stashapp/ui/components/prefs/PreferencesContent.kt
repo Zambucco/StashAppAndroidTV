@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -92,6 +93,8 @@ import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.BasicDialog
+import com.github.damontecres.stashapp.ui.components.HomeLayoutPickerDialog
+import com.github.damontecres.stashapp.ui.components.normalizeServerFrontPageRows
 import com.github.damontecres.stashapp.ui.components.playback.ExternalPlayerSettingsDialog
 import com.github.damontecres.stashapp.ui.components.screensaver.ChooseScreensaverFilterDialog
 import com.github.damontecres.stashapp.ui.components.screensaver.ScreensaverFilterPresets
@@ -103,6 +106,8 @@ import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
 import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
+import com.github.damontecres.stashapp.util.HomeLayoutCodec
+import com.github.damontecres.stashapp.util.HomeLayoutStore
 import com.github.damontecres.stashapp.util.Release
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
@@ -178,8 +183,10 @@ val uiPreferences =
                 StashPreference.ShowCardRating,
                 StashPreference.ShowInteractiveHeatmaps,
                 StashPreference.ShowContinueWatchingRow,
+                StashPreference.HomeLayout,
                 StashPreference.PageRemoteButtons,
                 StashPreference.PlayCardAudio,
+                StashPreference.PlaySceneDetailsPreview,
             ),
         ),
         PreferenceGroup(
@@ -343,6 +350,7 @@ fun PreferencesContent(
     val totalSettingsCount = remember { settingsCategories.sumOf { it.settingCount } }
 
     LaunchedEffect(server) {
+        HomeLayoutStore.selectServer(server)
         viewModel.init(context, server)
     }
     LaunchedEffect(selectedCategoryId) {
@@ -368,6 +376,19 @@ fun PreferencesContent(
     var showExternalPlayerDialog by remember { mutableStateOf(false) }
     var showChangelogDialog by remember { mutableStateOf(false) }
     var showSidebarTabsDialog by remember { mutableStateOf(false) }
+    var showHomeLayoutDialog by remember { mutableStateOf(false) }
+    val homeLayoutState by HomeLayoutStore.state.collectAsState()
+    val activeHomeLayoutId =
+        HomeLayoutCodec.resolveActiveLayoutId(
+            homeLayoutState,
+            preferences.interfacePreferences.stashUiDefaultHomeOrDefault,
+        )
+    val activeHomeLayoutSummary =
+        HomeLayoutStore.layoutDisplayName(
+            layoutId = activeHomeLayoutId,
+            serverLabel = stringResource(R.string.home_layout_server),
+            stashUiLabel = stringResource(R.string.home_layout_stash_ui),
+        )
     var externalPlayerSummary by remember(context) {
         mutableStateOf(ExternalPlayerPrefsStore.formatSummary(context))
     }
@@ -590,6 +611,8 @@ fun PreferencesContent(
                             externalPlayerSummary = externalPlayerSummary,
                             onShowChangelog = { showChangelogDialog = true },
                             onShowSidebarTabs = { showSidebarTabsDialog = true },
+                            onShowHomeLayout = { showHomeLayoutDialog = true },
+                            homeLayoutSummary = activeHomeLayoutSummary,
                             firstItemFocusRequester = paneFirstItemFocusRequester,
                             leftRailFocusRequester = railFocusRequesters.getValue(activeCategory.id),
                         )
@@ -685,6 +708,8 @@ fun PreferencesContent(
                         externalPlayerSummary = externalPlayerSummary,
                         onShowChangelog = { showChangelogDialog = true },
                         onShowSidebarTabs = { showSidebarTabsDialog = true },
+                        onShowHomeLayout = { showHomeLayoutDialog = true },
+                        homeLayoutSummary = activeHomeLayoutSummary,
                         firstItemFocusRequester = null,
                         leftRailFocusRequester = null,
                     )
@@ -742,6 +767,18 @@ fun PreferencesContent(
                 onDismissRequest = { showSidebarTabsDialog = false },
             )
         }
+        HomeLayoutPickerDialog(
+            show = showHomeLayoutDialog,
+            server = server,
+            legacyStashUiDefaultHome = preferences.interfacePreferences.stashUiDefaultHomeOrDefault,
+            serverFrontPageRows = normalizeServerFrontPageRows(server.serverPreferences.uiConfiguration),
+            onDismissRequest = { showHomeLayoutDialog = false },
+            canWriteServer = uiConfig.readOnlyModeDisabled,
+            onOpenCustomise = {
+                showHomeLayoutDialog = false
+                navigationManager.navigate(Destination.CustomiseHome)
+            },
+        )
     }
 }
 
@@ -911,6 +948,8 @@ private fun LazyListScope.settingsOptionsItems(
     externalPlayerSummary: String,
     onShowChangelog: () -> Unit,
     onShowSidebarTabs: () -> Unit,
+    onShowHomeLayout: () -> Unit,
+    homeLayoutSummary: String,
     firstItemFocusRequester: FocusRequester?,
     leftRailFocusRequester: FocusRequester?,
 ) {
@@ -1010,6 +1049,19 @@ private fun LazyListScope.settingsOptionsItems(
                         )
                     }
 
+                    StashPreference.HomeLayout -> {
+                        ClickPreference(
+                            title = stringResource(R.string.home_layout_title),
+                            summary = homeLayoutSummary,
+                            onClick = {
+                                if (movementSounds) playOnClickSound(context)
+                                onShowHomeLayout()
+                            },
+                            interactionSource = interactionSource,
+                            modifier = itemModifier,
+                        )
+                    }
+
                     StashPreference.Changelog -> {
                         ClickPreference(
                             title = stringResource(R.string.changelog),
@@ -1093,6 +1145,46 @@ private fun LazyListScope.settingsOptionsItems(
                                 if (movementSounds) playOnClickSound(context)
                                 onShowExternalPlayer()
                             },
+                            interactionSource = interactionSource,
+                            modifier = itemModifier,
+                        )
+                    }
+
+                    StashPreference.MusicEventsMode -> {
+                        // Stored in this server's preferences, not the global preferences proto
+                        var musicEventsMode by remember(server) {
+                            mutableStateOf(server.serverPreferences.musicEventsMode)
+                        }
+                        SwitchPreference(
+                            title = stringResource(pref.title),
+                            value = musicEventsMode,
+                            summary = pref.summary(context, musicEventsMode),
+                            onClick = {
+                                if (movementSounds) playOnClickSound(context)
+                                musicEventsMode = !musicEventsMode
+                                server.serverPreferences.setMusicEventsMode(musicEventsMode)
+                            },
+                            interactionSource = interactionSource,
+                            modifier = itemModifier,
+                        )
+                    }
+
+                    StashPreference.BandTag -> {
+                        // Stored in this server's preferences, not the global preferences proto
+                        var bandTagName by remember(server) {
+                            mutableStateOf(server.serverPreferences.bandTagName)
+                        }
+                        ComposablePreference(
+                            server = server,
+                            navigationManager = navigationManager,
+                            preference = pref,
+                            value = bandTagName,
+                            onValueChange = { newValue ->
+                                bandTagName = newValue.toString().trim()
+                                server.serverPreferences.setBandTagName(bandTagName)
+                            },
+                            cacheUsage = cacheUsage,
+                            onCacheClear = onCacheClear,
                             interactionSource = interactionSource,
                             modifier = itemModifier,
                         )

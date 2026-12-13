@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.StashExoPlayer
 import com.github.damontecres.stashapp.api.fragment.GalleryData
@@ -136,7 +137,8 @@ fun showAddGroup(group: GroupData) = showShort("Added group '${group.name}'")
 
 fun showAddMarker(marker: MarkerData) = showShort("Added marker at ${marker.seconds.seconds}")
 
-fun showSetStudio(studioName: String) = showShort("Set studio to '$studioName'")
+fun showSetStudio(studioName: String) =
+    showShort(StashApplication.getApplication().getString(R.string.rc_studio_updated, studioName))
 
 fun showSetStudio(studio: StudioData) = showSetStudio(studio.name)
 

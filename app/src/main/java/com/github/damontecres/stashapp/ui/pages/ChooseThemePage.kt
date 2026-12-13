@@ -747,7 +747,7 @@ private fun ThemeLivePreviewStage(
                     },
                     description = {
                         IconRowText(
-                            sfwMode = uiConfig.sfwMode,
+                            sfwMode = uiConfig.hideAdultContent,
                             dataTypeMap,
                             2,
                             Modifier.align(Alignment.Center),

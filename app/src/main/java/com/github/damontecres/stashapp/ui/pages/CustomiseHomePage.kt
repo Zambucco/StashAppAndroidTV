@@ -25,9 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -41,34 +48,47 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.SavedFilter
 import com.github.damontecres.stashapp.api.type.FilterMode
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.NavigationManager
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.ListItem
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.DialogItem
+import com.github.damontecres.stashapp.ui.components.DialogItemDivider
 import com.github.damontecres.stashapp.ui.components.DialogItemEntry
 import com.github.damontecres.stashapp.ui.components.DialogPopup
+import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
+import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
+import com.github.damontecres.stashapp.ui.components.normalizeServerFrontPageRows
+import com.github.damontecres.stashapp.ui.components.prefs.stashUiDefaultHomeOrDefault
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.ContinueWatching
+import com.github.damontecres.stashapp.util.HomeBuiltInRowIds
+import com.github.damontecres.stashapp.util.HomeLayoutCodec
+import com.github.damontecres.stashapp.util.HomeLayoutIds
+import com.github.damontecres.stashapp.util.HomeLayoutPresets
+import com.github.damontecres.stashapp.util.HomeLayoutStore
+import com.github.damontecres.stashapp.util.HomeRowNaming
 import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.QueryEngine
+import com.github.damontecres.stashapp.util.SavedHomeLayout
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.getCaseInsensitive
+import com.github.damontecres.stashapp.util.isValidEditedName
 import com.github.damontecres.stashapp.util.preferences
 import com.github.damontecres.stashapp.util.updateInterfacePreferences
 import kotlinx.coroutines.CancellationException
@@ -82,7 +102,7 @@ import java.util.concurrent.atomic.AtomicLong
 private const val TAG = "CustomiseHomePage"
 
 /**
- * One row of the home screen (one entry of the server's `frontPageContent` UI setting).
+ * One row of the home screen (one entry of `frontPageContent` or a local layout).
  * [raw] is kept untouched so unknown/unsupported entries survive a save.
  */
 data class HomeRowEntry(
@@ -99,6 +119,8 @@ class CustomiseHomeViewModel : ViewModel() {
     val savedFilters = mutableStateMapOf<String, SavedFilter>()
     val savedFiltersByType = mutableStateMapOf<DataType, List<SavedFilter>>()
 
+    var editingLayoutId by mutableStateOf(HomeLayoutIds.SERVER)
+        private set
     var isLoading by mutableStateOf(true)
         private set
     var isSaving by mutableStateOf(false)
@@ -106,25 +128,31 @@ class CustomiseHomeViewModel : ViewModel() {
     var dirty by mutableStateOf(false)
         private set
 
-    fun init(server: StashServer) {
+    fun init(
+        server: StashServer,
+        legacyStashUiDefaultHome: Boolean,
+        canWriteServer: Boolean = true,
+    ) {
         if (initializedServer == server) return
         initializedServer = server
         isLoading = true
         viewModelScope.launch {
             try {
+                HomeLayoutStore.selectServer(server)
                 if (server.serverPreferences.uiConfiguration == null) {
                     withContext(Dispatchers.IO) { server.updateServerPrefs() }
+                } else {
+                    withContext(Dispatchers.IO) {
+                        runCatching { server.updateServerPrefs() }
+                            .onFailure { ex ->
+                                if (ex is CancellationException) throw ex
+                                Log.w(TAG, "Failed refreshing server prefs; keeping cached uiConfiguration", ex)
+                            }
+                    }
                 }
-                val configured =
-                    (server.serverPreferences.uiConfiguration?.getCaseInsensitive("frontPageContent") as? List<*>)
-                        ?.mapNotNull { normalizeMap(it) }
-                        ?.takeIf { it.isNotEmpty() }
-                // Same fallback the home page uses when nothing is configured
-                val content = configured ?: MainPageStartupUtils.defaultFrontPageContent().map { HashMap<String, Any?>(it) }
-                originalList = content
-                entries.clear()
-                entries.addAll(content.map { HomeRowEntry(keyGenerator.incrementAndGet(), it) })
-                dirty = false
+                HomeLayoutStore.syncFromServer(server, canWriteServer)
+                val initialLayoutId = HomeLayoutStore.resolveActiveLayoutId(legacyStashUiDefaultHome)
+                loadLayoutIntoEditor(initialLayoutId, server)
 
                 val queryEngine = QueryEngine(server)
                 val results =
@@ -155,6 +183,59 @@ class CustomiseHomeViewModel : ViewModel() {
                 isLoading = false
             }
         }
+    }
+
+    private fun serverRowsOrDefault(server: StashServer): List<Map<String, Any?>> {
+        val configured =
+            (server.serverPreferences.uiConfiguration?.getCaseInsensitive("frontPageContent") as? List<*>)
+                ?.mapNotNull { normalizeMap(it) }
+                ?.takeIf { it.isNotEmpty() }
+        return configured ?: MainPageStartupUtils.defaultFrontPageContent().map { HashMap<String, Any?>(it) }
+    }
+
+    private fun rowsForLayout(
+        layoutId: String,
+        server: StashServer,
+    ): List<Map<String, Any?>> =
+        when (layoutId) {
+            HomeLayoutIds.STASH_UI ->
+                HomeLayoutPresets.stashUiFrontPageContent().map { HashMap<String, Any?>(it) }
+
+            HomeLayoutIds.SERVER -> serverRowsOrDefault(server)
+
+            else -> {
+                val saved = HomeLayoutStore.findLayout(layoutId)
+                saved?.rows?.map { HashMap<String, Any?>(it) }
+                    ?: serverRowsOrDefault(server)
+            }
+        }
+
+    private fun loadLayoutIntoEditor(
+        layoutId: String,
+        server: StashServer,
+    ) {
+        val resolvedId =
+            if (layoutId == HomeLayoutIds.SERVER ||
+                layoutId == HomeLayoutIds.STASH_UI ||
+                HomeLayoutStore.findLayout(layoutId) != null
+            ) {
+                layoutId
+            } else {
+                HomeLayoutIds.SERVER
+            }
+        editingLayoutId = resolvedId
+        val content = rowsForLayout(resolvedId, server)
+        originalList = content
+        entries.clear()
+        entries.addAll(content.map { HomeRowEntry(keyGenerator.incrementAndGet(), it) })
+        dirty = false
+    }
+
+    fun switchEditingLayout(
+        layoutId: String,
+        server: StashServer,
+    ) {
+        loadLayoutIntoEditor(layoutId, server)
     }
 
     private fun updateDirty() {
@@ -203,10 +284,29 @@ class CustomiseHomeViewModel : ViewModel() {
         return key
     }
 
+    fun addBuiltInRow(raw: Map<String, Any?>): Long {
+        val key = keyGenerator.incrementAndGet()
+        entries.add(HomeRowEntry(key, HashMap(raw)))
+        updateDirty()
+        return key
+    }
+
+    fun hasBuiltInRow(messageId: String): Boolean =
+        entries.any { entry ->
+            entry.raw["__typename"]?.toString().equals("CustomFilter", ignoreCase = true) &&
+                HomeLayoutPresets.customFilterMessageId(entry.raw) == messageId
+        }
+
     fun resetToDefault() {
+        val defaults =
+            if (editingLayoutId == HomeLayoutIds.STASH_UI) {
+                HomeLayoutPresets.stashUiFrontPageContent()
+            } else {
+                MainPageStartupUtils.defaultFrontPageContent()
+            }
         entries.clear()
         entries.addAll(
-            MainPageStartupUtils.defaultFrontPageContent().map {
+            defaults.map {
                 HomeRowEntry(keyGenerator.incrementAndGet(), HashMap<String, Any?>(it))
             },
         )
@@ -217,6 +317,9 @@ class CustomiseHomeViewModel : ViewModel() {
 
     fun hasServerContinueWatching(): Boolean =
         entries.any { entry ->
+            if (HomeLayoutPresets.customFilterMessageId(entry.raw) == HomeBuiltInRowIds.CONTINUE_WATCHING) {
+                return@any true
+            }
             val filter = savedFilterIdOf(entry.raw)?.let { savedFilters[it] }
             filter != null && ContinueWatching.isContinueWatchingSavedFilter(filter)
         }
@@ -297,33 +400,196 @@ class CustomiseHomeViewModel : ViewModel() {
         }
     }
 
-    fun save(
+    fun saveCurrentLayout(
         server: StashServer,
+        defaultSnapshotName: String,
+        canWriteServer: Boolean = true,
+        onSuccess: () -> Unit,
+        onError: (Exception) -> Unit,
+    ) {
+        if (isSaving) return
+        val content = entries.map { it.raw }
+        val serverRows = normalizeServerFrontPageRows(server.serverPreferences.uiConfiguration)
+
+        if (editingLayoutId == HomeLayoutIds.SERVER) {
+            if (!dirty) {
+                HomeLayoutStore.setActiveLayout(
+                    layoutId = HomeLayoutIds.SERVER,
+                    currentServerRows = serverRows,
+                    defaultSnapshotName = defaultSnapshotName,
+                )
+                if (canWriteServer) {
+                    HomeLayoutStore.pushToServerAsync(server)
+                }
+                MainPageStartupUtils.frontPageVersion++
+                onSuccess()
+                return
+            }
+            isSaving = true
+            viewModelScope.launch {
+                try {
+                    HomeLayoutStore.setActiveLayout(HomeLayoutIds.SERVER)
+                    withContext(Dispatchers.IO) {
+                        MutationEngine(server).setFrontPageContent(content)
+                        server.updateServerPrefs()
+                    }
+                    if (canWriteServer) {
+                        HomeLayoutStore.pushToServer(server)
+                    }
+                    originalList = content
+                    dirty = false
+                    MainPageStartupUtils.frontPageVersion++
+                    onSuccess()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (ex: Exception) {
+                    Log.e(TAG, "Failed to save home screen rows", ex)
+                    onError(ex)
+                } finally {
+                    isSaving = false
+                }
+            }
+        } else if (editingLayoutId == HomeLayoutIds.STASH_UI) {
+            HomeLayoutStore.setActiveLayout(
+                layoutId = HomeLayoutIds.STASH_UI,
+                currentServerRows = serverRows,
+                defaultSnapshotName = defaultSnapshotName,
+            )
+            if (canWriteServer) {
+                HomeLayoutStore.pushToServerAsync(server)
+            }
+            MainPageStartupUtils.frontPageVersion++
+            onSuccess()
+        } else {
+            val updated = HomeLayoutStore.updateLayout(editingLayoutId, content, activate = true)
+            if (updated != null) {
+                HomeLayoutStore.setActiveLayout(
+                    layoutId = editingLayoutId,
+                    currentServerRows = serverRows,
+                    defaultSnapshotName = defaultSnapshotName,
+                )
+                if (canWriteServer) {
+                    HomeLayoutStore.pushToServerAsync(server)
+                }
+                originalList = updated.rows
+                dirty = false
+                MainPageStartupUtils.frontPageVersion++
+                onSuccess()
+            } else {
+                onError(IllegalStateException("Saved layout not found"))
+            }
+        }
+    }
+
+    fun saveAsNewLayout(
+        name: String,
+        server: StashServer,
+        defaultSnapshotName: String,
+        canWriteServer: Boolean = true,
+    ): SavedHomeLayout {
+        val content = entries.map { it.raw }
+        val serverRows = normalizeServerFrontPageRows(server.serverPreferences.uiConfiguration)
+        val created =
+            HomeLayoutStore.saveNewLayout(
+                name = name,
+                rows = content,
+                activate = true,
+                currentServerRowsToPreserve = serverRows,
+                defaultSnapshotName = defaultSnapshotName,
+            )
+        if (canWriteServer) {
+            HomeLayoutStore.pushToServerAsync(server)
+        }
+        editingLayoutId = created.id
+        originalList = created.rows
+        dirty = false
+        MainPageStartupUtils.frontPageVersion++
+        return created
+    }
+
+    fun activateLayout(
+        layoutId: String,
+        server: StashServer,
+        defaultSnapshotName: String,
+        canWriteServer: Boolean = true,
+    ) {
+        val serverRows = normalizeServerFrontPageRows(server.serverPreferences.uiConfiguration)
+        HomeLayoutStore.setActiveLayout(
+            layoutId = layoutId,
+            currentServerRows = serverRows,
+            defaultSnapshotName = defaultSnapshotName,
+        )
+        if (canWriteServer) {
+            HomeLayoutStore.pushToServerAsync(server)
+        }
+        MainPageStartupUtils.frontPageVersion++
+    }
+
+    fun pushRowsToServer(
+        rows: List<Map<String, Any?>>,
+        server: StashServer,
+        canWriteServer: Boolean = true,
         onSuccess: () -> Unit,
         onError: (Exception) -> Unit,
     ) {
         if (isSaving) return
         isSaving = true
-        val content = entries.map { it.raw }
         viewModelScope.launch {
             try {
+                HomeLayoutStore.setActiveLayout(HomeLayoutIds.SERVER)
                 withContext(Dispatchers.IO) {
-                    MutationEngine(server).setFrontPageContent(content)
+                    MutationEngine(server).setFrontPageContent(rows)
                     server.updateServerPrefs()
                 }
-                originalList = content
-                dirty = false
+                if (canWriteServer) {
+                    HomeLayoutStore.pushToServer(server)
+                }
+                loadLayoutIntoEditor(HomeLayoutIds.SERVER, server)
                 MainPageStartupUtils.frontPageVersion++
                 onSuccess()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
-                Log.e(TAG, "Failed to save home screen rows", ex)
+                Log.e(TAG, "Failed to sync layout to server", ex)
                 onError(ex)
             } finally {
                 isSaving = false
             }
         }
+    }
+
+    fun renameSavedLayout(
+        id: String,
+        newName: String,
+        server: StashServer,
+        canWriteServer: Boolean = true,
+    ): Boolean {
+        val renamed = HomeLayoutStore.renameLayout(id, newName)
+        if (renamed && canWriteServer) {
+            HomeLayoutStore.pushToServerAsync(server)
+        }
+        return renamed
+    }
+
+    fun deleteSavedLayout(
+        id: String,
+        server: StashServer,
+        canWriteServer: Boolean = true,
+    ): Boolean {
+        val wasActive = HomeLayoutStore.state.value.activeLayoutId == id
+        val deleted = HomeLayoutStore.deleteLayout(id)
+        if (deleted) {
+            if (canWriteServer) {
+                HomeLayoutStore.pushToServerAsync(server)
+            }
+            if (editingLayoutId == id) {
+                loadLayoutIntoEditor(HomeLayoutIds.SERVER, server)
+            }
+            if (wasActive) {
+                MainPageStartupUtils.frontPageVersion++
+            }
+        }
+        return deleted
     }
 
     companion object {
@@ -348,7 +614,8 @@ private fun savedFilterIdOf(raw: Map<String, Any?>): String? {
 private fun pluralName(
     context: Context,
     dataType: DataType?,
-): String = dataType?.let { context.getString(it.pluralStringId) } ?: "Unknown type"
+    musicEventsMode: Boolean,
+): String = dataType?.let { context.getString(it.pluralNameRes(musicEventsMode)) } ?: "Unknown type"
 
 /**
  * Returns (title, subtitle) for a home row entry. Never throws.
@@ -357,6 +624,7 @@ fun describeHomeRow(
     context: Context,
     raw: Map<String, Any?>,
     savedFilters: Map<String, SavedFilter>,
+    musicEventsMode: Boolean = false,
 ): Pair<String, String> =
     try {
         val typename = raw["__typename"]?.toString().orEmpty()
@@ -365,26 +633,25 @@ fun describeHomeRow(
                 val message = raw["message"] as? Map<*, *>
                 val id = message?.get("id")?.toString()
                 val objects = (message?.get("values") as? Map<*, *>)?.get("objects")?.toString()
-                val title =
-                    when (id) {
-                        "recently_added_objects" ->
-                            context.getString(R.string.stashapp_recently_added_objects, objects ?: "")
-
-                        "recently_released_objects" ->
-                            context.getString(R.string.stashapp_recently_released_objects, objects ?: "")
-
-                        else -> objects ?: "Custom row"
-                    }
                 val mode = raw["mode"]?.toString()?.let { FilterMode.safeValueOf(it) }
                 val dataType = mode?.let { DataType.fromFilterMode(it) }
-                title to "Built-in · ${pluralName(context, dataType)}"
+                val title =
+                    HomeRowNaming.title(
+                        context = context,
+                        messageId = id,
+                        serverObjects = objects,
+                        dataType = dataType,
+                        musicEventsMode = musicEventsMode,
+                        defaultTitle = objects ?: "Custom row",
+                    )
+                title to "Built-in · ${pluralName(context, dataType, musicEventsMode)}"
             }
 
             "savedfilter" -> {
                 val id = savedFilterIdOf(raw)
                 val filter = id?.let { savedFilters[it] }
                 if (filter != null) {
-                    filter.name to "Saved filter · ${pluralName(context, DataType.fromFilterMode(filter.mode))}"
+                    filter.name to "Saved filter · ${pluralName(context, DataType.fromFilterMode(filter.mode), musicEventsMode)}"
                 } else {
                     "Missing saved filter (#${id ?: "?"})" to "Saved filter not found on server · kept as-is"
                 }
@@ -407,32 +674,16 @@ fun CustomiseHomePage(
 ) {
     val context = LocalContext.current
     val tokens = LocalAppDesignTokens.current
+    val legacyStashUi = uiConfig.preferences.interfacePreferences.stashUiDefaultHomeOrDefault
+    val layoutState by HomeLayoutStore.state.collectAsState()
+    val activeLayoutId = HomeLayoutCodec.resolveActiveLayoutId(layoutState, legacyStashUi)
+
+    val serverTitle = stringResource(R.string.home_layout_server)
+    val stashUiTitle = stringResource(R.string.home_layout_stash_ui)
+    val defaultSnapshotName = stringResource(R.string.home_layout_saved_default_name)
 
     LaunchedEffect(server) {
-        viewModel.init(server)
-    }
-
-    if (!uiConfig.readOnlyModeDisabled) {
-        val backFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { backFocus.tryRequestFocus() }
-        Column(
-            modifier = modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "Read-only mode is enabled",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Button(
-                onClick = { navigationManager.goBack() },
-                modifier = Modifier.focusRequester(backFocus),
-            ) {
-                Text("Back")
-            }
-        }
-        return
+        viewModel.init(server, legacyStashUi, uiConfig.readOnlyModeDisabled)
     }
 
     val listState = rememberLazyListState()
@@ -445,6 +696,10 @@ fun CustomiseHomePage(
     var showAddDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showLayoutsDialog by remember { mutableStateOf(false) }
+    var layoutActionTargetId by remember { mutableStateOf<String?>(null) }
+    var textInputAction by remember { mutableStateOf<InputTextAction?>(null) }
+    var deleteConfirmLayout by remember { mutableStateOf<SavedHomeLayout?>(null) }
 
     // Move focus to a row after it was moved/added/removed
     LaunchedEffect(pendingFocusKey) {
@@ -479,11 +734,37 @@ fun CustomiseHomePage(
         showDiscardDialog = true
     }
 
+    fun openSaveAsDialog() {
+        val defaultName =
+            when (viewModel.editingLayoutId) {
+                HomeLayoutIds.SERVER -> defaultSnapshotName
+                HomeLayoutIds.STASH_UI -> "Custom Stash UI"
+                else -> "${HomeLayoutStore.findLayout(viewModel.editingLayoutId)?.name ?: "Custom"} Copy"
+            }
+        textInputAction =
+            InputTextAction(
+                title = context.getString(R.string.home_layout_name_title),
+                value = defaultName,
+                keyboardType = KeyboardType.Text,
+                isValid = ::isValidEditedName,
+                onSubmit = { entered ->
+                    val created = viewModel.saveAsNewLayout(entered, server, defaultSnapshotName, uiConfig.readOnlyModeDisabled)
+                    Toast.makeText(context, "Saved layout \"${created.name}\"", Toast.LENGTH_SHORT).show()
+                },
+            )
+    }
+
     fun doSave() {
-        viewModel.save(
+        if (viewModel.editingLayoutId == HomeLayoutIds.STASH_UI && viewModel.dirty) {
+            openSaveAsDialog()
+            return
+        }
+        viewModel.saveCurrentLayout(
             server = server,
+            defaultSnapshotName = defaultSnapshotName,
+            canWriteServer = uiConfig.readOnlyModeDisabled,
             onSuccess = {
-                Toast.makeText(context, "Home screen saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Home layout saved", Toast.LENGTH_SHORT).show()
                 navigationManager.goBack()
             },
             onError = { ex ->
@@ -493,6 +774,16 @@ fun CustomiseHomePage(
             },
         )
     }
+
+    val editingLayoutName =
+        HomeLayoutStore.layoutDisplayName(
+            layoutId = viewModel.editingLayoutId,
+            serverLabel = serverTitle,
+            stashUiLabel = stashUiTitle,
+        )
+    val isEditingServer = viewModel.editingLayoutId == HomeLayoutIds.SERVER
+    val isEditingStashUi = viewModel.editingLayoutId == HomeLayoutIds.STASH_UI
+    val isEditingActive = activeLayoutId == viewModel.editingLayoutId
 
     Box(modifier = modifier.fillMaxSize()) {
         if (viewModel.isLoading) {
@@ -505,74 +796,104 @@ fun CustomiseHomePage(
                         .padding(horizontal = 48.dp, vertical = 28.dp),
             ) {
                 Text(
-                    text = "Customise home screen",
+                    text = stringResource(R.string.customise_home_screen),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+                val subtitle =
+                    when {
+                        isEditingServer && !uiConfig.readOnlyModeDisabled ->
+                            "Layout: $editingLayoutName · Read-only mode: use \"Save as layout…\" to save locally"
+                        isEditingServer ->
+                            "Layout: $editingLayoutName · Syncs with Stash web UI front page"
+                        isEditingStashUi ->
+                            "Layout: $editingLayoutName (Preset) · Edit rows and press \"Save as layout…\" to save a custom copy"
+                        !uiConfig.readOnlyModeDisabled ->
+                            "Layout: $editingLayoutName (Saved) · Read-only mode: changes save locally on this TV"
+                        else ->
+                            "Layout: $editingLayoutName (Saved) · Syncs across your TVs via Stash server"
+                    }
                 Text(
-                    text = "Press OK on a row to move or remove it. Changes sync with the Stash web UI front page.",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                val hasServerContinueWatching = viewModel.hasServerContinueWatching()
-                if (!hasServerContinueWatching) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(top = 12.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.addContinueWatchingToServer(
-                                    context = context,
-                                    server = server,
-                                    onSuccess = { key ->
-                                        if (key != 0L) pendingFocusKey = key
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                context.getString(R.string.continue_watching_synced_toast),
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                    },
-                                    onError = { ex ->
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                "Failed to sync: ${ex.localizedMessage ?: ex.javaClass.simpleName}",
-                                                Toast.LENGTH_LONG,
-                                            ).show()
-                                    },
-                                )
-                            },
-                            enabled = !viewModel.isSaving,
+                if (isEditingServer && uiConfig.readOnlyModeDisabled) {
+                    val hasServerContinueWatching = viewModel.hasServerContinueWatching()
+                    if (!hasServerContinueWatching) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(top = 12.dp),
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text(text = stringResource(R.string.sync_continue_watching_button))
+                            Button(
+                                onClick = {
+                                    viewModel.addContinueWatchingToServer(
+                                        context = context,
+                                        server = server,
+                                        onSuccess = { key ->
+                                            if (key != 0L) pendingFocusKey = key
+                                            Toast
+                                                .makeText(
+                                                    context,
+                                                    context.getString(R.string.continue_watching_synced_toast),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                        },
+                                        onError = { ex ->
+                                            Toast
+                                                .makeText(
+                                                    context,
+                                                    "Failed to sync: ${ex.localizedMessage ?: ex.javaClass.simpleName}",
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                        },
+                                    )
+                                },
+                                enabled = !viewModel.isSaving,
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.size(8.dp))
+                                Text(text = stringResource(R.string.sync_continue_watching_button))
+                            }
+                            Text(
+                                text = stringResource(R.string.sync_continue_watching_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                    } else {
                         Text(
-                            text = stringResource(R.string.sync_continue_watching_summary),
+                            text = stringResource(R.string.continue_watching_synced_status),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                } else {
-                    Text(
-                        text = stringResource(R.string.continue_watching_synced_status),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(vertical = 16.dp),
                 ) {
+                    val saveEnabled =
+                        !viewModel.isSaving &&
+                            when {
+                                isEditingStashUi -> viewModel.dirty || !isEditingActive
+                                isEditingServer ->
+                                    (!viewModel.dirty && !isEditingActive) ||
+                                        (uiConfig.readOnlyModeDisabled && (viewModel.dirty || !isEditingActive))
+                                else -> viewModel.dirty || !isEditingActive
+                            }
+                    val saveLabel =
+                        when {
+                            isEditingStashUi && viewModel.dirty -> stringResource(R.string.home_layout_save_as)
+                            !viewModel.dirty && !isEditingActive -> "Use layout"
+                            else -> "Save"
+                        }
                     PrimaryActionButton(
                         onClick = { doSave() },
-                        enabled = viewModel.dirty && !viewModel.isSaving,
+                        enabled = saveEnabled,
                     ) {
                         if (viewModel.isSaving) {
                             CircularProgress(modifier = Modifier.size(20.dp))
@@ -580,7 +901,23 @@ fun CustomiseHomePage(
                             Icon(Icons.Default.Check, contentDescription = null)
                         }
                         Spacer(Modifier.size(8.dp))
-                        Text("Save")
+                        Text(saveLabel)
+                    }
+                    Button(
+                        onClick = { openSaveAsDialog() },
+                        enabled = !viewModel.isSaving,
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.home_layout_save_as))
+                    }
+                    Button(
+                        onClick = { showLayoutsDialog = true },
+                        enabled = !viewModel.isSaving,
+                    ) {
+                        Icon(Icons.Default.Menu, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Layouts (${layoutState.layouts.size + 2})")
                     }
                     Button(
                         onClick = { showAddDialog = true },
@@ -597,7 +934,7 @@ fun CustomiseHomePage(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
-                        Text("Reset to default")
+                        Text("Reset")
                     }
                     Button(
                         onClick = {
@@ -613,7 +950,7 @@ fun CustomiseHomePage(
                 val panelShape = RoundedCornerShape(12.dp)
                 if (viewModel.entries.isEmpty()) {
                     Text(
-                        text = "No rows. The app will show the default rows. Use \"Add row\" to add saved filters.",
+                        text = "No rows. Use \"Add row\" to add built-in rows or saved filters.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -631,7 +968,7 @@ fun CustomiseHomePage(
                                 .border(1.dp, tokens.subtleBorder, panelShape),
                     ) {
                         itemsIndexed(viewModel.entries, key = { _, entry -> entry.key }) { index, entry ->
-                            val (title, subtitle) = describeHomeRow(context, entry.raw, viewModel.savedFilters)
+                            val (title, subtitle) = describeHomeRow(context, entry.raw, viewModel.savedFilters, LocalMusicEventsMode.current)
                             val focusRequester = rowFocusRequesters.getOrPut(entry.key) { FocusRequester() }
                             ListItem(
                                 selected = false,
@@ -667,7 +1004,7 @@ fun CustomiseHomePage(
         }
         val entry = viewModel.entries[index]
         val lastIndex = viewModel.entries.lastIndex
-        val title = describeHomeRow(context, entry.raw, viewModel.savedFilters).first
+        val title = describeHomeRow(context, entry.raw, viewModel.savedFilters, LocalMusicEventsMode.current).first
         val items =
             listOf<DialogItemEntry>(
                 DialogItem(
@@ -727,6 +1064,24 @@ fun CustomiseHomePage(
 
     if (showAddDialog) {
         val items = mutableListOf<DialogItemEntry>()
+        val builtInRows = HomeLayoutPresets.builtInAddableRows()
+        builtInRows.forEachIndexed { idx, raw ->
+            val msgId = HomeLayoutPresets.customFilterMessageId(raw).orEmpty()
+            val (rowTitle, _) = describeHomeRow(context, raw, viewModel.savedFilters, LocalMusicEventsMode.current)
+            val alreadyAdded = viewModel.hasBuiltInRow(msgId)
+            items.add(
+                DialogItem(
+                    headlineContent = { Text(rowTitle) },
+                    supportingContent = if (alreadyAdded) ({ Text("Already in this layout") }) else null,
+                    onClick = {
+                        val key = viewModel.addBuiltInRow(raw)
+                        pendingFocusKey = key
+                    },
+                    enabled = !alreadyAdded,
+                    sectionHeader = if (idx == 0) "Built-in rows" else null,
+                ),
+            )
+        }
         DataType.entries.forEach { type ->
             val filters = viewModel.savedFiltersByType[type].orEmpty().sortedBy { it.name.lowercase() }
             filters.forEachIndexed { idx, filter ->
@@ -740,20 +1095,10 @@ fun CustomiseHomePage(
                             pendingFocusKey = key
                         },
                         enabled = !onHome,
-                        sectionHeader = if (idx == 0) context.getString(type.pluralStringId) else null,
+                        sectionHeader = if (idx == 0) dataTypePluralName(type) else null,
                     ),
                 )
             }
-        }
-        if (items.isEmpty()) {
-            items.add(
-                DialogItem(
-                    headlineContent = { Text("No saved filters on server") },
-                    supportingContent = { Text("Create a saved filter first (in the app filter view or the web UI)") },
-                    onClick = {},
-                    enabled = false,
-                ),
-            )
         }
         DialogPopup(
             showDialog = true,
@@ -765,7 +1110,194 @@ fun CustomiseHomePage(
         )
     }
 
+    if (showLayoutsDialog) {
+        val items =
+            buildList<DialogItemEntry> {
+                add(
+                    DialogItem(
+                        headlineContent = { Text(serverTitle) },
+                        supportingContent = { Text(stringResource(R.string.home_layout_server_desc)) },
+                        trailingContent =
+                            if (activeLayoutId == HomeLayoutIds.SERVER) {
+                                { Icon(Icons.Default.Check, contentDescription = null, tint = tokens.accent) }
+                            } else {
+                                null
+                            },
+                        sectionHeader = "Presets",
+                        onClick = { layoutActionTargetId = HomeLayoutIds.SERVER },
+                    ),
+                )
+                add(
+                    DialogItem(
+                        headlineContent = { Text(stashUiTitle) },
+                        supportingContent = { Text(stringResource(R.string.home_layout_stash_ui_desc)) },
+                        trailingContent =
+                            if (activeLayoutId == HomeLayoutIds.STASH_UI) {
+                                { Icon(Icons.Default.Check, contentDescription = null, tint = tokens.accent) }
+                            } else {
+                                null
+                            },
+                        onClick = { layoutActionTargetId = HomeLayoutIds.STASH_UI },
+                    ),
+                )
+                layoutState.layouts.forEachIndexed { idx, saved ->
+                    val rowCount = saved.rows.size
+                    add(
+                        DialogItem(
+                            headlineContent = { Text(saved.name) },
+                            supportingContent = { Text(if (rowCount == 1) "1 row" else "$rowCount rows") },
+                            trailingContent =
+                                if (activeLayoutId == saved.id) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, tint = tokens.accent) }
+                                } else {
+                                    null
+                                },
+                            sectionHeader = if (idx == 0) "Saved Layouts" else null,
+                            onClick = { layoutActionTargetId = saved.id },
+                        ),
+                    )
+                }
+            }
+        DialogPopup(
+            showDialog = true,
+            title = stringResource(R.string.home_layout_title),
+            dialogItems = items,
+            onDismissRequest = { showLayoutsDialog = false },
+            dismissOnClick = true,
+            waitToLoad = false,
+        )
+    }
+
+    layoutActionTargetId?.let { targetId ->
+        val saved = layoutState.layouts.firstOrNull { it.id == targetId }
+        val targetTitle =
+            HomeLayoutStore.layoutDisplayName(
+                layoutId = targetId,
+                serverLabel = serverTitle,
+                stashUiLabel = stashUiTitle,
+            )
+        val items =
+            buildList<DialogItemEntry> {
+                add(
+                    DialogItem(
+                        headlineContent = { Text("Use on Home screen") },
+                        supportingContent = { Text("Activate without discarding editor state") },
+                        leadingContent = { Icon(Icons.Default.Check, contentDescription = null) },
+                        onClick = {
+                            viewModel.activateLayout(targetId, server, defaultSnapshotName, uiConfig.readOnlyModeDisabled)
+                            Toast.makeText(context, "Active layout: $targetTitle", Toast.LENGTH_SHORT).show()
+                        },
+                    ),
+                )
+                add(
+                    DialogItem(
+                        headlineContent = { Text("Edit in customiser") },
+                        leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        onClick = {
+                            viewModel.switchEditingLayout(targetId, server)
+                            viewModel.entries.firstOrNull()?.let { pendingFocusKey = it.key }
+                        },
+                    ),
+                )
+                if (saved != null) {
+                    add(
+                        DialogItem(
+                            headlineContent = { Text(stringResource(R.string.home_layout_rename)) },
+                            leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            onClick = {
+                                textInputAction =
+                                    InputTextAction(
+                                        title = context.getString(R.string.home_layout_rename),
+                                        value = saved.name,
+                                        keyboardType = KeyboardType.Text,
+                                        isValid = ::isValidEditedName,
+                                        onSubmit = { newName ->
+                                            viewModel.renameSavedLayout(saved.id, newName, server, uiConfig.readOnlyModeDisabled)
+                                        },
+                                    )
+                            },
+                        ),
+                    )
+                    if (uiConfig.readOnlyModeDisabled) {
+                        add(
+                            DialogItem(
+                                headlineContent = { Text(stringResource(R.string.home_layout_push_to_server)) },
+                                supportingContent = { Text("Replace the Stash server's frontPageContent with this layout") },
+                                onClick = {
+                                    viewModel.pushRowsToServer(
+                                        rows = saved.rows,
+                                        server = server,
+                                        canWriteServer = uiConfig.readOnlyModeDisabled,
+                                        onSuccess = {
+                                            Toast.makeText(context, "Synced \"$targetTitle\" to server", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onError = { ex ->
+                                            Toast
+                                                .makeText(context, "Failed to sync: ${ex.localizedMessage}", Toast.LENGTH_LONG)
+                                                .show()
+                                        },
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                    add(DialogItemDivider)
+                    add(
+                        DialogItem(
+                            headlineContent = { Text(stringResource(R.string.home_layout_delete)) },
+                            leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
+                            isDestructive = true,
+                            onClick = { deleteConfirmLayout = saved },
+                        ),
+                    )
+                }
+            }
+        DialogPopup(
+            showDialog = true,
+            title = targetTitle,
+            dialogItems = items,
+            onDismissRequest = { layoutActionTargetId = null },
+            dismissOnClick = true,
+            waitToLoad = false,
+        )
+    }
+
+    deleteConfirmLayout?.let { saved ->
+        DialogPopup(
+            showDialog = true,
+            title = "${stringResource(R.string.home_layout_delete)} \"${saved.name}\"?",
+            dialogItems =
+                listOf(
+                    DialogItem(
+                        headlineContent = { Text(stringResource(R.string.stashapp_actions_cancel)) },
+                        onClick = {},
+                    ),
+                    DialogItem(
+                        headlineContent = { Text(stringResource(R.string.home_layout_delete)) },
+                        isDestructive = true,
+                        onClick = { viewModel.deleteSavedLayout(saved.id, server, uiConfig.readOnlyModeDisabled) },
+                    ),
+                ),
+            onDismissRequest = { deleteConfirmLayout = null },
+            dismissOnClick = true,
+            waitToLoad = false,
+        )
+    }
+
+    textInputAction?.let { action ->
+        InputTextDialog(
+            onDismissRequest = { textInputAction = null },
+            action = action,
+        )
+    }
+
     if (showResetDialog) {
+        val resetDesc =
+            if (isEditingStashUi) {
+                "Restores the default Stash UI rows. Press \"Save as layout…\" to save as a custom layout."
+            } else {
+                "Replaces all rows with default Scene rows. Not saved until you press Save."
+            }
         DialogPopup(
             showDialog = true,
             title = "Reset to default rows?",
@@ -773,7 +1305,7 @@ fun CustomiseHomePage(
                 listOf(
                     DialogItem(
                         headlineContent = { Text("Reset") },
-                        supportingContent = { Text("Replaces all rows with Recently added / Recently released scenes. Not saved until you press Save.") },
+                        supportingContent = { Text(resetDesc) },
                         onClick = {
                             viewModel.resetToDefault()
                             viewModel.entries.firstOrNull()?.let { pendingFocusKey = it.key }

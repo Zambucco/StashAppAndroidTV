@@ -49,6 +49,8 @@ import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FilterViewModel
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
+import com.github.damontecres.stashapp.ui.dataTypePluralName
+import com.github.damontecres.stashapp.ui.components.BatchSceneTaggerDialog
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.CreateFilter
 import com.github.damontecres.stashapp.ui.components.DialogItem
@@ -128,7 +130,7 @@ fun FilterPage(
     Column(
         modifier = modifier,
     ) {
-        val title = pager?.filter?.name ?: stringResource(initialFilter.dataType.pluralStringId)
+        val title = pager?.filter?.name ?: dataTypePluralName(initialFilter.dataType)
         if (onUpdateTitle != null) {
             LaunchedEffect(title) { onUpdateTitle.invoke(AnnotatedString(title)) }
         }
@@ -169,6 +171,7 @@ fun FilterPage(
             }
         }
         var showQuickFilterDialog by remember { mutableStateOf(false) }
+        var showBatchTaggerDialog by remember { mutableStateOf(false) }
         val applyQuickFilter: (SceneQuickFilter) -> Unit = { quickFilter ->
             selectedQuickFilter = quickFilter
             val current = viewModel.currentFilter ?: initialFilter
@@ -250,6 +253,16 @@ fun FilterPage(
                                 gridFocusRequester = gridFocusRequester,
                                 onOpenPicker = { showQuickFilterDialog = true },
                             )
+                            if (uiConfig.readOnlyModeDisabled && !uiConfig.hideAdultContent) {
+                                item(key = "batch_tagger_btn") {
+                                    FilterChipButton(
+                                        label = stringResource(R.string.batch_tagger_button),
+                                        selected = false,
+                                        onClick = { showBatchTaggerDialog = true },
+                                        modifier = Modifier.focusProperties { down = gridFocusRequester },
+                                    )
+                                }
+                            }
                         }
                     } else {
                         null
@@ -262,6 +275,15 @@ fun FilterPage(
                     onSelect = applyQuickFilter,
                     onDismissRequest = { showQuickFilterDialog = false },
                 )
+                if (showBatchTaggerDialog) {
+                    BatchSceneTaggerDialog(
+                        server = server,
+                        initialSceneFilter = viewModel.currentFilter?.objectFilter as? SceneFilterType,
+                        initialFilterLabel = title,
+                        onDismissRequest = { showBatchTaggerDialog = false },
+                        onCompleted = { viewModel.refresh() },
+                    )
+                }
             }
         } else {
             CircularProgress()

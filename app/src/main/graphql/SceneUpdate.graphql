@@ -2,6 +2,7 @@ mutation SceneUpdate($input: SceneUpdateInput!) {
     sceneUpdate(input: $input) {
         id
         title
+        date
         tags {
             ...TagData
         }

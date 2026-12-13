@@ -18,6 +18,7 @@ import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.data.PlaylistItem
 import com.github.damontecres.stashapp.data.toPlayListItem
 import com.github.damontecres.stashapp.util.ComposePager
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.util.MappedList
 
 @Composable
@@ -66,7 +67,7 @@ fun PlaylistListDialog(
                             }
                         }
                     },
-                title = pager.filter.name ?: stringResource(pager.filter.dataType.pluralStringId),
+                title = pager.filter.name ?: dataTypePluralName(pager.filter.dataType),
                 onClick = { index ->
                     onClickPlaylistItem.invoke(index)
                     onDismiss.invoke()

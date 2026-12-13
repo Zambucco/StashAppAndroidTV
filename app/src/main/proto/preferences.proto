@@ -54,6 +54,10 @@ message InterfacePreferences {
   optional bool show_continue_watching_row = 27;
   // DataType names whose detail-page header is shown compact ("Show less"), local to this device
   repeated string compact_header_types = 28;
+  // Legacy flag migrated into HomeLayoutStore (kept for backwards compatibility)
+  optional bool stash_ui_default_home = 29;
+  // Autoplay preview video in SceneDetailsHeader instead of static cover image (defaults to true)
+  optional bool play_scene_details_preview = 30;
 }
 
 enum TabType {

@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
@@ -200,17 +202,28 @@ fun ItemDetails(
                     modifier = Modifier,
                 ) {
                     if (favorite != null && favoriteClick != null) {
-                        val color = if (favorite) Color.Red else Color.LightGray
-
-                        ProvideTextStyle(MaterialTheme.typography.displayLarge.copy(color = color)) {
-                            Button(
-                                onClick = favoriteClick,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.fa_heart),
-                                    fontFamily = FontAwesome,
+                        // Same pill size/style as the Edit button (was a displayLarge-sized heart glyph)
+                        Button(
+                            onClick = favoriteClick,
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                        ) {
+                            if (favorite) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = null,
+                                    tint = Color.Red,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.FavoriteBorder,
+                                    contentDescription = null,
                                 )
                             }
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                text = if (favorite) "Favourited" else "Favourite",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
                         }
                     }
                     if (uiConfig.readOnlyModeDisabled && (editableTypes.isNotEmpty() || extraEditItems.isNotEmpty())) {

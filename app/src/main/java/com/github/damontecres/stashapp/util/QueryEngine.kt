@@ -8,6 +8,7 @@ import com.apollographql.apollo.api.Operation
 import com.apollographql.apollo.api.Optional
 import com.apollographql.apollo.api.Query
 import com.github.damontecres.stashapp.api.ConfigurationQuery
+import com.github.damontecres.stashapp.api.FindDuplicateScenesQuery
 import com.github.damontecres.stashapp.api.FindGalleriesQuery
 import com.github.damontecres.stashapp.api.FindGroupQuery
 import com.github.damontecres.stashapp.api.FindGroupsQuery
@@ -511,6 +512,18 @@ class QueryEngine(
     suspend fun getPluginTasks(): List<PluginTasksQuery.PluginTask> {
         val query = PluginTasksQuery()
         return executeQuery(query).data?.pluginTasks.orEmpty()
+    }
+
+    suspend fun findDuplicateScenes(
+        distance: Int = 0,
+        durationDiff: Double? = null,
+    ): List<List<FindDuplicateScenesQuery.FindDuplicateScene>> {
+        val query =
+            FindDuplicateScenesQuery(
+                distance = distance,
+                duration_diff = durationDiff,
+            )
+        return executeQuery(query).data?.findDuplicateScenes.orEmpty()
     }
 
     data class PluginConfigState(

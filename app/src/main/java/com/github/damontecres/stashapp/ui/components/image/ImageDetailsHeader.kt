@@ -291,7 +291,7 @@ fun ImageDetailsHeader(
             oCounterOnLongClick = oCounterOnLongClick,
             playPauseOnClick = playPauseState::onClick,
             isPlaying = playPauseState.showPlay,
-            sfwMode = uiConfig.sfwMode,
+            sfwMode = uiConfig.hideAdultContent,
             modifier =
                 Modifier
                     .fillMaxWidth(),

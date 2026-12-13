@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Band silhouette placeholder for artists without an image (GigVault / Music & Events mode) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Drum kit behind -->
+    <path
+        android:fillColor="#3A3F4B"
+        android:pathData="M42,70a18,8 0,1 0,36 0a18,8 0,1 0,-36 0zM42,70v12a18,8 0,0 0,36 0v-12a18,8 0,0 1,-36 0z" />
+    <path
+        android:fillColor="#3A3F4B"
+        android:pathData="M30,58h14v2h-14zM76,58h14v2h-14z" />
+
+    <!-- Guitarist (left) -->
+    <path
+        android:fillColor="#7A8194"
+        android:pathData="M24,40a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    <path
+        android:fillColor="#7A8194"
+        android:pathData="M21,104l3,-38c0.6,-7 4,-11 7,-11s6.4,4 7,11l3,38h-6l-2,-26h-4l-2,26z" />
+    <!-- Guitar -->
+    <path
+        android:fillColor="#9AA1B3"
+        android:pathData="M22,80a7,6 0,1 0,14 0a7,6 0,1 0,-14 0zM33,77l16,-16l2,2l-16,16z" />
+
+    <!-- Singer (centre, tallest) with mic stand -->
+    <path
+        android:fillColor="#B4BACB"
+        android:pathData="M52,32a8,8 0,1 0,16 0a8,8 0,1 0,-16 0z" />
+    <path
+        android:fillColor="#B4BACB"
+        android:pathData="M48,108l3,-48c0.6,-8 4.5,-12 9,-12s8.4,4 9,12l3,48h-7l-2,-30h-6l-2,30z" />
+    <path
+        android:fillColor="#D6DAE4"
+        android:pathData="M74,40h3v68h-3zM70,108h11v2h-11zM72,36a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z" />
+
+    <!-- Bassist (right) -->
+    <path
+        android:fillColor="#7A8194"
+        android:pathData="M82,40a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    <path
+        android:fillColor="#7A8194"
+        android:pathData="M79,104l3,-38c0.6,-7 4,-11 7,-11s6.4,4 7,11l3,38h-6l-2,-26h-4l-2,26z" />
+    <path
+        android:fillColor="#9AA1B3"
+        android:pathData="M84,80a7,6 0,1 0,14 0a7,6 0,1 0,-14 0zM87,77l-16,-16l-2,2l16,16z" />
+</vector>

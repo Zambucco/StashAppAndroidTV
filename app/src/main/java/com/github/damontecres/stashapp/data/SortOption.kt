@@ -37,6 +37,16 @@ sealed interface SortOption {
          */
         @StringRes val nameStringId: Int?,
         override val requiresVersion: Version = Version.MINIMUM_STASH_VERSION,
+        /**
+         * The string resource for the readable name of the sort in music/events mode, or null to use
+         * [nameStringId]
+         *
+         * Deliberately not declared on [SortOption] itself: a default implementation on a sealed interface is a JVM
+         * default method, and initializing an object such as [Name] would then initialize the interface (and its
+         * companion) while that object is still being constructed, which caches a null option in the sort lists.
+         * See [musicNameStringId].
+         */
+        @StringRes val musicNameStringId: Int? = null,
     ) : SortOption {
         override fun getString(context: Context): String = if (nameStringId != null) context.getString(nameStringId) else key
     }
@@ -49,11 +59,20 @@ sealed interface SortOption {
 
     @Serializable
     data object CareerLength :
-        SortOptionImpl("career_length", R.string.stashapp_career_length, Version.V0_27_0)
+        SortOptionImpl(
+            "career_length",
+            R.string.stashapp_career_length,
+            Version.V0_27_0,
+            musicNameStringId = R.string.music_active_years,
+        )
 
     @Serializable
     data object ChildCount :
-        SortOptionImpl("child_count", R.string.stashapp_subsidiary_studio_count)
+        SortOptionImpl(
+            "child_count",
+            R.string.stashapp_subsidiary_studio_count,
+            musicNameStringId = R.string.music_sort_stage_count,
+        )
 
     @Serializable
     data object CreatedAt : SortOptionImpl("created_at", R.string.stashapp_created_at)
@@ -131,11 +150,19 @@ sealed interface SortOption {
 
     @Serializable
     data object PerformerCount :
-        SortOptionImpl("performer_count", R.string.stashapp_performer_count)
+        SortOptionImpl(
+            "performer_count",
+            R.string.stashapp_performer_count,
+            musicNameStringId = R.string.music_sort_artist_count,
+        )
 
     @Serializable
     data object PerformersCount :
-        SortOptionImpl("performers_count", R.string.stashapp_performer_count)
+        SortOptionImpl(
+            "performers_count",
+            R.string.stashapp_performer_count,
+            musicNameStringId = R.string.music_sort_artist_count,
+        )
 
     @Serializable
     data object PlayCount :
@@ -165,10 +192,19 @@ sealed interface SortOption {
 
     @Serializable
     data object SceneMarkersCount :
-        SortOptionImpl("scene_markers_count", R.string.stashapp_marker_count)
+        SortOptionImpl(
+            "scene_markers_count",
+            R.string.stashapp_marker_count,
+            musicNameStringId = R.string.music_sort_track_count,
+        )
 
     @Serializable
-    data object ScenesCount : SortOptionImpl("scenes_count", R.string.stashapp_scene_count)
+    data object ScenesCount :
+        SortOptionImpl(
+            "scenes_count",
+            R.string.stashapp_scene_count,
+            musicNameStringId = R.string.music_sort_performance_count,
+        )
 
     @Serializable
     data object ScenesUpdatedAt :
@@ -178,10 +214,20 @@ sealed interface SortOption {
     data object Seconds : SortOptionImpl("seconds", R.string.stashapp_seconds)
 
     @Serializable
-    data object Studio : SortOptionImpl("studio", R.string.stashapp_studio)
+    data object Studio :
+        SortOptionImpl(
+            "studio",
+            R.string.stashapp_studio,
+            musicNameStringId = R.string.music_studio,
+        )
 
     @Serializable
-    data object TagCount : SortOptionImpl("tag_count", R.string.stashapp_tag_count)
+    data object TagCount :
+        SortOptionImpl(
+            "tag_count",
+            R.string.stashapp_tag_count,
+            musicNameStringId = R.string.music_sort_genre_count,
+        )
 
     @Serializable
     data object Title : SortOptionImpl("title", R.string.stashapp_title)
@@ -387,3 +433,46 @@ sealed interface SortOption {
             }
     }
 }
+
+/**
+ * The string resource for the readable name of this sort when the server is presented as a music/events library,
+ * or null if the default name already fits
+ */
+@get:StringRes
+val SortOption.musicNameStringId: Int?
+    get() = (this as? SortOption.SortOptionImpl)?.musicNameStringId
+
+/**
+ * Sorts that only make sense for adult content, so they are not offered when the server is presented as a
+ * music/events library
+ */
+private val MUSIC_EVENTS_HIDDEN_SORT_OPTIONS: Set<SortOption> =
+    setOf(
+        SortOption.OCounter,
+        SortOption.LastOAt,
+        SortOption.Measurements,
+        SortOption.PenisLength,
+    )
+
+/**
+ * Whether this sort should be offered when the server is presented as a music/events library
+ */
+fun SortOption.isAvailableInMusicEventsMode(): Boolean = this !in MUSIC_EVENTS_HIDDEN_SORT_OPTIONS
+
+/**
+ * The readable name of this sort, honoring the server's music/events mode
+ */
+fun SortOption.getString(
+    context: Context,
+    musicEventsMode: Boolean,
+): String {
+    val musicRes = if (musicEventsMode) musicNameStringId else null
+    return if (musicRes != null) context.getString(musicRes) else getString(context)
+}
+
+/**
+ * The sorts to offer for a music/events library, ie. without the adult-only sorts
+ */
+fun List<SortOption>.availableInMusicEventsMode(musicEventsMode: Boolean): List<SortOption> =
+    if (musicEventsMode) filter { it.isAvailableInMusicEventsMode() } else this
+

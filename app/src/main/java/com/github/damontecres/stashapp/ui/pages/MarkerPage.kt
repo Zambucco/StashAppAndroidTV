@@ -60,6 +60,7 @@ import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.compat.Button
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.components.CreatedTimestamp
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
@@ -363,7 +364,7 @@ fun MarkerPageContent(
 
                 if (tags.isNotEmpty()) {
                     ItemsRow(
-                        title = stringResource(DataType.TAG.pluralStringId),
+                        title = dataTypePluralName(DataType.TAG),
                         items = tags,
                         uiConfig = uiConfig,
                         itemOnClick = itemOnClick,

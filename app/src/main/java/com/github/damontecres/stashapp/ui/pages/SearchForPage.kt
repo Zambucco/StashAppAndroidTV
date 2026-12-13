@@ -57,6 +57,8 @@ import com.github.damontecres.stashapp.ui.Material3AppTheme
 import com.github.damontecres.stashapp.ui.cards.StashCard
 import com.github.damontecres.stashapp.ui.components.ItemsRow
 import com.github.damontecres.stashapp.ui.components.SearchEditTextBox
+import com.github.damontecres.stashapp.ui.dataTypeName
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.util.CreateNew
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.MutationEngine
@@ -128,7 +130,7 @@ fun SearchForDialog(
                 ) {
                     SearchForPage(
                         server = server,
-                        title = dialogTitle ?: ("Add " + stringResource(dataType.stringId)),
+                        title = dialogTitle ?: ("Add " + dataTypeName(dataType)),
                         searchId = 0,
                         dataType = dataType,
                         itemOnClick = { id, item ->
@@ -505,7 +507,7 @@ fun SearchForPage(
                     title =
                         stringResource(
                             R.string.format_recently_used,
-                            context.getString(dataType.pluralStringId).lowercase(),
+                            dataTypePluralName(dataType).lowercase(),
                         ),
                     items = recent,
                     uiConfig = uiConfig,

@@ -89,7 +89,9 @@ import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
+import com.github.damontecres.stashapp.ui.components.BatchSceneTaggerDialog
 import com.github.damontecres.stashapp.ui.components.CircularProgress
+import com.github.damontecres.stashapp.ui.components.DuplicateScenesDialog
 import com.github.damontecres.stashapp.ui.components.SwitchWithLabel
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
@@ -144,6 +146,8 @@ fun UtilitiesPage(
 
     var runningJobLabel by remember { mutableStateOf<String?>(null) }
     var jobStatusText by remember { mutableStateOf<String?>(null) }
+    var showBatchTaggerDialog by remember { mutableStateOf(false) }
+    var showDuplicatesDialog by remember { mutableStateOf(false) }
     var showFolderPicker by remember { mutableStateOf(false) }
 
     var subtitlePluginInstalled by remember(server) { mutableStateOf(false) }
@@ -334,8 +338,10 @@ fun UtilitiesPage(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             PrimaryActionButton(
                                 enabled = actionsEnabled,
@@ -353,7 +359,7 @@ fun UtilitiesPage(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                 Spacer(Modifier.size(8.dp))
-                                Text(text = stringResource(R.string.scan_staging_now))
+                                Text(text = stringResource(R.string.scan_staging_now), maxLines = 1, softWrap = false)
                             }
 
                             Button(
@@ -373,7 +379,7 @@ fun UtilitiesPage(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                 Spacer(Modifier.size(8.dp))
-                                Text(text = stringResource(R.string.scan_full_library))
+                                Text(text = stringResource(R.string.scan_full_library), maxLines = 1, softWrap = false)
                             }
 
                             if (uiConfig.readOnlyModeDisabled) {
@@ -383,12 +389,10 @@ fun UtilitiesPage(
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = null)
                                     Spacer(Modifier.size(8.dp))
-                                    Text(text = stringResource(R.string.customise_home_screen))
+                                    Text(text = stringResource(R.string.customise_home_screen), maxLines = 1, softWrap = false)
                                 }
                             }
-                        }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(
                                 enabled = actionsEnabled,
                                 onClick = {
@@ -406,7 +410,7 @@ fun UtilitiesPage(
                             ) {
                                 Icon(Icons.Default.Build, contentDescription = null)
                                 Spacer(Modifier.size(8.dp))
-                                Text(text = stringResource(R.string.run_generate))
+                                Text(text = stringResource(R.string.run_generate), maxLines = 1, softWrap = false)
                             }
 
                             Button(
@@ -414,7 +418,27 @@ fun UtilitiesPage(
                             ) {
                                 Icon(Icons.Default.Search, contentDescription = null)
                                 Spacer(Modifier.size(8.dp))
-                                Text(text = stringResource(R.string.target_folders))
+                                Text(text = stringResource(R.string.target_folders), maxLines = 1, softWrap = false)
+                            }
+
+                            // Adult-content tools are hidden when the library is presented as music/events
+                            if (!uiConfig.hideAdultContent) {
+                                Button(
+                                    enabled = actionsEnabled,
+                                    onClick = { showBatchTaggerDialog = true },
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null)
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(text = stringResource(R.string.batch_tagger_title), maxLines = 1, softWrap = false)
+                                }
+
+                                Button(
+                                    onClick = { showDuplicatesDialog = true },
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(text = stringResource(R.string.utilities_duplicates), maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -729,6 +753,31 @@ fun UtilitiesPage(
                     )
                 }
 
+                if (!uiConfig.hideAdultContent) {
+                    item(key = "pinned_duplicates_utility") {
+                        Button(
+                            onClick = { showDuplicatesDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                            Spacer(Modifier.size(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.utilities_duplicates),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.duplicates_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 items(
                     items = organizedTasks.pinnedTasks,
                     key = { "pinned:${it.pluginId}:${it.taskName}" },
@@ -836,6 +885,28 @@ fun UtilitiesPage(
                 }
             }
         }
+    }
+
+    if (showBatchTaggerDialog) {
+        BatchSceneTaggerDialog(
+            server = server,
+            onDismissRequest = { showBatchTaggerDialog = false },
+            onCompleted = {},
+            onJobStarted = { _, label -> jobStatusText = "$label: queued on server" },
+        )
+    }
+
+    if (showDuplicatesDialog) {
+        val navigationManager = LocalGlobalContext.current.navigationManager
+        DuplicateScenesDialog(
+            server = server,
+            canDelete = uiConfig.readOnlyModeDisabled,
+            onOpenScene = { sceneId ->
+                showDuplicatesDialog = false
+                navigationManager.navigate(Destination.Item(com.github.damontecres.stashapp.data.DataType.SCENE, sceneId))
+            },
+            onDismissRequest = { showDuplicatesDialog = false },
+        )
     }
 
     if (isTvDevice) {

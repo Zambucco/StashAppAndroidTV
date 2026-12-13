@@ -51,6 +51,7 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.cards.StashCard
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
@@ -344,7 +345,7 @@ fun SearchPage(
                     if (category == null) {
                         stringResource(R.string.all)
                     } else {
-                        stringResource(category.pluralStringId)
+                        dataTypePluralName(category)
                     }
                 FilterChipButton(
                     label = label,
@@ -396,7 +397,7 @@ fun SearchPage(
                     uiConfig = uiConfig,
                     row =
                         FrontPageParser.FrontPageRow.Success(
-                            name = stringResource(dataType.pluralStringId),
+                            name = dataTypePluralName(dataType),
                             filter =
                                 FilterArgs(
                                     dataType = dataType,

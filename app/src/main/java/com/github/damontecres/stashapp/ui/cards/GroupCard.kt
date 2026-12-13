@@ -55,8 +55,8 @@ fun GroupCard(
         longClicker = longClicker,
         getFilterAndPosition = getFilterAndPosition,
         uiConfig = uiConfig,
-        imageWidth = GroupPresenter.CARD_WIDTH.dp / 2,
-        imageHeight = GroupPresenter.CARD_HEIGHT.dp / 2,
+        imageWidth = uniformCardImageSize(GroupPresenter.CARD_WIDTH.dp / 2, GroupPresenter.CARD_HEIGHT.dp / 2).first,
+        imageHeight = uniformCardImageSize(GroupPresenter.CARD_WIDTH.dp / 2, GroupPresenter.CARD_HEIGHT.dp / 2).second,
         imageUrl = imageUrl,
         defaultImageDrawableRes = R.drawable.default_group,
         videoUrl = null,
@@ -76,7 +76,7 @@ fun GroupCard(
         description = { focused ->
             item?.let {
                 IconRowText(
-                    sfwMode = uiConfig.sfwMode,
+                    sfwMode = uiConfig.hideAdultContent,
                     dataTypeMap,
                     item.o_counter,
                     Modifier

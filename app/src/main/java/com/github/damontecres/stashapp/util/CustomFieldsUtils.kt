@@ -14,7 +14,8 @@ fun customFieldEntries(raw: Any?): List<Pair<String, String>> {
         .mapNotNull { (key, value) ->
             val keyStr = key?.toString()
             val valueStr = formatCustomFieldValue(value)
-            if (keyStr.isNullOrBlank() || valueStr.isNullOrBlank()) {
+            if (keyStr.isNullOrBlank() || valueStr.isNullOrBlank() || keyStr == VenueTools.LOCATION_FIELD) {
+                // Location gets its own detail row (see VenueTools), so don't repeat it under "More info"
                 null
             } else {
                 keyStr to valueStr

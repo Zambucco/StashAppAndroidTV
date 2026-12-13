@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name" translatable="false">GigVault</string>
+    <string name="app_name_long">GigVault for Android TV</string>
+</resources>

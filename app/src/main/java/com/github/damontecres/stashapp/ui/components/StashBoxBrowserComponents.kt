@@ -114,7 +114,7 @@ private enum class StashDbStudioDirectoryScope(
     ALL("All StashDB"),
     NETWORKS("Networks Only"),
     MY_LIBRARY("My Library"),
-    FAVORITES("Favorites"),
+    FAVORITES("Favourites"),
 }
 
 private enum class StashDbGenderChoice(

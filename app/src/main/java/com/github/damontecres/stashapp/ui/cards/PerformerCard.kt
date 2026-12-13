@@ -97,6 +97,11 @@ fun PerformerCard(
             }
         } ?: ""
 
+    // Music & Events (GigVault): band logos tend to be square, so use a 3:4 card (just taller than square)
+    // and a band silhouette instead of Stash's default person placeholder
+    val musicMode = com.github.damontecres.stashapp.ui.LocalMusicEventsMode.current
+    val (cardImageWidth, cardImageHeight) = uniformCardImageSize(PerformerPresenter.CARD_WIDTH.dp / 2, PerformerPresenter.CARD_HEIGHT.dp / 2)
+
     RootCard(
         item = item,
         modifier =
@@ -106,14 +111,15 @@ fun PerformerCard(
         longClicker = longClicker,
         getFilterAndPosition = getFilterAndPosition,
         uiConfig = uiConfig,
-        imageWidth = PerformerPresenter.CARD_WIDTH.dp / 2,
-        imageHeight = PerformerPresenter.CARD_HEIGHT.dp / 2,
+        imageWidth = cardImageWidth,
+        imageHeight = cardImageHeight,
         imageUrl = item?.image_path,
+        defaultImageDrawableRes = if (musicMode) R.drawable.default_band else null,
         title = title,
         subtitle = { Text(subtitle) },
         description = {
             IconRowText(
-                sfwMode = uiConfig.sfwMode,
+                sfwMode = uiConfig.hideAdultContent,
                 dataTypeMap,
                 item?.o_counter ?: -1,
                 Modifier

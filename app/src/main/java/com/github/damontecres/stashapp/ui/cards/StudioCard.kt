@@ -56,8 +56,8 @@ fun StudioCard(
         longClicker = longClicker,
         getFilterAndPosition = getFilterAndPosition,
         uiConfig = uiConfig,
-        imageWidth = StudioPresenter.CARD_WIDTH.dp / 2,
-        imageHeight = StudioPresenter.CARD_HEIGHT.dp / 2,
+        imageWidth = uniformCardImageSize(StudioPresenter.CARD_WIDTH.dp / 2, StudioPresenter.CARD_HEIGHT.dp / 2).first,
+        imageHeight = uniformCardImageSize(StudioPresenter.CARD_WIDTH.dp / 2, StudioPresenter.CARD_HEIGHT.dp / 2).second,
         imageUrl = imageUrl,
         contentPadding = PaddingValues(8.dp),
         defaultImageDrawableRes = R.drawable.default_studio,
@@ -68,7 +68,7 @@ fun StudioCard(
         },
         description = {
             IconRowText(
-                sfwMode = uiConfig.sfwMode,
+                sfwMode = uiConfig.hideAdultContent,
                 dataTypeMap,
                 item?.o_counter,
                 Modifier

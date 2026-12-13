@@ -121,8 +121,8 @@ fun GalleryCard(
         longClicker = longClicker,
         getFilterAndPosition = getFilterAndPosition,
         uiConfig = uiConfig,
-        imageWidth = GalleryPresenter.CARD_WIDTH.dp / 2,
-        imageHeight = GalleryPresenter.CARD_HEIGHT.dp / 2,
+        imageWidth = uniformCardImageSize(GalleryPresenter.CARD_WIDTH.dp / 2, GalleryPresenter.CARD_HEIGHT.dp / 2).first,
+        imageHeight = uniformCardImageSize(GalleryPresenter.CARD_WIDTH.dp / 2, GalleryPresenter.CARD_HEIGHT.dp / 2).second,
         imageUrl = imageUrl,
         defaultImageDrawableRes = R.drawable.default_gallery,
         videoUrl = null,
@@ -148,7 +148,7 @@ fun GalleryCard(
         },
         description = {
             IconRowText(
-                sfwMode = uiConfig.sfwMode,
+                sfwMode = uiConfig.hideAdultContent,
                 dataTypeMap,
                 null,
                 Modifier

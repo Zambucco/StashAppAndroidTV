@@ -594,9 +594,21 @@ fun StashGrid(
     val orientation = LocalConfiguration.current.orientation
     val navigationManager = LocalGlobalContext.current.navigationManager
     val startPosition = initialPosition.coerceIn(0, (pager.size - 1).coerceAtLeast(0))
+    // GigVault: every non-video card shares one uniform width (see uniformCardImageSize)
+    val musicMode = com.github.damontecres.stashapp.ui.LocalMusicEventsMode.current
+    val gridDataType = pager.filter.dataType
+    val cardWidthForColumns =
+        if (musicMode &&
+            gridDataType != com.github.damontecres.stashapp.data.DataType.SCENE &&
+            gridDataType != com.github.damontecres.stashapp.data.DataType.MARKER
+        ) {
+            com.github.damontecres.stashapp.presenters.PerformerPresenter.CARD_WIDTH
+        } else {
+            gridDataType.defaultCardWidth
+        }
     val columns =
         (
-            uiConfig.cardSettings.columns * (ScenePresenter.CARD_WIDTH.toDouble() / pager.filter.dataType.defaultCardWidth) +
+            uiConfig.cardSettings.columns * (ScenePresenter.CARD_WIDTH.toDouble() / cardWidthForColumns) +
                 // TODO better sizing
                 if (isNotTvDevice && orientation == Configuration.ORIENTATION_LANDSCAPE) 1 else 0
         ).toInt().coerceAtLeast(1)

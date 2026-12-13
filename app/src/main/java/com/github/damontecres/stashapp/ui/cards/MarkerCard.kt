@@ -85,7 +85,7 @@ fun MarkerCard(
         },
         description = {
             IconRowText(
-                sfwMode = uiConfig.sfwMode,
+                sfwMode = uiConfig.hideAdultContent,
                 dataTypeMap,
                 null,
                 Modifier

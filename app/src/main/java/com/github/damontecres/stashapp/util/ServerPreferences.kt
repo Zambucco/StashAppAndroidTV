@@ -8,6 +8,7 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.api.ConfigurationGeneralMarkerPreviewQuery
 import com.github.damontecres.stashapp.api.ConfigurationQuery
+import com.github.damontecres.stashapp.BuildConfig
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.util.plugin.CompanionPlugin
@@ -62,6 +63,27 @@ class ServerPreferences(
     val abbreviateCounters get() = preferences.getBoolean(PREF_INTERFACE_ABBREV_COUNTERS, false)
 
     val sfwMode get() = preferences.getBoolean(PREF_INTERFACE_SFW_MODE, false)
+
+    /**
+     * Whether this server's library should be presented as a music/events library.
+     *
+     * This is an app-only, per-server setting (it is never reported by the server), so it is stored in this
+     * server's preferences and therefore can be enabled for one server without affecting the others.
+     */
+    val musicEventsMode get() = preferences.getBoolean(PREF_APP_MUSIC_EVENTS_MODE, BuildConfig.MUSIC_EVENTS_DEFAULT)
+
+    fun setMusicEventsMode(enabled: Boolean) = preferences.edit { putBoolean(PREF_APP_MUSIC_EVENTS_MODE, enabled) }
+
+    /**
+     * The name of the tag that marks performers as bands, or blank when the optional "Bands" browse page is
+     * disabled.
+     *
+     * Like [musicEventsMode] this is an app-only, per-server setting, so one server can have a Bands page and
+     * another cannot. See [com.github.damontecres.stashapp.util.BandTags].
+     */
+    val bandTagName get() = preferences.getString(PREF_APP_BAND_TAG_NAME, "").orEmpty()
+
+    fun setBandTagName(name: String) = preferences.edit { putString(PREF_APP_BAND_TAG_NAME, name.trim()) }
 
     /** Server `interface.maximumLoopDuration` in seconds, 0 = auto-loop off */
     val maximumLoopDuration get() = preferences.getInt(PREF_INTERFACE_MAX_LOOP_DURATION, 0)
@@ -511,6 +533,17 @@ class ServerPreferences(
 
         const val PREF_JOB_SCAN = "app.job.scan"
         const val PREF_JOB_GENERATE = "app.job.generate"
+
+        /**
+         * App-only, per-server setting. Deliberately an `app.` key so [updatePreferences] never overwrites it with a
+         * server value.
+         */
+        const val PREF_APP_MUSIC_EVENTS_MODE = "app.musicEventsMode"
+
+        /**
+         * App-only, per-server name of the tag that marks performers as bands. Blank disables the Bands page.
+         */
+        const val PREF_APP_BAND_TAG_NAME = "app.bandTagName"
     }
 
     private fun JSONObject.toMap(): Map<String, *> =

@@ -33,6 +33,7 @@ import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.asMarkerData
 import com.github.damontecres.stashapp.util.createSceneSuggestionFilter
+import com.github.damontecres.stashapp.util.normalizeEditedDate
 import com.github.damontecres.stashapp.util.normalizeEditedName
 import com.github.damontecres.stashapp.util.showSetRatingToast
 import com.github.damontecres.stashapp.util.toLongMilliseconds
@@ -341,6 +342,33 @@ class SceneDetailsViewModel(
                 val current = scene
                 if (current != null) {
                     val updatedScene = current.copy(title = updatedTitle)
+                    scene = updatedScene
+                    loadingState.value = SceneLoadingState.Success(updatedScene)
+                } else {
+                    init()
+                }
+                onResult?.invoke(true)
+            } else {
+                onResult?.invoke(false)
+            }
+        }
+    }
+
+    fun updateDate(
+        newDate: String,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val normalized = normalizeEditedDate(newDate)
+        if (normalized == null) {
+            onResult?.invoke(false)
+            return
+        }
+        viewModelScope.launch(exceptionHandler) {
+            val updated = mutationEngine.updateSceneDate(sceneId, normalized)
+            if (updated != null) {
+                val current = scene
+                if (current != null) {
+                    val updatedScene = current.copy(date = updated.date)
                     scene = updatedScene
                     loadingState.value = SceneLoadingState.Success(updatedScene)
                 } else {

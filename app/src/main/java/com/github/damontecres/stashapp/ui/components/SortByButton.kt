@@ -20,8 +20,11 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.type.SortDirectionEnum
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.SortAndDirection
+import com.github.damontecres.stashapp.data.availableInMusicEventsMode
 import com.github.damontecres.stashapp.data.flip
+import com.github.damontecres.stashapp.data.getString
 import com.github.damontecres.stashapp.ui.FontAwesome
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.Material3AppTheme
 import com.github.damontecres.stashapp.ui.compat.Button
 
@@ -36,6 +39,7 @@ fun SortByButton(
     val currentDirection = current.direction
     var sortByDropDown by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val musicEventsMode = LocalMusicEventsMode.current
 
     Box(modifier = modifier) {
         Button(
@@ -59,7 +63,7 @@ fun SortByButton(
                             )
                         }
                         append(" ")
-                        append(currentSort.getString(LocalContext.current))
+                        append(currentSort.getString(context, musicEventsMode))
                     },
             )
         }
@@ -70,7 +74,8 @@ fun SortByButton(
                 onDismissRequest = { sortByDropDown = false },
             ) {
                 dataType.sortOptions
-                    .sortedBy { it.getString(context) }
+                    .availableInMusicEventsMode(musicEventsMode)
+                    .sortedBy { it.getString(context, musicEventsMode) }
                     .forEach { sortOption ->
                         DropdownMenuItem(
                             leadingIcon = {
@@ -92,7 +97,7 @@ fun SortByButton(
                             },
                             text = {
                                 Text(
-                                    text = sortOption.getString(context),
+                                    text = sortOption.getString(context, musicEventsMode),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             },

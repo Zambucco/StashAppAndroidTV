@@ -1,7 +1,6 @@
 package com.github.damontecres.stashapp.ui.nav
 
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.DrawerValue
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.ui.theme.SafeArea
 import org.junit.Assert.assertEquals
@@ -39,6 +38,27 @@ class NavDrawerWidthTest {
             resolveNavDrawerFocusTarget(listOf(DrawerPage.DataTypePage(DataType.SCENE), DrawerPage.SettingPage)),
         )
         assertNull(resolveNavDrawerFocusTarget(emptyList()))
+    }
+
+    @Test
+    fun `resolveNavDrawerFocusTarget lands on the current section`() {
+        val galleries = DrawerPage.DataTypePage(DataType.GALLERY)
+        val pages =
+            listOf(
+                DrawerPage.SearchPage,
+                DrawerPage.HomePage,
+                DrawerPage.DataTypePage(DataType.PERFORMER),
+                galleries,
+                DrawerPage.SettingPage,
+            )
+        assertEquals(galleries, resolveNavDrawerFocusTarget(pages, galleries))
+        assertEquals(
+            DrawerPage.DataTypePage(DataType.PERFORMER),
+            resolveNavDrawerFocusTarget(pages, DrawerPage.DataTypePage(DataType.PERFORMER)),
+        )
+        // A section that isn't in the sidebar falls back to Home
+        assertEquals(DrawerPage.HomePage, resolveNavDrawerFocusTarget(pages, DrawerPage.DataTypePage(DataType.TAG)))
+        assertEquals(DrawerPage.HomePage, resolveNavDrawerFocusTarget(pages, null))
     }
 
     @Test

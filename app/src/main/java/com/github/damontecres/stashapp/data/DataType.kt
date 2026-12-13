@@ -32,6 +32,14 @@ enum class DataType(
      */
     @StringRes val pluralStringId: Int,
     /**
+     * The string resource for the singular form of the data type when the server is in music/events mode
+     */
+    @StringRes val musicStringId: Int,
+    /**
+     * The string resource for the plural form of the data type when the server is in music/events mode
+     */
+    @StringRes val musicPluralStringId: Int,
+    /**
      * The string resource for the icon form of the data type
      */
     @StringRes val iconStringId: Int,
@@ -48,6 +56,8 @@ enum class DataType(
         FilterMode.SCENES,
         R.string.stashapp_scene,
         R.string.stashapp_scenes,
+        R.string.music_scene,
+        R.string.music_scenes,
         R.string.fa_circle_play,
         SortAndDirection(SortOption.Date, SortDirectionEnum.DESC),
         SortOption.SCENE_SORT_OPTIONS,
@@ -56,6 +66,8 @@ enum class DataType(
         FilterMode.GROUPS,
         R.string.stashapp_group,
         R.string.stashapp_groups,
+        R.string.music_group,
+        R.string.music_groups,
         R.string.fa_film,
         SortAndDirection.NAME_ASC,
         SortOption.GROUP_SORT_OPTIONS,
@@ -64,6 +76,8 @@ enum class DataType(
         FilterMode.SCENE_MARKERS,
         R.string.stashapp_markers,
         R.string.stashapp_markers,
+        R.string.music_marker,
+        R.string.music_markers,
         R.string.fa_location_dot,
         SortAndDirection(SortOption.SceneId, SortDirectionEnum.DESC),
         SortOption.MARKER_SORT_OPTIONS,
@@ -72,6 +86,8 @@ enum class DataType(
         FilterMode.PERFORMERS,
         R.string.stashapp_performer,
         R.string.stashapp_performers,
+        R.string.music_performer,
+        R.string.music_performers,
         R.string.fa_user,
         SortAndDirection.NAME_ASC,
         SortOption.PERFORMER_SORT_OPTIONS,
@@ -80,6 +96,8 @@ enum class DataType(
         FilterMode.STUDIOS,
         R.string.stashapp_studio,
         R.string.stashapp_studios,
+        R.string.music_studio,
+        R.string.music_studios,
         R.string.fa_video,
         SortAndDirection.NAME_ASC,
         SortOption.STUDIO_SORT_OPTIONS,
@@ -88,6 +106,8 @@ enum class DataType(
         FilterMode.TAGS,
         R.string.stashapp_tag,
         R.string.stashapp_tags,
+        R.string.music_tag,
+        R.string.music_tags,
         R.string.fa_tag,
         SortAndDirection.NAME_ASC,
         SortOption.TAG_SORT_OPTIONS,
@@ -96,12 +116,16 @@ enum class DataType(
         FilterMode.IMAGES,
         R.string.stashapp_image,
         R.string.stashapp_images,
+        R.string.stashapp_image,
+        R.string.stashapp_images,
         R.string.fa_image,
         SortAndDirection.PATH_ASC,
         SortOption.IMAGE_SORT_OPTIONS,
     ),
     GALLERY(
         FilterMode.GALLERIES,
+        R.string.stashapp_gallery,
+        R.string.stashapp_galleries,
         R.string.stashapp_gallery,
         R.string.stashapp_galleries,
         R.string.fa_images,
@@ -126,6 +150,17 @@ enum class DataType(
             } as KClass<StashDataFilter>
 
     val supportsPlaylists get() = this == SCENE || this == MARKER
+
+    /**
+     * The string resource for the singular form of this data type, honoring the server's music/events mode
+     */
+    fun nameRes(musicEventsMode: Boolean): Int = if (musicEventsMode) musicStringId else stringId
+
+    /**
+     * The string resource for the plural form of this data type, honoring the server's music/events mode
+     */
+    fun pluralNameRes(musicEventsMode: Boolean): Int =
+        if (musicEventsMode) musicPluralStringId else pluralStringId
 
     companion object {
         fun fromFilterMode(mode: FilterMode): DataType? =

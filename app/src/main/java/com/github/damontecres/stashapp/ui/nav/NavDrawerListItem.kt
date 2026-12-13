@@ -49,6 +49,7 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
+import com.github.damontecres.stashapp.ui.drawerPageName
 import com.github.damontecres.stashapp.ui.isElementVisible
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.NavActiveIndicatorStyle
@@ -250,7 +251,7 @@ fun NavDrawerListItem(
         if (isSelected && drawerOpen && tokens.navActiveStyle == NavActiveIndicatorStyle.HATCHED_BAR) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(id = page.name),
+                    text = drawerPageName(page),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -263,7 +264,7 @@ fun NavDrawerListItem(
             }
         } else {
             Text(
-                text = stringResource(id = page.name),
+                text = drawerPageName(page),
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

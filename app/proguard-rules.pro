@@ -19,3 +19,6 @@
 -keep class * extends androidx.lifecycle.ViewModel {
   public <init>();
 }
+
+-keep class com.github.damontecres.stashapp.util.HomeLayoutCodec { *; }
+-keep class com.github.damontecres.stashapp.util.HomeLayoutCodec$** { *; }

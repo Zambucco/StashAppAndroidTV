@@ -2,10 +2,19 @@ package com.github.damontecres.stashapp.util
 
 import android.content.Context
 import android.util.Log
-import com.github.damontecres.stashapp.R
+import com.apollographql.apollo.api.Optional
+import com.github.damontecres.stashapp.api.type.CriterionModifier
 import com.github.damontecres.stashapp.api.type.FilterMode
+import com.github.damontecres.stashapp.api.type.HierarchicalMultiCriterionInput
+import com.github.damontecres.stashapp.api.type.IntCriterionInput
+import com.github.damontecres.stashapp.api.type.SceneFilterType
+import com.github.damontecres.stashapp.api.type.SortDirectionEnum
+import com.github.damontecres.stashapp.api.type.StringCriterionInput
+import com.github.damontecres.stashapp.api.type.StudioFilterType
+import com.github.damontecres.stashapp.api.type.TagFilterType
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.SortAndDirection
+import com.github.damontecres.stashapp.data.SortOption
 import com.github.damontecres.stashapp.data.StashFindFilter
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.suppliers.toFilterArgs
@@ -24,6 +33,11 @@ class FrontPageParser(
     private val queryEngine: QueryEngine,
     private val filterParser: FilterParser,
     private val pageSize: Int = 25,
+    /**
+     * Whether the server is presented as a music & events library, which renames the row objects
+     * (Groups -> Festivals, Performers -> Artists, ...)
+     */
+    private val musicEventsMode: Boolean = false,
 ) {
     companion object {
         const val TAG = "FrontPageParser"
@@ -70,69 +84,78 @@ class FrontPageParser(
     private suspend fun addCustomFilterRow(frontPageFilter: Map<String, *>): Deferred<FrontPageRow> =
         withContext(Dispatchers.IO) {
             try {
-                val msg = frontPageFilter["message"] as Map<String, *>
+                val msg = frontPageFilter["message"] as? Map<*, *>
+                val msgId = msg?.get("id")?.toString()
                 val objType =
-                    (msg["values"] as Map<String, String>)["objects"] as String
-                val description =
-                    when (msg["id"].toString()) {
-                        "recently_added_objects" -> {
-                            context.getString(
-                                R.string.stashapp_recently_added_objects,
-                                objType,
-                            )
-                        }
-
-                        "recently_released_objects" -> {
-                            context.getString(
-                                R.string.stashapp_recently_released_objects,
-                                objType,
-                            )
-                        }
-
-                        else -> {
-                            objType
-                        }
-                    }
-
-                val sortBy =
-                    (frontPageFilter.getCaseInsensitive("sortBy") as String?)
-                        ?: when (msg["id"].toString()) {
-                            // Just in case, fall back to a reasonable default
-                            "recently_added_objects" -> "created_at"
-
-                            "recently_released_objects" -> "date"
-
-                            else -> null
-                        }
+                    (msg?.get("values") as? Map<*, *>)?.get("objects")?.toString() ?: HomeRowNaming.DEFAULT_OBJECTS
                 val mode = FilterMode.safeValueOf(frontPageFilter["mode"] as String)
                 val dataType =
                     DataType.fromFilterMode(mode)
                         ?: return@withContext CompletableDeferred(FrontPageRow.NotSupported)
+                val description =
+                    HomeRowNaming.title(
+                        context = context,
+                        messageId = msgId,
+                        serverObjects = objType,
+                        dataType = dataType,
+                        musicEventsMode = musicEventsMode,
+                        defaultTitle = objType,
+                    )
+
+                val sortBy =
+                    (frontPageFilter.getCaseInsensitive("sortBy") as String?)
+                        ?: when (msgId) {
+                            // Just in case, fall back to a reasonable default
+                            HomeBuiltInRowIds.CONTINUE_WATCHING -> SortOption.LastPlayedAt.key
+                            HomeBuiltInRowIds.RECENTLY_ADDED -> SortOption.CreatedAt.key
+                            HomeBuiltInRowIds.RECENTLY_RELEASED -> SortOption.Date.key
+                            HomeBuiltInRowIds.FOR_YOU, HomeBuiltInRowIds.RANDOM, HomeBuiltInRowIds.RANDOM_FOR_YOU ->
+                                SortOption.Random.key
+                            HomeBuiltInRowIds.FAVORITES -> SortOption.CreatedAt.key
+                            else -> null
+                        }
                 val job =
                     async {
                         try {
                             val direction = frontPageFilter["direction"] as String?
+                            when (msgId) {
+                                HomeBuiltInRowIds.CONTINUE_WATCHING -> {
+                                    val data =
+                                        queryEngine.findScenes(
+                                            findFilter = ContinueWatching.findFilterType(pageSize),
+                                            sceneFilter = ContinueWatching.sceneFilter(),
+                                            useRandom = false,
+                                        )
+                                    ContinueWatching.buildRow(description, data)
+                                }
 
-                            val customFilter =
-                                FilterArgs(
-                                    dataType = dataType,
-                                    name = description,
-                                    findFilter =
-                                        StashFindFilter(
-                                            SortAndDirection.create(
-                                                dataType,
-                                                sortBy,
-                                                direction,
-                                            ),
-                                        ),
-                                ).withResolvedRandom()
-                            val data =
-                                queryEngine.find(
-                                    customFilter.dataType,
-                                    customFilter.findFilter!!.toFindFilterType(1, pageSize),
-                                    useRandom = false,
-                                )
-                            FrontPageRow.Success(description, customFilter, data)
+                                HomeBuiltInRowIds.FOR_YOU -> buildForYouRow(description, direction)
+
+                                HomeBuiltInRowIds.FAVORITES -> buildFavoritesRow(description)
+
+                                else -> {
+                                    val customFilter =
+                                        FilterArgs(
+                                            dataType = dataType,
+                                            name = description,
+                                            findFilter =
+                                                StashFindFilter(
+                                                    SortAndDirection.create(
+                                                        dataType,
+                                                        sortBy,
+                                                        direction,
+                                                    ),
+                                                ),
+                                        ).withResolvedRandom()
+                                    val data =
+                                        queryEngine.find(
+                                            customFilter.dataType,
+                                            customFilter.findFilter!!.toFindFilterType(1, pageSize),
+                                            useRandom = false,
+                                        )
+                                    FrontPageRow.Success(description, customFilter, data)
+                                }
+                            }
                         } catch (ex: Exception) {
                             Log.e(TAG, "Exception in addCustomFilterRow", ex)
                             FrontPageRow.Error
@@ -144,6 +167,168 @@ class FrontPageParser(
                 CompletableDeferred(FrontPageRow.Error)
             }
         }
+
+    private suspend fun buildForYouRow(
+        title: String,
+        direction: String?,
+    ): FrontPageRow {
+        val sort = SortAndDirection.create(DataType.SCENE, SortOption.Random.key, direction)
+        val baseFilter = FilterArgs(DataType.SCENE, title, StashFindFilter(sort)).withResolvedRandom()
+        val findFilterType = baseFilter.findFilter!!.toFindFilterType(1, pageSize)
+
+        val primarySceneFilter = buildForYouSceneFilter()
+        val primaryData =
+            queryEngine.findScenes(
+                findFilter = findFilterType,
+                sceneFilter = primarySceneFilter,
+                useRandom = false,
+            )
+        if (primaryData.isNotEmpty()) {
+            return FrontPageRow.Success(
+                title,
+                baseFilter.copy(objectFilter = primarySceneFilter),
+                primaryData,
+            )
+        }
+
+        val ratedSceneFilter =
+            SceneFilterType(
+                rating100 =
+                    Optional.present(
+                        IntCriterionInput(
+                            value = 59,
+                            modifier = CriterionModifier.GREATER_THAN,
+                        ),
+                    ),
+            )
+        val ratedData =
+            queryEngine.findScenes(
+                findFilter = findFilterType,
+                sceneFilter = ratedSceneFilter,
+                useRandom = false,
+            )
+        if (ratedData.isNotEmpty()) {
+            return FrontPageRow.Success(
+                title,
+                baseFilter.copy(objectFilter = ratedSceneFilter),
+                ratedData,
+            )
+        }
+
+        val fallbackData =
+            queryEngine.findScenes(
+                findFilter = findFilterType,
+                sceneFilter = null,
+                useRandom = false,
+            )
+        return FrontPageRow.Success(title, baseFilter, fallbackData)
+    }
+
+    private suspend fun buildFavoritesRow(rawTitle: String): FrontPageRow {
+        // British spelling, even if the saved home layout on the server says "Favorites"
+        val title = rawTitle.replace("Favorite", "Favourite").replace("favorite", "favourite")
+        // Only the tag the favourite button toggles: also matching "Favorite" pulled in scenes that showed as
+        // unfavourited and could never be removed by unfavouriting them
+        val favTagNames = listOf(FAVOURITE_TAG_NAME)
+        val tagIds =
+            favTagNames
+                .flatMap { name ->
+                    try {
+                        queryEngine
+                            .findTags(
+                                tagFilter =
+                                    TagFilterType(
+                                        name =
+                                            Optional.present(
+                                                StringCriterionInput(
+                                                    value = name,
+                                                    modifier = CriterionModifier.EQUALS,
+                                                ),
+                                            ),
+                                    ),
+                            ).filter { it.name.equals(name, ignoreCase = true) }
+                            .map { it.id }
+                    } catch (ex: Exception) {
+                        Log.w(TAG, "Failed to look up favourite tag '$name'", ex)
+                        emptyList()
+                    }
+                }.distinct()
+
+        if (tagIds.isNotEmpty()) {
+            val tagSceneFilter =
+                SceneFilterType(
+                    tags =
+                        Optional.present(
+                            HierarchicalMultiCriterionInput(
+                                value = Optional.present(tagIds),
+                                modifier = CriterionModifier.INCLUDES,
+                            ),
+                        ),
+                )
+            val tagFindFilter =
+                StashFindFilter(SortAndDirection(SortOption.CreatedAt, SortDirectionEnum.DESC))
+            val tagScenes =
+                queryEngine.findScenes(
+                    findFilter = tagFindFilter.toFindFilterType(1, pageSize),
+                    sceneFilter = tagSceneFilter,
+                    useRandom = false,
+                )
+            if (tagScenes.isNotEmpty()) {
+                return FrontPageRow.Success(
+                    title,
+                    FilterArgs(DataType.SCENE, title, tagFindFilter, tagSceneFilter),
+                    tagScenes,
+                )
+            }
+        }
+
+        val highRatedFilter =
+            SceneFilterType(
+                rating100 =
+                    Optional.present(
+                        IntCriterionInput(
+                            value = 79,
+                            modifier = CriterionModifier.GREATER_THAN,
+                        ),
+                    ),
+            )
+        val highRatedFindFilter =
+            StashFindFilter(SortAndDirection(SortOption.Rating, SortDirectionEnum.DESC))
+        val highRatedScenes =
+            queryEngine.findScenes(
+                findFilter = highRatedFindFilter.toFindFilterType(1, pageSize),
+                sceneFilter = highRatedFilter,
+                useRandom = false,
+            )
+        return FrontPageRow.Success(
+            title,
+            FilterArgs(DataType.SCENE, title, highRatedFindFilter, highRatedFilter),
+            highRatedScenes,
+        )
+    }
+
+    private fun buildForYouSceneFilter(): SceneFilterType =
+        SceneFilterType(
+            performer_favorite = Optional.present(true),
+            OR =
+                Optional.present(
+                    SceneFilterType(
+                        studios_filter =
+                            Optional.present(
+                                StudioFilterType(favorite = Optional.present(true)),
+                            ),
+                        OR =
+                            Optional.present(
+                                SceneFilterType(
+                                    tags_filter =
+                                        Optional.present(
+                                            TagFilterType(favorite = Optional.present(true)),
+                                        ),
+                                ),
+                            ),
+                    ),
+                ),
+        )
 
     private suspend fun addSavedFilterRow(frontPageFilter: Map<String, *>): Deferred<FrontPageRow> =
         withContext(Dispatchers.IO) {

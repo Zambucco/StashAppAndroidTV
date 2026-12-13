@@ -45,6 +45,7 @@ import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.components.moreInfoSection
 import com.github.damontecres.stashapp.ui.components.triggerSetGalleryCover
 import com.github.damontecres.stashapp.ui.components.triggerUpdatePerformerImage
+import com.github.damontecres.stashapp.ui.dataTypeName
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.pages.SearchForParams
@@ -357,7 +358,7 @@ fun ImageOverlay(
             addItem.invoke(item)
         },
         onDismissRequest = { searchForDataType = null },
-        dialogTitle = searchForDataType?.let { "Add " + stringResource(it.dataType.stringId) },
+        dialogTitle = searchForDataType?.let { "Add " + dataTypeName(it.dataType) },
         dismissOnClick = false,
         uiConfig = uiConfig,
     )

@@ -24,6 +24,9 @@ import com.github.damontecres.stashapp.api.fragment.GroupData
 import com.github.damontecres.stashapp.api.fragment.MarkerData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.fragment.SlimSceneData
+import com.github.damontecres.stashapp.api.fragment.StashData
+import com.github.damontecres.stashapp.api.fragment.StudioData
+import com.github.damontecres.stashapp.ui.cards.StashCard
 import com.github.damontecres.stashapp.api.fragment.TagData
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.cards.CardContext
@@ -59,7 +62,10 @@ fun LazyListScope.sceneDetailsBody(
     endPadding: Dp = 0.dp,
     // Read-only play/O history, loaded lazily (omitted when empty)
     history: SceneHistory = SceneHistory.EMPTY,
+    // Music & Events mode: performers, venue and festivals share one compact horizontal row
+    studio: StudioData? = null,
 ) {
+    val combineCredits = uiConfig.musicEventsMode
     if (markers.isNotEmpty()) {
         item {
             ItemsRow(
@@ -78,7 +84,7 @@ fun LazyListScope.sceneDetailsBody(
             )
         }
     }
-    if (groups.isNotEmpty()) {
+    if (!combineCredits && groups.isNotEmpty()) {
         item {
             ItemsRow(
                 title = titleCount(R.string.stashapp_groups, groups),
@@ -114,7 +120,48 @@ fun LazyListScope.sceneDetailsBody(
             )
         }
     }
-    if (performers.isNotEmpty()) {
+    val credits: List<StashData> = performers + listOfNotNull(studio) + groups
+    if (combineCredits && credits.isNotEmpty()) {
+        item {
+            ItemsRow(
+                title = stringResource(R.string.performance_credits),
+                items = credits,
+                uiConfig = uiConfig,
+                itemOnClick = itemOnClick,
+                longClicker = removeLongClicker,
+                modifier =
+                    androidx.compose.ui.Modifier
+                        .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
+                cardOnFocus = { isFocused, index ->
+                    cardOnFocus.invoke(isFocused, 2, index)
+                },
+                focusPair = createFocusPair(2),
+                itemContent = { uiConfig, item, itemOnClick, longClicker, getFilterAndPosition, cardModifier ->
+                    if (item is PerformerData) {
+                        PerformerCard(
+                            uiConfig = uiConfig,
+                            item = item,
+                            onClick = { itemOnClick.onClick(item, getFilterAndPosition?.invoke(item)) },
+                            longClicker = longClicker,
+                            getFilterAndPosition = getFilterAndPosition,
+                            ageOnDate = scene.date,
+                            modifier = cardModifier,
+                        )
+                    } else {
+                        StashCard(
+                            uiConfig = uiConfig,
+                            item = item,
+                            itemOnClick = { itemOnClick.onClick(item, null) },
+                            longClicker = longClicker,
+                            getFilterAndPosition = null,
+                            modifier = cardModifier,
+                        )
+                    }
+                },
+            )
+        }
+    }
+    if (!combineCredits && performers.isNotEmpty()) {
         item {
             ItemsRow(
                 title = titleCount(R.string.stashapp_performers, performers),

@@ -236,6 +236,23 @@ fun <T> ComposablePreference(
             )
         }
 
+        is StashMusicEventsModePreference -> {
+            var musicEventsMode by remember(server) {
+                mutableStateOf(server.serverPreferences.musicEventsMode)
+            }
+            SwitchPreference(
+                title = title,
+                value = musicEventsMode,
+                onClick = {
+                    musicEventsMode = !musicEventsMode
+                    server.serverPreferences.setMusicEventsMode(musicEventsMode)
+                },
+                summary = preference.summary(context, musicEventsMode),
+                interactionSource = interactionSource,
+                modifier = modifier,
+            )
+        }
+
         is StashSwitchPreference -> {
             SwitchPreference(
                 title = title,
@@ -266,6 +283,34 @@ fun <T> ComposablePreference(
                         showPinDialog = preference
                     }
                 },
+                interactionSource = interactionSource,
+                modifier = modifier,
+            )
+        }
+
+        is StashServerStringPreference -> {
+            ClickPreference(
+                title = title,
+                onClick = {
+                    showStringDialog =
+                        StringInput(
+                            title = title,
+                            value = value as String?,
+                            keyboardOptions =
+                                KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    keyboardType = KeyboardType.Unspecified,
+                                    imeAction = ImeAction.Done,
+                                ),
+                            onSubmit = { input ->
+                                onValueChange.invoke(input as T)
+                                showStringDialog = null
+                            },
+                        )
+                },
+                summary =
+                    (value as String?).takeUnless { it.isNullOrBlank() }
+                        ?: preference.summary?.let { stringResource(it) },
                 interactionSource = interactionSource,
                 modifier = modifier,
             )

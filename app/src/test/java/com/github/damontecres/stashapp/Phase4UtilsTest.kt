@@ -121,6 +121,18 @@ class Phase4UtilsTest {
     }
 
     @Test
+    fun `organizePluginTasks pins Duplicates plugins`() {
+        val discovered =
+            listOf(
+                QuickPluginTask("duplicate_checker", "Find", "Duplicates: Find", pluginName = "Duplicates"),
+                QuickPluginTask("other_tool", "Run", "Other Tool: Run", pluginName = "Other Tool"),
+            )
+        val organized = organizePluginTasks(discovered, defaults = emptyList())
+        Assert.assertEquals(listOf("duplicate_checker"), organized.pinnedTasks.map { it.pluginId })
+        Assert.assertEquals(listOf("Other Tool"), organized.categories.map { it.name })
+    }
+
+    @Test
     fun `stepCardSize steps smoothly between 8 Tiny and 2 Jumbo columns and clamps bounds`() {
         Assert.assertEquals(4, stepCardSize(5, larger = true))
         Assert.assertEquals(2, stepCardSize(2, larger = true))

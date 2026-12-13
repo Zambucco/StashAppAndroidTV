@@ -21,6 +21,7 @@ import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.enableMarquee
 
 @Composable
@@ -80,7 +81,7 @@ fun FilterHeader(
             modifier = Modifier.enableMarquee(true),
             text =
                 item.name
-                    ?: stringResource(item.dataType.pluralStringId),
+                    ?: dataTypePluralName(item.dataType),
             color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.displayMedium,
             maxLines = 1,

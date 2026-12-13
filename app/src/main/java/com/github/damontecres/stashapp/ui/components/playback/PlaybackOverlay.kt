@@ -85,6 +85,7 @@ import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
 import com.github.damontecres.stashapp.ui.components.StarRatingPrecision
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.indexOfFirstOrNull
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.CoilPreviewTransformation
@@ -373,7 +374,7 @@ fun PlaybackOverlay(
                         playbackSpeed = playbackSpeed,
                         scale = scale,
                         seekBarIntervals = uiConfig.preferences.playbackPreferences.seekBarSteps,
-                        sfwMode = uiConfig.sfwMode,
+                        sfwMode = uiConfig.hideAdultContent,
                         markers = markers,
                         heatmapUrl = heatmapUrl,
                         onSnapMarker = { snappedMarker = it },
@@ -389,7 +390,7 @@ fun PlaybackOverlay(
                                         if (it.isFocused) showControls = false
                                     }.focusable()
                                     .clickable { showControls = false },
-                            text = stringResource(DataType.MARKER.pluralStringId),
+                            text = dataTypePluralName(DataType.MARKER),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
@@ -411,7 +412,7 @@ fun PlaybackOverlay(
                                     if (it.isFocused) showControls = true
                                 }.focusable()
                                 .clickable { showControls = true },
-                        text = stringResource(DataType.MARKER.pluralStringId),
+                        text = dataTypePluralName(DataType.MARKER),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                     )

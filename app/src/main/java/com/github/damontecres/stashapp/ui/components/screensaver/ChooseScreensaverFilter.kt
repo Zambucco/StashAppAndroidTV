@@ -632,7 +632,7 @@ fun ChooseScreensaverFilter(
             when (pickerType) {
                 DataType.GALLERY -> "Choose a set"
                 DataType.PERFORMER -> "Choose a performer"
-                DataType.STUDIO -> "Choose a studio"
+                DataType.STUDIO -> stringResource(R.string.screensaver_choose_studio)
                 else -> "Choose item"
             }
         SearchForDialog(

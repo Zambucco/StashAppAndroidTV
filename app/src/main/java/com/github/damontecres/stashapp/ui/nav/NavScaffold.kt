@@ -44,6 +44,7 @@ import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
+import com.github.damontecres.stashapp.ui.drawerPageName
 import com.github.damontecres.stashapp.ui.util.ScreenSize
 import com.github.damontecres.stashapp.ui.util.screenSize
 import com.github.damontecres.stashapp.util.StashServer
@@ -88,7 +89,7 @@ fun NavScaffold(
                             is DrawerPage.HomePage,
                             is DrawerPage.SearchPage,
                             is DrawerPage.DiscoverPage,
-                            -> AnnotatedString(stringResource(selectedScreen.name))
+                            -> AnnotatedString(drawerPageName(selectedScreen))
 
                             else -> title
                         }
@@ -231,7 +232,7 @@ fun NavDropdownMenu(
     ) {
         pages.forEach { page ->
             DropdownMenuItem(
-                text = { Text(stringResource(page.name)) },
+                text = { Text(drawerPageName(page)) },
                 leadingIcon = {
                     when (page) {
                         is DrawerPage.SettingPage -> {

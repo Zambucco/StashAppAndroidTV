@@ -135,6 +135,12 @@ internal fun isGalleryPathTagger(task: QuickPluginTask): Boolean =
         normalized == "gallerypathtagger" || normalized.startsWith("gallerypathtagger:")
     }
 
+internal fun isDuplicatesTask(task: QuickPluginTask): Boolean =
+    listOf(task.pluginId, task.pluginName, task.displayName, task.taskName).any { raw ->
+        val normalized = raw.normalizePluginToken()
+        "duplicate" in normalized
+    }
+
 fun organizePluginTasks(
     tasks: List<QuickPluginTask>,
     defaults: List<QuickPluginTask> = DEFAULT_PLUGIN_TASKS,
@@ -144,7 +150,8 @@ fun organizePluginTasks(
     val (pinnedTasks, categorizedTasks) =
         tasks.partition { task ->
             (task.pluginId.lowercase() to task.taskName.lowercase()) in defaultKeys ||
-                isGalleryPathTagger(task)
+                isGalleryPathTagger(task) ||
+                isDuplicatesTask(task)
         }
     val categories =
         categorizedTasks

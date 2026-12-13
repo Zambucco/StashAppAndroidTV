@@ -757,6 +757,117 @@ class WhisparrClient(
         }
     }
 
+    /** Full movie JSON (`GET /api/v3/movie/{id}`), or null when Whisparr no longer has the movie. */
+    suspend fun getMovie(
+        config: WhisparrConfig,
+        movieId: Int,
+    ): JsonObject? =
+        runCatching { executeGetJsonObject(config, "/api/v3/movie/$movieId") }
+            .onFailure { Log.w("WhisparrClient", "Failed loading Whisparr movie $movieId", it) }
+            .getOrNull()
+
+    /**
+     * Whisparr's metadata for a scene, looked up by its stash-box id
+     * (`lookup/scene?term=stash:<id>`); null when Whisparr cannot find it.
+     */
+    suspend fun lookupScene(
+        config: WhisparrConfig,
+        stashId: String,
+    ): JsonObject? =
+        runCatching {
+            val encoded = withContext(Dispatchers.IO) { URLEncoder.encode(stashId, "UTF-8") }
+            val first =
+                executeGetJsonArray(config, "/api/v3/lookup/scene?term=stash:$encoded")
+                    .firstOrNull() as? JsonObject
+            first?.let { it["movie"] as? JsonObject ?: it }
+        }.onFailure { err ->
+            Log.w("WhisparrClient", "Whisparr lookup failed for $stashId", err)
+        }.getOrNull()
+
+    /**
+     * Deletes a movie from Whisparr. [deleteFiles] also removes its file from disk, which is what
+     * makes Whisparr grab the scene again: a movie that still has a file is never re-downloaded.
+     */
+    suspend fun deleteMovie(
+        config: WhisparrConfig,
+        movieId: Int,
+        deleteFiles: Boolean,
+    ): Result<Unit> =
+        runCatching {
+            executeWrite(
+                config,
+                "DELETE",
+                "/api/v3/movie/$movieId?deleteFiles=$deleteFiles&addImportExclusion=false",
+                null,
+            )
+        }
+
+    /**
+     * Re-adds a scene that was just removed from Whisparr (e.g. to replace a bad file), reusing the
+     * previous root folder/profile, and asks Whisparr to search for it immediately.
+     */
+    suspend fun reAddSceneAndSearch(
+        config: WhisparrConfig,
+        stashId: String,
+        title: String,
+        dateIso: String? = null,
+        rootFolderPath: String? = null,
+        qualityProfileId: Int? = null,
+    ): WhisparrSendResult {
+        val displayTitle = title.ifBlank { stashId }
+        val encodedId = withContext(Dispatchers.IO) { URLEncoder.encode(stashId, "UTF-8") }
+        val lookupMovie =
+            runCatching {
+                val first = executeGetJsonArray(config, "/api/v3/lookup/scene?term=stash:$encodedId").firstOrNull() as? JsonObject
+                first?.let { it["movie"] as? JsonObject ?: it }
+            }.getOrNull()
+        val profiles = runCatching { getQualityProfiles(config) }.getOrDefault(emptyList())
+        val chosenProfile =
+            profiles.firstOrNull { qualityProfileId != null && it.id == qualityProfileId }
+                ?: profiles.firstOrNull { it.name.equals("Any", ignoreCase = true) }
+                ?: profiles.firstOrNull()
+                ?: return WhisparrSendResult(
+                    sceneId = stashId,
+                    title = displayTitle,
+                    success = false,
+                    message = "No quality profile configured in Whisparr",
+                )
+        val chosenRoot =
+            rootFolderPath?.takeIf { it.isNotBlank() }
+                ?: config.defaultRootFolder?.takeIf { it.isNotBlank() }
+                ?: runCatching { getRootFolders(config) }.getOrDefault(emptyList()).firstOrNull()?.path
+                ?: return WhisparrSendResult(
+                    sceneId = stashId,
+                    title = displayTitle,
+                    success = false,
+                    message = "No root folder configured in Whisparr",
+                )
+        val scene =
+            DiscoverScene(
+                id = stashId,
+                title = displayTitle,
+                date = dateIso?.take(10),
+                endpoint = "",
+            )
+        val payload =
+            DiscoverUtils.buildWhisparrAddPayload(
+                lookupMovie = lookupMovie,
+                scene = scene,
+                qualityProfileId = chosenProfile.id,
+                rootFolderPath = chosenRoot,
+                monitored = true,
+            )
+        val result = postMovie(config, displayTitle, stashId, chosenProfile.name, payload.toString())
+        if (result.success) {
+            WhisparrStatusCache.markStatusesForce(
+                config,
+                listOf(stashId),
+                WhisparrSceneStatus.MONITORED,
+            )
+        }
+        return result
+    }
+
     private suspend fun executeWrite(
         config: WhisparrConfig,
         method: String,

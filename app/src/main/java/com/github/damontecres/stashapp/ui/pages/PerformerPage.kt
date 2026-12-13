@@ -80,6 +80,7 @@ import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.GlobalContext
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
@@ -103,11 +104,13 @@ import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
 import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.components.scene.AddRemove
 import com.github.damontecres.stashapp.ui.components.tabFindFilter
+import com.github.damontecres.stashapp.ui.musicAwareString
 import com.github.damontecres.stashapp.ui.performerPreview
 import com.github.damontecres.stashapp.ui.tagPreview
 import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.uiConfigPreview
+import com.github.damontecres.stashapp.util.BandLineup
 import com.github.damontecres.stashapp.util.DiscoverEngine
 import com.github.damontecres.stashapp.util.DiscoverLibraryFilter
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
@@ -145,6 +148,12 @@ class PerformerDetailsViewModel(
     val tags = MutableLiveData<List<TagData>>(listOf())
     val studios = MutableLiveData<List<StudioData>>(listOf())
     val stashLinks = MutableLiveData<List<PerformerStashLink>>(listOf())
+
+    /**
+     * The derived line-up of a band, ie. the performers it is regularly credited with. Empty unless the server is
+     * presented as a music/events library.
+     */
+    val lineup = MutableLiveData<List<BandLineup.Member>>(listOf())
 
     val favorite = MutableLiveData(false)
     val rating100 = MutableLiveData(0)
@@ -201,6 +210,19 @@ class PerformerDetailsViewModel(
                     ),
             )
         Log.v(TAG, "Got ${studios.value?.size} studios")
+
+        if (server.serverPreferences.musicEventsMode) {
+            // A band has no "members" in Stash, so the line-up is derived from the performers it plays with
+            viewModelScope.launch {
+                lineup.value =
+                    runCatching { BandLineup.compute(queryEngine, performer.id) }
+                        .getOrElse {
+                            Log.w(TAG, "Error computing line-up for ${performer.id}", it)
+                            listOf()
+                        }
+                Log.v(TAG, "Got ${lineup.value?.size} line-up members")
+            }
+        }
     }
 
     fun addTag(id: String) = mutateTags { add(id) }
@@ -319,6 +341,7 @@ fun PerformerPage(
     val loadingState by viewModel.loadingState.observeAsState()
     val tags by viewModel.tags.observeAsState(listOf())
     val studios by viewModel.studios.observeAsState(listOf())
+    val lineup by viewModel.lineup.observeAsState(listOf())
     val stashLinks by viewModel.stashLinks.observeAsState(listOf())
     val favorite by viewModel.favorite.observeAsState(false)
     val rating100 by viewModel.rating100.observeAsState(0)
@@ -376,6 +399,7 @@ fun PerformerPage(
                 perf = state.performer,
                 tags = tags,
                 studios = studios,
+                lineup = lineup,
                 uiConfig = uiConfig,
                 favorite = favorite,
                 onFavoriteClick = viewModel::toggleFavorite,
@@ -397,10 +421,10 @@ fun PerformerPage(
                 onTagClick = { showTaggerDialog = true },
                 tagButtonFocusRequester = tagButtonFocusRequester,
                 stashLinks = stashLinks,
-                onStashBoxClick = if (stashLinks.isNotEmpty()) { { showStashBoxDialog = true } } else null,
+                onStashBoxClick = if (stashLinks.isNotEmpty() && !uiConfig.hideAdultContent) { { showStashBoxDialog = true } } else null,
                 onEditNameClick = { showEditNameDialog = true },
                 extraHeaderButtons =
-                    if (stashLinks.isNotEmpty()) {
+                    if (stashLinks.isNotEmpty() && !uiConfig.hideAdultContent) {
                         {
                             PerformerStashLinkButtons(
                                 onMissingScenesClick = { showMissingScenesDialog = true },
@@ -529,6 +553,7 @@ fun PerformerDetailsPage(
     perf: PerformerData,
     tags: List<TagData>,
     studios: List<StudioData>,
+    lineup: List<BandLineup.Member> = emptyList(),
     uiConfig: ComposeUiConfig,
     favorite: Boolean,
     onFavoriteClick: () -> Unit,
@@ -566,6 +591,7 @@ fun PerformerDetailsPage(
                     perf = perf,
                     tags = tags,
                     studios = studios,
+                    lineup = lineup,
                     favorite = favorite,
                     favoriteClick = onFavoriteClick,
                     rating100 = rating100,
@@ -621,13 +647,13 @@ fun PerformerDetailsPage(
                 ),
             ),
             TabProvider(
-                stringResource(R.string.stashapp_appears_with),
+                musicAwareString(R.string.stashapp_appears_with, R.string.music_performs_with),
                 TabType.APPEARS_WITH,
             ) {
                 val context = LocalContext.current
                 val navigationManager = LocalGlobalContext.current.navigationManager
                 StashGridTab(
-                    name = stringResource(R.string.stashapp_appears_with),
+                    name = musicAwareString(R.string.stashapp_appears_with, R.string.music_performs_with),
                     server = server,
                     initialFilter =
                         FilterArgs(
@@ -686,7 +712,29 @@ fun PerformerDetailsPage(
                     modifier = Modifier,
                 )
             },
-        ).filter { it.type in uiTabs }
+        )
+            .filter { it.type in uiTabs }
+            .let { allTabs ->
+                if (uiConfig.musicEventsMode) {
+                    // For a band/artist, the festivals it played and the line-up are the most useful tabs,
+                    // so keep them near the top instead of after galleries/images
+                    val musicOrder =
+                        listOf(
+                            TabType.DETAILS,
+                            TabType.SCENES,
+                            TabType.GROUPS,
+                            TabType.APPEARS_WITH,
+                            TabType.MARKERS,
+                            TabType.GALLERIES,
+                            TabType.IMAGES,
+                        )
+                    allTabs.sortedBy { tab ->
+                        musicOrder.indexOf(tab.type).let { index -> if (index < 0) musicOrder.size else index }
+                    }
+                } else {
+                    allTabs
+                }
+            }
     val title =
         buildAnnotatedString {
             withStyle(SpanStyle(color = Color.White, fontSize = 40.sp)) {
@@ -737,6 +785,7 @@ fun PerformerDetails(
     perf: PerformerData,
     tags: List<TagData>,
     studios: List<StudioData>,
+    lineup: List<BandLineup.Member> = emptyList(),
     favorite: Boolean,
     favoriteClick: () -> Unit,
     rating100: Int,
@@ -771,10 +820,12 @@ fun PerformerDetails(
             )
         }
 
+    val musicEventsMode = LocalMusicEventsMode.current
     val tableRows =
-        remember(perf, stashLinks, onStashBoxClick) {
+        remember(perf, stashLinks, onStashBoxClick, uiConfig.hideAdultContent, musicEventsMode) {
             buildList {
-                if (onStashBoxClick != null) {
+                // Stash-box links are adult content site links, so they are hidden in music/events mode
+                if (onStashBoxClick != null && !uiConfig.hideAdultContent) {
                     stashLinks.forEach { link ->
                         add(
                             TableRow(
@@ -810,7 +861,7 @@ fun PerformerDetails(
                 add(
                     TableRow.from(
                         context,
-                        R.string.stashapp_career_length,
+                        if (musicEventsMode) R.string.music_active_years else R.string.stashapp_career_length,
                         perf.careerString,
                     ),
                 )
@@ -823,7 +874,7 @@ fun PerformerDetails(
                         )
                     },
                 )
-                if (!uiConfig.sfwMode) {
+                if (!uiConfig.hideAdultContent) {
                     add(
                         TableRow.from(context, R.string.stashapp_ethnicity, perf.ethnicity) {
                             navigateTo(
@@ -863,7 +914,7 @@ fun PerformerDetails(
                         ),
                     )
                 }
-                if (!uiConfig.sfwMode) {
+                if (!uiConfig.hideAdultContent) {
                     if (perf.weight != null) {
                         val pounds = (perf.weight * 2.2).roundToInt()
                         add(
@@ -936,7 +987,11 @@ fun PerformerDetails(
         if (studios.isNotEmpty()) {
             item {
                 ItemsRow(
-                    title = titleCount(R.string.stashapp_studios, studios),
+                    title =
+                        titleCount(
+                            if (uiConfig.musicEventsMode) R.string.music_studios else R.string.stashapp_studios,
+                            studios,
+                        ),
                     items = studios,
                     uiConfig = uiConfig,
                     itemOnClick = itemOnClick,
@@ -951,7 +1006,9 @@ fun PerformerDetails(
                                     itemOnClick.onClick(item, null)
                                 },
                                 DialogItem(
-                                    context.getString(R.string.stashapp_scenes),
+                                    context.getString(
+                                        if (uiConfig.musicEventsMode) R.string.music_scenes else R.string.stashapp_scenes,
+                                    ),
                                     Icons.Default.PlayArrow,
                                 ) {
                                     val filter = performerStudioFilter(perf, item)
@@ -964,6 +1021,65 @@ fun PerformerDetails(
                                 },
                             )
                         onShowDialog.invoke(DialogParams(true, item.name, dialogItems))
+                    },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+        if (lineup.isNotEmpty()) {
+            item {
+                ItemsRow(
+                    title = titleCount(R.string.music_lineup, lineup),
+                    items = lineup.map { it.performer },
+                    uiConfig = uiConfig,
+                    itemOnClick = itemOnClick,
+                    longClicker = { item, _ ->
+                        item as PerformerData
+                        val performances = lineup.firstOrNull { it.performer.id == item.id }?.performances ?: 0
+                        val togetherFilter =
+                            FilterArgs(
+                                dataType = DataType.SCENE,
+                                name = "${perf.name} & ${item.name}",
+                                objectFilter =
+                                    SceneFilterType(
+                                        performers =
+                                            Optional.present(
+                                                MultiCriterionInput(
+                                                    value = Optional.present(listOf(perf.id, item.id)),
+                                                    modifier = CriterionModifier.INCLUDES_ALL,
+                                                ),
+                                            ),
+                                    ),
+                            )
+                        val dialogItems =
+                            listOf(
+                                DialogItem(
+                                    context.getString(R.string.go_to),
+                                    Icons.Default.Info,
+                                ) {
+                                    itemOnClick.onClick(item, null)
+                                },
+                                DialogItem(
+                                    context.getString(
+                                        if (uiConfig.musicEventsMode) R.string.music_scenes else R.string.stashapp_scenes,
+                                    ),
+                                    Icons.Default.PlayArrow,
+                                ) {
+                                    navigationManager.navigate(
+                                        Destination.Filter(
+                                            filterArgs = togetherFilter,
+                                            false,
+                                        ),
+                                    )
+                                },
+                            )
+                        onShowDialog.invoke(
+                            DialogParams(
+                                true,
+                                context.getString(R.string.music_lineup_member_title, item.name, performances),
+                                dialogItems,
+                            ),
+                        )
                     },
                     modifier = Modifier.animateItem(),
                 )

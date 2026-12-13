@@ -41,6 +41,7 @@ import com.github.damontecres.stashapp.proto.TabType
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.EditItem
@@ -112,14 +113,25 @@ fun StudioPage(
             }
         } catch (ex: QueryEngine.QueryException) {
             Log.e(TAG, "No studio found with ID $id", ex)
-            Toast.makeText(context, "No studio found with ID $id", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.studio_not_found, id), Toast.LENGTH_LONG).show()
         }
     }
 
     val scope = rememberCoroutineScope()
 
     studio?.let { studio ->
-        val subToggleLabel = stringResource(R.string.stashapp_include_sub_studio_content)
+        val subToggleLabel =
+            stringResource(
+                if (uiConfig.musicEventsMode) {
+                    R.string.music_include_sub_studio_content
+                } else {
+                    R.string.stashapp_include_sub_studio_content
+                },
+            )
+        val subStudiosLabel =
+            stringResource(
+                if (uiConfig.musicEventsMode) R.string.music_sub_studios else R.string.stashapp_subsidiary_studios,
+            )
         val subToggleEnabled = studio.child_studios.isNotEmpty()
 
         val studiosFunc = { includeSubStudios: Boolean ->
@@ -483,20 +495,22 @@ fun StudioPage(
                 throw ex
             } catch (ex: Exception) {
                 Log.e(TAG, "Error fetching sub-studios of ${studio.id}", ex)
-                Toast.makeText(context, "Error fetching sub-studios: ${ex.message}", Toast.LENGTH_LONG).show()
+                Toast
+                    .makeText(context, context.getString(R.string.error_fetching_sub_studios, ex.message ?: ""), Toast.LENGTH_LONG)
+                    .show()
             } finally {
                 subStudiosLoading = false
             }
         }
         val subStudiosTab =
-            remember(subStudioFilter, subStudiosDeep, subStudiosLoading) {
+            remember(subStudioFilter, subStudiosDeep, subStudiosLoading, subStudiosLabel) {
                 TabProvider(
-                    context.getString(R.string.stashapp_subsidiary_studios),
+                    subStudiosLabel,
                     TabType.SUBSIDIARY_STUDIOS,
                 ) { positionCallback ->
                     Box(modifier = Modifier.fillMaxSize()) {
                         StashGridTab(
-                            name = context.getString(R.string.stashapp_subsidiary_studios),
+                            name = subStudiosLabel,
                             server = server,
                             initialFilter = subStudioFilter,
                             itemOnClick = itemOnClick,
@@ -580,9 +594,10 @@ fun StudioDetails(
     onStashBoxClick: (() -> Unit)? = null,
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
+    val musicEventsMode = LocalMusicEventsMode.current
     val rows =
         buildList {
-            if (onStashBoxClick != null) {
+            if (onStashBoxClick != null && !uiConfig.hideAdultContent) {
                 stashLinks.forEach { link ->
                     add(
                         TableRow(
@@ -593,9 +608,13 @@ fun StudioDetails(
                     )
                 }
             }
+            add(TableRow.from(R.string.edit_studio_location, com.github.damontecres.stashapp.util.VenueTools.location(studio)))
             add(TableRow.from(R.string.stashapp_description, studio.details))
             add(
-                TableRow.from(R.string.stashapp_parent_studio, parentStudio?.name) {
+                TableRow.from(
+                    if (musicEventsMode) R.string.music_part_of else R.string.stashapp_parent_studio,
+                    parentStudio?.name,
+                ) {
                     navigationManager.navigate(
                         Destination.Item(
                             DataType.STUDIO,
@@ -627,8 +646,8 @@ fun StudioDetails(
         longClicker = longClicker,
         tags = tags,
         onEdit = onEdit,
-        stashBoxLabel = stashLinks.firstOrNull()?.boxName,
-        onStashBoxClick = onStashBoxClick,
+        stashBoxLabel = stashLinks.firstOrNull()?.boxName.takeUnless { uiConfig.hideAdultContent },
+        onStashBoxClick = onStashBoxClick.takeUnless { uiConfig.hideAdultContent },
         editableTypes = setOf(DataType.TAG, DataType.STUDIO),
         customFields = studio.custom_fields,
         dataType = DataType.STUDIO,

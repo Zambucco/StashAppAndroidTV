@@ -51,6 +51,8 @@ import com.github.damontecres.stashapp.api.type.GroupFilterType
 import com.github.damontecres.stashapp.api.type.HierarchicalMultiCriterionInput
 import com.github.damontecres.stashapp.api.type.PerformerFilterType
 import com.github.damontecres.stashapp.api.type.SceneFilterType
+import com.github.damontecres.stashapp.api.type.StudioFilterType
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.api.type.SceneMarkerFilterType
 import com.github.damontecres.stashapp.api.type.SortDirectionEnum
 import com.github.damontecres.stashapp.data.DataType
@@ -80,6 +82,7 @@ import com.github.damontecres.stashapp.ui.components.TableRowComposable
 import com.github.damontecres.stashapp.ui.components.moreInfoSection
 import com.github.damontecres.stashapp.ui.components.ratingBarHeight
 import com.github.damontecres.stashapp.ui.components.tabFindFilter
+import com.github.damontecres.stashapp.ui.musicAwareString
 import com.github.damontecres.stashapp.ui.filterArgsSaver
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.titleCount
@@ -129,6 +132,12 @@ fun GroupPage(
     val scope = rememberCoroutineScope()
 
     group?.let { group ->
+        val musicEventsMode = LocalMusicEventsMode.current
+        // Tab names follow the library mode (Performances / Artists / Tracks in GigVault)
+        val scenesLabel = context.getString(if (musicEventsMode) R.string.music_scenes else R.string.stashapp_scenes)
+        val performersLabel =
+            context.getString(if (musicEventsMode) R.string.music_performers else R.string.stashapp_performers)
+        val markersLabel = context.getString(if (musicEventsMode) R.string.music_markers else R.string.stashapp_markers)
         val subToggleLabel =
             if (group.sub_group_count > 0) stringResource(R.string.stashapp_include_sub_group_content) else null
         val groupsFunc = { includeSubGroups: Boolean ->
@@ -193,13 +202,13 @@ fun GroupPage(
         val cardContext =
             remember(group.id) { CardContext.SceneCardContext(sceneInGroupId = group.id) }
         val scenesTab =
-            remember(scenesFilter, scenesSubTags) {
+            remember(scenesFilter, scenesSubTags, scenesLabel) {
                 TabProvider(
-                    context.getString(R.string.stashapp_scenes),
+                    scenesLabel,
                     TabType.SCENES,
                 ) { positionCallback ->
                     StashGridTab(
-                        name = context.getString(R.string.stashapp_scenes),
+                        name = scenesLabel,
                         server = server,
                         initialFilter = scenesFilter,
                         itemOnClick = itemOnClick,
@@ -228,13 +237,13 @@ fun GroupPage(
             )
         }
         val performerTab =
-            remember(performerFilter, performersSubTags) {
+            remember(performerFilter, performersSubTags, performersLabel) {
                 TabProvider(
-                    context.getString(R.string.stashapp_performers),
+                    performersLabel,
                     TabType.PERFORMERS,
                 ) { positionCallback ->
                     StashGridTab(
-                        name = context.getString(R.string.stashapp_performers),
+                        name = performersLabel,
                         server = server,
                         initialFilter = performerFilter,
                         itemOnClick = itemOnClick,
@@ -268,13 +277,13 @@ fun GroupPage(
             )
         }
         val markersTab =
-            remember(markersSubTags, markersFilter) {
+            remember(markersSubTags, markersFilter, markersLabel) {
                 TabProvider(
-                    context.getString(R.string.stashapp_markers),
+                    markersLabel,
                     TabType.MARKERS,
                 ) { positionCallback ->
                     StashGridTab(
-                        name = context.getString(R.string.stashapp_markers),
+                        name = markersLabel,
                         server = server,
                         initialFilter = markersFilter,
                         itemOnClick = itemOnClick,
@@ -362,17 +371,70 @@ fun GroupPage(
                 }
             }
 
+        // Venues / stages where this festival's performances took place (GigVault only)
+        var venuesFilter by rememberSaveable(saver = filterArgsSaver) {
+            mutableStateOf(
+                FilterArgs(
+                    DataType.STUDIO,
+                    objectFilter =
+                        StudioFilterType(
+                            scenes_filter = Optional.present(SceneFilterType(groups = groupsFunc(true))),
+                            // ...or venues manually added to this festival
+                            OR =
+                                Optional.present(
+                                    StudioFilterType(
+                                        custom_fields =
+                                            Optional.present(
+                                                listOf(
+                                                    com.github.damontecres.stashapp.util.VenueTools
+                                                        .linkedVenuesCriterion(group.id),
+                                                ),
+                                            ),
+                                    ),
+                                ),
+                        ),
+                ),
+            )
+        }
+        val venuesTab =
+            remember(venuesFilter) {
+                TabProvider(
+                    context.getString(R.string.music_studios),
+                    TabType.STUDIOS,
+                ) { positionCallback ->
+                    StashGridTab(
+                        name = context.getString(R.string.music_studios),
+                        server = server,
+                        initialFilter = venuesFilter,
+                        itemOnClick = itemOnClick,
+                        longClicker = longClicker,
+                        modifier = Modifier,
+                        positionCallback = positionCallback,
+                        subToggleLabel = null,
+                        composeUiConfig = uiConfig,
+                        onFilterChange = { venuesFilter = it },
+                    )
+                }
+            }
+
         val uiTabs =
             getUiTabs(uiConfig.preferences.interfacePreferences.tabPreferences, DataType.GROUP)
         val tabs =
-            listOf(
-                detailsTab,
-                scenesTab,
-                performerTab,
-                markersTab,
-                containingGroupsTab,
-                subGroupsTab,
-            ).filter { it.type in uiTabs }
+            if (musicEventsMode) {
+                // GigVault: Details, Performances, Venues (stages), Artists, Tracks. Containing/sub-group tabs
+                // don't apply to festivals; Venues is always shown since it isn't part of the saved group tab list
+                listOf(detailsTab, scenesTab, venuesTab, performerTab, markersTab)
+                    .filter { it.type == TabType.STUDIOS || it.type in uiTabs }
+            } else {
+                listOf(
+                    detailsTab,
+                    scenesTab,
+                    performerTab,
+                    markersTab,
+                    containingGroupsTab,
+                    subGroupsTab,
+                ).filter { it.type in uiTabs }
+            }
         val title = AnnotatedString(group.name)
         LaunchedEffect(title) { onUpdateTitle?.invoke(title) }
         TabPage(
@@ -399,6 +461,8 @@ fun GroupDetails(
 ) {
     val navigationManager = LocalGlobalContext.current.navigationManager
     val context = LocalContext.current
+    // "Director" reads as "Promoter" when the server is presented as a music/events library
+    val directorLabel = musicAwareString(R.string.stashapp_director, R.string.music_promoter)
     val rows =
         buildList {
             add(TableRow.from(R.string.stashapp_date, group.date))
@@ -409,19 +473,20 @@ fun GroupDetails(
                 },
             )
             add(
-                TableRow.from(R.string.stashapp_director, group.director) {
+                TableRow.from(directorLabel, group.director) {
                     navigationManager.navigate(
                         Destination.Filter(
                             filterArgs =
                                 FilterArgs(
                                     dataType = DataType.GROUP,
-                                    name = context.getString(R.string.stashapp_director) + ": " + group.director,
+                                    name = directorLabel + ": " + group.director,
                                     objectFilter = GroupFilterType(director = stringCriterion(group.director!!)),
                                 ),
                         ),
                     )
                 },
             )
+            add(TableRow.from(R.string.edit_studio_location, com.github.damontecres.stashapp.util.VenueTools.location(group.custom_fields)))
             add(TableRow.from(R.string.stashapp_synopsis, group.synopsis))
         }.filterNotNull()
     val moreInfoEntries = remember(group.custom_fields) { customFieldEntries(group.custom_fields) }

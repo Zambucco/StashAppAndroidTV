@@ -85,3 +85,25 @@ mutation CreateStudio($input: StudioCreateInput!){
         ...StudioData
     }
 }
+
+# --- GigVault venue tools (edit venue details, convert a venue into a festival) ---
+mutation DestroyStudio($id: ID!) {
+    studioDestroy(input: { id: $id })
+}
+
+query StudioSceneIds($studioIds: [ID!]) {
+    findScenes(
+        filter: { per_page: -1 }
+        scene_filter: { studios: { value: $studioIds, modifier: INCLUDES, depth: 0 } }
+    ) {
+        scenes {
+            id
+        }
+    }
+}
+
+mutation BulkUpdateSceneGroups($input: BulkSceneUpdateInput!) {
+    bulkSceneUpdate(input: $input) {
+        id
+    }
+}

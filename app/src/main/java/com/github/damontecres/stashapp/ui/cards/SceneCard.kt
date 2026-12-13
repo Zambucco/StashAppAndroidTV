@@ -201,7 +201,7 @@ fun SceneCard(
             },
         description = {
             IconRowText(
-                sfwMode = uiConfig.sfwMode,
+                sfwMode = uiConfig.hideAdultContent,
                 dataTypeMap,
                 item?.o_counter ?: -1,
                 Modifier

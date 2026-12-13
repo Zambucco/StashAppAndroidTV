@@ -50,8 +50,8 @@ fun TagCard(
         longClicker = longClicker,
         getFilterAndPosition = getFilterAndPosition,
         uiConfig = uiConfig,
-        imageWidth = TagPresenter.CARD_WIDTH.dp / 2,
-        imageHeight = TagPresenter.CARD_HEIGHT.dp / 2,
+        imageWidth = uniformCardImageSize(TagPresenter.CARD_WIDTH.dp / 2, TagPresenter.CARD_HEIGHT.dp / 2).first,
+        imageHeight = uniformCardImageSize(TagPresenter.CARD_WIDTH.dp / 2, TagPresenter.CARD_HEIGHT.dp / 2).second,
         imageUrl = imageUrl,
         defaultImageDrawableRes = R.drawable.default_tag,
         videoUrl = null,
@@ -65,7 +65,7 @@ fun TagCard(
         },
         description = {
             IconRowText(
-                sfwMode = uiConfig.sfwMode,
+                sfwMode = uiConfig.hideAdultContent,
                 dataTypeMap,
                 null,
                 Modifier

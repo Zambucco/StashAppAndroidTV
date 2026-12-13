@@ -67,6 +67,7 @@ import com.github.damontecres.stashapp.ui.compat.ListItem
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DialogItem
 import com.github.damontecres.stashapp.ui.components.DialogPopup
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.nullCheck
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -592,7 +593,7 @@ fun MultiCriterionPickerDialog(
             },
             onDismissRequest = { showSearchFor = false },
             uiConfig = uiConfig,
-            dialogTitle = stringResource(dataType.pluralStringId),
+            dialogTitle = dataTypePluralName(dataType),
             dismissOnClick = false,
             showSuggestions = true,
             showRecent = true,

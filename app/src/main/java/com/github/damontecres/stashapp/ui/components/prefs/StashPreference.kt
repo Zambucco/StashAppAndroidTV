@@ -355,6 +355,28 @@ sealed interface StashPreference<T> {
                 setter = { prefs, _ -> prefs },
             )
 
+        /**
+         * Present the current server as a music/events library. Stored per-server, see
+         * [StashMusicEventsModePreference].
+         */
+        val MusicEventsMode =
+            StashMusicEventsModePreference(
+                title = R.string.music_events_mode,
+                summary = R.string.music_events_mode_summary,
+                defaultValue = false,
+            )
+
+        /**
+         * The tag that marks performers as bands, which enables the optional "Bands" browse page. Stored
+         * per-server, see [StashServerStringPreference].
+         */
+        val BandTag =
+            StashServerStringPreference(
+                title = R.string.music_band_tag,
+                defaultValue = "",
+                summary = R.string.music_band_tag_summary,
+            )
+
         val SendLogs =
             StashClickablePreference(
                 title = R.string.send_logs,
@@ -799,6 +821,27 @@ sealed interface StashPreference<T> {
                     prefs.updateInterfacePreferences { showContinueWatchingRow = value }
                 },
                 summary = R.string.continue_watching_row_summary,
+            )
+
+        val HomeLayout =
+            StashClickablePreference(
+                title = R.string.home_layout_title,
+                summary = R.string.home_layout_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
+        val PlaySceneDetailsPreview =
+            StashSwitchPreference(
+                title = R.string.play_scene_details_preview_title,
+                prefKey = R.string.pref_key_play_scene_details_preview,
+                defaultValue = true,
+                getter = { it.interfacePreferences.playSceneDetailsPreviewOrDefault },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { playSceneDetailsPreview = value }
+                },
+                summaryOn = R.string.play_scene_details_preview_summary_on,
+                summaryOff = R.string.play_scene_details_preview_summary_off,
             )
 
         val PlayCardAudio =
@@ -1721,6 +1764,55 @@ data class StashMultiChoicePreference<T>(
         }
 }
 
+/**
+ * A string preference stored in the current server's preferences (see
+ * [com.github.damontecres.stashapp.util.ServerPreferences]) instead of the app-wide [StashPreferences] proto, so it
+ * can differ per server.
+ *
+ * Like [StashMusicEventsModePreference], [prefKey] is `0`, which excludes this preference from the legacy
+ * preference migration and from the global shared preferences listener. The UI handles the value explicitly.
+ */
+class StashServerStringPreference(
+    @StringRes title: Int,
+    defaultValue: String = "",
+    @StringRes summary: Int? = null,
+) : StashStringPreference(
+        title = title,
+        prefKey = 0,
+        defaultValue = defaultValue,
+        getter = { defaultValue },
+        setter = { prefs, _ -> prefs },
+        summary = summary,
+    )
+
+/**
+ * The "Music & Events mode" switch for the current server.
+ *
+ * The value is stored in the current server's shared preferences (see
+ * [com.github.damontecres.stashapp.util.ServerPreferences]) instead of the app-wide [StashPreferences] proto, so it
+ * can be enabled for one server and not the others. Because the value does not live in [StashPreferences], [prefKey]
+ * is `0`, which excludes this preference from the legacy preference migration and from the global shared preferences
+ * listener. The UI handles this preference explicitly.
+ */
+data class StashMusicEventsModePreference(
+    @param:StringRes override val title: Int,
+    override val defaultValue: Boolean,
+    @param:StringRes val summary: Int? = null,
+    @param:StringRes override val prefKey: Int = 0,
+) : StashPreference<Boolean> {
+    override val getter: (prefs: StashPreferences) -> Boolean = { defaultValue }
+    override val setter: (prefs: StashPreferences, value: Boolean) -> StashPreferences = { prefs, _ -> prefs }
+    override val prefGetter: (Context, SharedPreferences) -> Boolean = { _, _ -> defaultValue }
+    override val prefSetter: (Context, SharedPreferences.Editor, Boolean) -> SharedPreferences.Editor =
+        { _, editor, _ -> editor }
+
+    override fun summary(
+        context: Context,
+        value: Boolean?,
+    ): String? = summary?.let { context.getString(it) }
+}
+
+
 data class StashClickablePreference(
     @param:StringRes override val title: Int,
     override val defaultValue: Unit = Unit,
@@ -1799,6 +1891,12 @@ val InterfacePreferences.showInteractiveHeatmapsOrDefault: Boolean
  */
 val InterfacePreferences.showContinueWatchingRowOrDefault: Boolean
     get() = if (hasShowContinueWatchingRow()) showContinueWatchingRow else true
+
+val InterfacePreferences.stashUiDefaultHomeOrDefault: Boolean
+    get() = if (hasStashUiDefaultHome()) stashUiDefaultHome else false
+
+val InterfacePreferences.playSceneDetailsPreviewOrDefault: Boolean
+    get() = if (hasPlaySceneDetailsPreview()) playSceneDetailsPreview else StashPreference.PlaySceneDetailsPreview.defaultValue
 
 /**
  * Whether the detail-page header for [dataType] is shown compact ("Show less"). Defaults to detailed.

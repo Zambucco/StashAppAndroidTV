@@ -15,8 +15,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
 import com.github.damontecres.stashapp.PreferenceScreenOption
+import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.ImageData
 import com.github.damontecres.stashapp.api.fragment.StashData
@@ -27,6 +29,7 @@ import com.github.damontecres.stashapp.navigation.NavigationManagerCompose
 import com.github.damontecres.stashapp.proto.StashPreferences
 import com.github.damontecres.stashapp.suppliers.FilterArgs
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.NavDrawerFragment.Companion.TAG
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DefaultLongClicker
@@ -40,11 +43,14 @@ import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
 import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.pages.DialogParams
 import com.github.damontecres.stashapp.ui.pages.SearchForDialog
+import com.github.damontecres.stashapp.util.BandTags
+import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.SceneWatchStateStore
 import com.github.damontecres.stashapp.util.StashServer
 import dev.olshevski.navigation.reimagined.NavController
 import dev.olshevski.navigation.reimagined.NavHost
+import kotlinx.coroutines.launch
 
 /**
  * Shows the actual compose content of the application
@@ -145,15 +151,31 @@ fun ApplicationContent(
         }
 
     val pages =
-        remember(preferences.interfacePreferences, server.serverPreferences) {
+        remember(
+            preferences.interfacePreferences,
+            server.serverPreferences,
+            composeUiConfig.musicEventsMode,
+            server.serverPreferences.bandTagName,
+        ) {
             resolveSidebarDrawerPages(
                 savedKeys = preferences.interfacePreferences.sidebarTabsList,
                 customized = preferences.interfacePreferences.sidebarTabsCustomized,
                 showDataType = { server.serverPreferences.showMenuItem(it) },
-            )
+            ).filter { page ->
+                when (page) {
+                    // Discover is a stash-box adult content browser, so it is not shown in music/events mode
+                    DrawerPage.DiscoverPage -> !composeUiConfig.musicEventsMode
+                    // Bands is an opt-in music/events page, only shown while a band tag is configured
+                    DrawerPage.BandPage ->
+                        composeUiConfig.musicEventsMode &&
+                            server.serverPreferences.bandTagName.isNotBlank()
+                    else -> true
+                }
+            }
         }
     val defaultSelection: DrawerPage = DrawerPage.HomePage
     var selectedScreen by rememberSaveable { mutableStateOf<DrawerPage?>(defaultSelection) }
+    val bandsPageTitle = stringResource(R.string.music_bands)
 
     // TODO Using AnimatedNavHost breaks the grid focus restoration
 //    AnimatedNavHost(
@@ -161,7 +183,10 @@ fun ApplicationContent(
 //        transitionSpec = DestinationTransitionSpec(),
 //        modifier = modifier,
 //    ) { destination ->
-    CompositionLocalProvider(LocalLastActionOrigin provides lastActionOrigin) {
+    CompositionLocalProvider(
+        LocalLastActionOrigin provides lastActionOrigin,
+        LocalMusicEventsMode provides composeUiConfig.musicEventsMode,
+    ) {
         NavHost(
             controller = navController,
             modifier = modifier,
@@ -233,9 +258,14 @@ fun ApplicationContent(
                         }
 
                         is Destination.Filter -> {
-                            pages.firstOrNull {
-                                it is DrawerPage.DataTypePage && it.dataType == destination.filterArgs.dataType
-                            } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
+                            if (destination.filterArgs.name == bandsPageTitle && DrawerPage.BandPage in pages) {
+                                DrawerPage.BandPage
+                            } else {
+                                pages.firstOrNull {
+                                    it is DrawerPage.DataTypePage &&
+                                        it.dataType == destination.filterArgs.dataType
+                                } ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
+                            }
                         }
 
                         else -> {
@@ -243,7 +273,7 @@ fun ApplicationContent(
                         }
                     }
 
-                val onSelectScreen = { page: DrawerPage ->
+                val onSelectScreen: (DrawerPage) -> Unit = { page: DrawerPage ->
                     val refreshMain =
                         selectedScreen == DrawerPage.HomePage && page == DrawerPage.HomePage
                     Log.v(
@@ -253,6 +283,33 @@ fun ApplicationContent(
                     selectedScreen = page
                     if (refreshMain) {
                         navigationManager.goToMain()
+                    } else if (page is DrawerPage.BandPage) {
+                        // The band tag has to be resolved before the filter page can be opened
+                        val bandsTitle = context.getString(R.string.music_bands)
+                        val bandTagName = server.serverPreferences.bandTagName
+                        scope.launch {
+                            val filterArgs =
+                                try {
+                                    BandTags.performersFilter(
+                                        QueryEngine(server),
+                                        bandTagName,
+                                        bandsTitle,
+                                    )
+                                } catch (ex: Exception) {
+                                    Log.e(TAG, "Error resolving band tag '$bandTagName'", ex)
+                                    null
+                                }
+                            if (filterArgs != null) {
+                                navigationManager.navigateFromNavDrawer(Destination.Filter(filterArgs))
+                            } else {
+                                Toast
+                                    .makeText(
+                                        context,
+                                        context.getString(R.string.music_band_tag_missing, bandTagName),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                            }
+                        }
                     } else {
                         val pageDest =
                             when (page) {
@@ -293,8 +350,10 @@ fun ApplicationContent(
                                         ),
                                     )
                                 }
+
+                                DrawerPage.BandPage -> null
                             }
-                        navigationManager.navigateFromNavDrawer(pageDest)
+                        pageDest?.let { navigationManager.navigateFromNavDrawer(it) }
                     }
                 }
 

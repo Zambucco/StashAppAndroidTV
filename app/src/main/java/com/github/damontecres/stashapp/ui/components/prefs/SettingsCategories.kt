@@ -46,6 +46,13 @@ val settingsCategories: List<SettingsCategorySpec> =
                         ),
                     ),
                     PreferenceGroup(
+                        R.string.settings_sub_library_mode,
+                        listOf(
+                            StashPreference.MusicEventsMode,
+                            StashPreference.BandTag,
+                        ),
+                    ),
+                    PreferenceGroup(
                         R.string.settings_sub_pin_access,
                         listOf(
                             StashPreference.PinCode,
@@ -82,11 +89,13 @@ val settingsCategories: List<SettingsCategorySpec> =
                             StashPreference.CardSize,
                             StashPreference.HomeCardSize,
                             StashPreference.ShowContinueWatchingRow,
+                            StashPreference.HomeLayout,
                             StashPreference.ShowCardRating,
                             StashPreference.ShowInteractiveHeatmaps,
                             StashPreference.PlayVideoPreviews,
                             StashPreference.VideoPreviewDelay,
                             StashPreference.PlayCardAudio,
+                            StashPreference.PlaySceneDetailsPreview,
                         ),
                     ),
                     PreferenceGroup(

@@ -6,7 +6,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +18,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -26,8 +29,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -117,18 +122,22 @@ import com.github.damontecres.stashapp.ui.components.SceneTaggerDialog
 import com.github.damontecres.stashapp.ui.components.ScrollToTopRegistry
 import com.github.damontecres.stashapp.ui.components.buildNavigationLongPressItems
 import com.github.damontecres.stashapp.ui.components.buildNeedsUpscalingDialogItem
+import com.github.damontecres.stashapp.ui.components.buildSceneSourceMenuItems
 import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
 import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.components.isSceneCurrentlyWatched
 import com.github.damontecres.stashapp.ui.components.launchSceneQuickAction
 import com.github.damontecres.stashapp.ui.components.playback.ChooseExternalPlayerDialog
+import com.github.damontecres.stashapp.ui.components.prefs.playSceneDetailsPreviewOrDefault
 import com.github.damontecres.stashapp.ui.components.scene.SceneDescriptionDialog
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsHeader
+import com.github.damontecres.stashapp.ui.components.scene.ScenePreviewDialog
 import com.github.damontecres.stashapp.ui.components.scene.SceneDetailsViewModel
 import com.github.damontecres.stashapp.ui.components.scene.SceneLoadingState
 import com.github.damontecres.stashapp.ui.components.scene.SceneTechnicalDetailsDialog
 import com.github.damontecres.stashapp.ui.components.scene.SceneHistory
 import com.github.damontecres.stashapp.ui.components.scene.sceneDetailsBody
+import com.github.damontecres.stashapp.ui.components.scene.shouldPlaySceneHeaderPreview
 import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.util.MutationEngine
@@ -141,6 +150,7 @@ import com.github.damontecres.stashapp.util.formatMarkerJumpLabel
 import com.github.damontecres.stashapp.util.isFavourite
 import com.github.damontecres.stashapp.util.isInProgress
 import com.github.damontecres.stashapp.util.isSceneInProgress
+import com.github.damontecres.stashapp.util.isValidEditedDate
 import com.github.damontecres.stashapp.util.isValidEditedName
 import com.github.damontecres.stashapp.util.isWatched
 import com.github.damontecres.stashapp.util.launchGenerateSubtitles
@@ -290,6 +300,18 @@ fun SceneDetailsPage(
                             ).show()
                     }
                 },
+                onEditSceneDate = { newDate ->
+                    viewModel.updateDate(newDate) { ok ->
+                        Toast
+                            .makeText(
+                                context,
+                                context.getString(
+                                    if (ok) R.string.scene_date_updated else R.string.error_updating_scene_date,
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
+                },
                 onSceneDelete = { deleteFiles, deleteGenerated ->
                     viewModel.deleteScene(deleteFiles, deleteGenerated) {
                         if (it) {
@@ -347,6 +369,7 @@ fun SceneDetails(
     showRatingBar: Boolean = true,
     onRefresh: (() -> Unit)? = null,
     onEditSceneTitle: ((String) -> Unit)? = null,
+    onEditSceneDate: ((String) -> Unit)? = null,
     history: SceneHistory = SceneHistory.EMPTY,
 ) {
     val context = LocalContext.current
@@ -361,6 +384,7 @@ fun SceneDetails(
     var textInputAction by remember { mutableStateOf<InputTextAction?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showTaggerDialog by remember { mutableStateOf(false) }
+    var showPreviewDialog by remember { mutableStateOf(false) }
     var longClickTaggerScene by remember { mutableStateOf<FullSceneData?>(null) }
     var showExternalPlayerPicker by remember { mutableStateOf(false) }
     val watchOverrides by SceneWatchStateStore.overrides.collectAsState()
@@ -741,6 +765,27 @@ fun SceneDetails(
                                 },
                             )
                         }
+                        if (onEditSceneDate != null) {
+                            add(
+                                DialogItem(
+                                    headlineContent = { Text(text = context.getString(R.string.edit_scene_date)) },
+                                    supportingContent = {
+                                        Text(text = scene.date?.takeIf { it.isNotBlank() } ?: context.getString(R.string.no_date_set))
+                                    },
+                                    leadingContent = { Icon(Icons.Default.DateRange, contentDescription = null) },
+                                    onClick = {
+                                        textInputAction =
+                                            InputTextAction(
+                                                title = context.getString(R.string.edit_scene_date_hint),
+                                                value = scene.date ?: "",
+                                                keyboardType = KeyboardType.Text,
+                                                isValid = ::isValidEditedDate,
+                                                onSubmit = { newDate -> onEditSceneDate.invoke(newDate) },
+                                            )
+                                    },
+                                ),
+                            )
+                        }
                         add(
                             DialogItem(
                                 context.getString(R.string.tag_scene),
@@ -818,6 +863,59 @@ fun SceneDetails(
             )
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
+    val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
+    @OptIn(ExperimentalFoundationApi::class)
+    val headerPinnedBringIntoViewSpec =
+        remember(defaultBringIntoViewSpec, listState) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float {
+                    val atTop =
+                        listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset == 0
+                    if (atTop && offset >= 0f && offset + size <= containerSize) {
+                        return 0f
+                    }
+                    return defaultBringIntoViewSpec.calculateScrollDistance(
+                        offset = offset,
+                        size = size,
+                        containerSize = containerSize,
+                    )
+                }
+            }
+        }
+
+    val headerIsAtTop by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 }
+    }
+    val isOverlayDialogOpen =
+        showPreviewDialog ||
+            showDescriptionDialog ||
+            showDetailsDialog ||
+            showDeleteDialog ||
+            showTaggerDialog ||
+            showExternalPlayerPicker ||
+            showDialog != null ||
+            searchForDataType != null ||
+            rightClickPicker != null ||
+            textInputAction != null ||
+            longClickTaggerScene != null ||
+            showMarkerDurationDialog
+    val playHeaderPreview =
+        shouldPlaySceneHeaderPreview(
+            settingEnabled = uiConfig.preferences.interfacePreferences.playSceneDetailsPreviewOrDefault,
+            previewUrl = scene.paths.preview,
+            isHeaderAtTop = headerIsAtTop,
+            hasBodyCardFocus = focusPosition != null,
+            isOverlayDialogOpen = isOverlayDialogOpen,
+        )
+
+    @OptIn(ExperimentalFoundationApi::class)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides headerPinnedBringIntoViewSpec) {
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 135.dp),
@@ -850,15 +948,26 @@ fun SceneDetails(
                 alwaysStartFromBeginning = server.serverPreferences.alwaysStartFromBeginning,
                 showEditButton = uiConfig.readOnlyModeDisabled,
                 isFavourite = localFavourite,
-                onToggleFavourite = {
-                    launchSceneQuickAction(context, scope, onRefresh) {
-                        val nowFav = toggleSceneFavourite(server, scene.id)
-                        localFavourite = nowFav
-                        context.getString(
-                            if (nowFav) R.string.added_to_favourites else R.string.removed_from_favourites,
-                        )
-                    }
-                },
+                onToggleFavourite =
+                    if (uiConfig.musicEventsMode) {
+                        null // in More
+                    } else {
+                        {
+                            launchSceneQuickAction(context, scope, onRefresh) {
+                                val nowFav = toggleSceneFavourite(server, scene.id)
+                                localFavourite = nowFav
+                                context.getString(
+                                    if (nowFav) R.string.added_to_favourites else R.string.removed_from_favourites,
+                                )
+                            }
+                        }
+                    },
+                creditNames =
+                    if (uiConfig.musicEventsMode) {
+                        performers.map { it.name } + listOfNotNull(studio?.name) + groups.map { it.name }
+                    } else {
+                        emptyList()
+                    },
                 isWatched = isWatched,
                 onToggleWatched = {
                     val targetWatched = !isWatched
@@ -872,6 +981,19 @@ fun SceneDetails(
                         }
                     }
                 },
+                previewLabel =
+                    if (!scene.paths.preview.isNullOrBlank()) {
+                        "Preview"
+                    } else {
+                        "Cover"
+                    },
+                previewOnClick =
+                    if (!uiConfig.musicEventsMode && (!scene.paths.preview.isNullOrBlank() || !scene.paths.screenshot.isNullOrBlank())) {
+                        { showPreviewDialog = true }
+                    } else {
+                        null
+                    },
+                playHeaderPreview = playHeaderPreview,
                 editOnClick = openEditDialog,
                 moreOnClick = {
                     showDialog =
@@ -905,10 +1027,31 @@ fun SceneDetails(
                                     isFavourite = localFavourite,
                                     editOnClick = openEditDialog,
                                     oCount = oCount,
-                                    sfwMode = uiConfig.sfwMode,
+                                    sfwMode = uiConfig.hideAdultContent,
                                     onOCountIncrement = { oCountAction.invoke(MutationEngine::incrementOCounter) },
                                     deleteOnClick = { showDeleteDialog = true },
-                                ),
+                                    previewOnClick =
+                                        if (uiConfig.musicEventsMode &&
+                                            (!scene.paths.preview.isNullOrBlank() || !scene.paths.screenshot.isNullOrBlank())
+                                        ) {
+                                            { showPreviewDialog = true }
+                                        } else {
+                                            null
+                                        },
+                                ) +
+                                    if (uiConfig.readOnlyModeDisabled) {
+                                        buildSceneSourceMenuItems(
+                                            context = context,
+                                            server = server,
+                                            scope = scope,
+                                            sceneId = scene.id,
+                                            sceneTitle = scene.title ?: scene.titleOrFilename ?: scene.id,
+                                            showSubDialog = { showDialog = it },
+                                            onSceneMutated = onRefresh,
+                                        )
+                                    } else {
+                                        emptyList()
+                                    },
                         )
                 },
                 markerCount = markers.size,
@@ -969,7 +1112,9 @@ fun SceneDetails(
             // Hero art is full-bleed, but card rows stay inside the right overscan-safe edge
             endPadding = SafeArea.horizontal,
             history = history,
+            studio = studio,
         )
+    }
     }
     showDialog?.let { params ->
         DialogPopup(
@@ -1059,6 +1204,18 @@ fun SceneDetails(
             },
         )
     }
+    if (showPreviewDialog) {
+        ScenePreviewDialog(
+            server = server,
+            uiConfig = uiConfig,
+            title = scene.titleOrFilename ?: "",
+            previewUrl = scene.paths.preview,
+            coverUrl = scene.paths.screenshot,
+            onPlayScene = { launchPlayback(0L, PlaybackMode.Choose) },
+            onDismissRequest = { showPreviewDialog = false },
+        )
+    }
+
     if (showTaggerDialog) {
         SceneTaggerDialog(
             server = server,
@@ -1118,6 +1275,7 @@ fun moreOptionsItems(
     sfwMode: Boolean = false,
     onOCountIncrement: (() -> Unit)? = null,
     deleteOnClick: (() -> Unit)? = null,
+    previewOnClick: (() -> Unit)? = null,
 ): List<DialogItem> {
     val leftItems =
         buildList {
@@ -1245,6 +1403,16 @@ fun moreOptionsItems(
                         onSceneMutated = onSceneMutated,
                         column = DialogActionColumn.LEFT,
                     ),
+                )
+            }
+            if (previewOnClick != null) {
+                add(
+                    DialogItem(
+                        if (!scene.paths.preview.isNullOrBlank()) "Preview" else "Cover",
+                        Icons.Default.PlayArrow,
+                    ) {
+                        previewOnClick()
+                    },
                 )
             }
         }

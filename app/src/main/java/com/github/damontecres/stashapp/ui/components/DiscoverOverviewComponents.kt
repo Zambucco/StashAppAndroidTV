@@ -81,6 +81,8 @@ import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
 import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
+import com.github.damontecres.stashapp.ui.pages.DialogParams
+
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.tryRequestFocus
@@ -217,6 +219,8 @@ fun DiscoverHub(
     var showBatchConfirm by remember { mutableStateOf(false) }
     var showDiscoverSettings by remember { mutableStateOf(false) }
     var showWhisparrSettings by remember { mutableStateOf(false) }
+    // Sub-menu for "Re-download" (delete file & re-download / search again) opened from the scene dialog.
+    var sourceMenu by remember { mutableStateOf<DialogParams?>(null) }
 
     val initialTabFocus = remember { FocusRequester() }
 
@@ -1002,6 +1006,19 @@ fun DiscoverHub(
                 activeSceneDetail = null
                 showWhisparrSettings = true
             },
+            onRedownloadLocalScene = { localId, sceneTitle ->
+                // Re-use the shared re-download menu; close this dialog first so only one dialog
+                // window holds D-pad focus at a time.
+                activeSceneDetail = null
+                triggerRedownloadSceneFromWhisparr(
+                    context = context,
+                    server = server,
+                    scope = scope,
+                    sceneId = localId,
+                    sceneTitle = sceneTitle,
+                    showDialog = { sourceMenu = it },
+                )
+            },
             onDismissRequest = { activeSceneDetail = null },
         )
     }
@@ -1049,6 +1066,17 @@ fun DiscoverHub(
             client = whisparrClient,
             onConfigUpdated = { updated -> whisparrConfig = updated },
             onDismissRequest = { showWhisparrSettings = false },
+        )
+    }
+
+    sourceMenu?.let { params ->
+        DialogPopup(
+            showDialog = true,
+            title = params.title,
+            dialogItems = params.items,
+            onDismissRequest = { sourceMenu = null },
+            dismissOnClick = true,
+            waitToLoad = true,
         )
     }
 

@@ -53,6 +53,7 @@ import com.github.damontecres.stashapp.ui.FilterViewModel
 import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.cards.CardContext
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.filterArgsSaver
 import com.github.damontecres.stashapp.ui.pages.SceneQuickFilterPickerDialog
 import com.github.damontecres.stashapp.ui.pages.sceneQuickFilterToolbarItems
@@ -217,7 +218,7 @@ fun createTabFunc(
 ): (initialFilter: FilterArgs) -> TabProvider =
     { initialFilter ->
         val name =
-            StashApplication.getApplication().getString(initialFilter.dataType.pluralStringId)
+            dataTypePluralName(initialFilter.dataType, StashApplication.getApplication(), composeUiConfig.musicEventsMode)
         val type =
             when (initialFilter.dataType) {
                 DataType.SCENE -> TabType.SCENES

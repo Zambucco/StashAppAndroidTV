@@ -10,6 +10,16 @@ sealed interface DrawerPage : Parcelable {
     val iconString: Int
     val name: Int
 
+    /**
+     * The string resource used to display this page, honoring the server's music/events mode
+     */
+    fun displayName(musicEventsMode: Boolean): Int =
+        if (this is DataTypePage) {
+            dataType.pluralNameRes(musicEventsMode)
+        } else {
+            name
+        }
+
     @Parcelize
     data object HomePage : DrawerPage {
         @IgnoredOnParcel
@@ -63,6 +73,19 @@ sealed interface DrawerPage : Parcelable {
 
         @IgnoredOnParcel
         override val name = R.string.browse
+    }
+
+    /**
+     * The opt-in band list, shown only for a music/events server with a band tag configured. See
+     * [com.github.damontecres.stashapp.util.BandTags].
+     */
+    @Parcelize
+    data object BandPage : DrawerPage {
+        @IgnoredOnParcel
+        override val iconString = R.string.fa_tag
+
+        @IgnoredOnParcel
+        override val name = R.string.music_bands
     }
 
     @Parcelize

@@ -50,6 +50,42 @@ query CountScenes($filter: FindFilterType, $scene_filter: SceneFilterType, $ids:
     }
 }
 
+query FindBatchScenes($filter: FindFilterType, $scene_filter: SceneFilterType) {
+    findScenes(filter: $filter, scene_filter: $scene_filter) {
+        count
+        scenes {
+            id
+            title
+            organized
+            paths {
+                screenshot
+            }
+            files {
+                basename
+            }
+        }
+    }
+}
+
+query FindDuplicateScenes($distance: Int, $duration_diff: Float) {
+    findDuplicateScenes(distance: $distance, duration_diff: $duration_diff) {
+        id
+        title
+        organized
+        paths {
+            screenshot
+        }
+        files {
+            path
+            basename
+            size
+            duration
+            width
+            height
+        }
+    }
+}
+
 fragment SlimSceneData on Scene {
     id
     title

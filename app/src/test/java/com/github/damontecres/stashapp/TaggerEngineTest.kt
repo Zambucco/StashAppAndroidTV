@@ -6,6 +6,10 @@ import com.github.damontecres.stashapp.api.ScrapeSingleSceneQuery
 import com.github.damontecres.stashapp.api.type.CircumcisedEnum
 import com.github.damontecres.stashapp.api.type.GenderEnum
 import com.github.damontecres.stashapp.api.type.StashIDInput
+import com.github.damontecres.stashapp.util.BatchIdentifyOptions
+import com.github.damontecres.stashapp.util.BatchSceneItem
+import com.github.damontecres.stashapp.util.SceneApplyOptions
+import com.github.damontecres.stashapp.util.SceneScrapeContext
 import com.github.damontecres.stashapp.util.TaggerSource
 import com.github.damontecres.stashapp.util.TaggerUtils
 import org.junit.Assert
@@ -383,4 +387,129 @@ class TaggerEngineTest {
         tags = null,
         performers = null,
     )
+
+    @Test
+    fun `SceneApplyOptions and BatchIdentifyOptions default markOrganized to true`() {
+        Assert.assertTrue(SceneApplyOptions().markOrganized)
+        Assert.assertTrue(BatchIdentifyOptions().setOrganized)
+    }
+
+    @Test
+    fun `BatchSceneItem displayTitle prefers title then basename then id`() {
+        Assert.assertEquals(
+            "My Scene",
+            BatchSceneItem("1", "My Scene", "file.mp4", null, false).displayTitle,
+        )
+        Assert.assertEquals(
+            "file.mp4",
+            BatchSceneItem("2", "  ", "file.mp4", null, false).displayTitle,
+        )
+        Assert.assertEquals(
+            "Scene #3",
+            BatchSceneItem("3", null, null, null, false).displayTitle,
+        )
+    }
+
+    @Test
+    fun `TaggerSource toIdentifySourceInput maps stashbox and scraper sources`() {
+        val stashBox = TaggerSource(id = "sb1", name = "StashDB", stashBoxEndpoint = "https://stashdb.org/graphql")
+        val scraper = TaggerSource(id = "sc1", name = "Custom", scraperId = "custom_scraper")
+
+        Assert.assertEquals(
+            Optional.present("https://stashdb.org/graphql"),
+            stashBox.toIdentifySourceInput().source.stash_box_endpoint,
+        )
+        Assert.assertEquals(
+            Optional.present("custom_scraper"),
+            scraper.toIdentifySourceInput().source.scraper_id,
+        )
+    }
+
+    @Test
+    fun `extractSceneCode and cleanSceneSearchQuery clean filenames and extract JAV codes`() {
+        Assert.assertEquals("SSIS-123", TaggerUtils.extractSceneCode("[Studio] SSIS-123.1080p.mp4"))
+        Assert.assertEquals("ABP-987", TaggerUtils.extractSceneCode("abp-987_uncensored.mkv"))
+        Assert.assertNull(TaggerUtils.extractSceneCode("Regular Scene Title.mp4"))
+
+        Assert.assertEquals(
+            "My Scene 2024",
+            TaggerUtils.cleanSceneSearchQuery("My.Scene_2024.1080p.x264.mp4"),
+        )
+    }
+
+    @Test
+    fun `buildSceneFragmentInput populates code, title, and urls from context and fallback`() {
+        val input =
+            TaggerUtils.buildSceneFragmentInput(
+                context = SceneScrapeContext(urls = listOf("https://www.javlibrary.com/en/?v=javli123")),
+                fallbackQuery = "SSIS-456.1080p.mp4",
+            )
+        Assert.assertEquals(Optional.present("SSIS-456"), input.title)
+        Assert.assertEquals(Optional.present("SSIS-456"), input.code)
+        Assert.assertEquals(
+            Optional.present(listOf("https://www.javlibrary.com/en/?v=javli123")),
+            input.urls,
+        )
+    }
+
+    @Test
+    fun `needsSceneHydration supports URL-only scrapers and date-only stubs`() {
+        val urlOnly =
+            TaggerSource(
+                id = "scraper:babepedia",
+                name = "Babepedia",
+                scraperId = "babepedia",
+                supportsFragment = false,
+                supportsName = false,
+                supportsUrl = true,
+            )
+        val dateOnlyStub =
+            sceneResult(
+                title = "Sample",
+                urls = listOf("https://www.babepedia.com/scene/1"),
+                date = "2024-05-01",
+            )
+        Assert.assertTrue(TaggerUtils.needsSceneHydration(urlOnly, dateOnlyStub))
+    }
+
+    @Test
+    fun `musicEventsMode excludes adult sources and prioritizes music and event scrapers`() {
+        val sources =
+            listOf(
+                TaggerSource("stashbox:https://stashdb.org/graphql", "StashDB.org", stashBoxEndpoint = "https://stashdb.org/graphql"),
+                TaggerSource("stashbox:https://theporndb.net/graphql", "PornDB", stashBoxEndpoint = "https://theporndb.net/graphql"),
+                TaggerSource("scraper:javlibrary", "JavLibrary", scraperId = "javlibrary"),
+                TaggerSource("scraper:thenude", "TheNude", scraperId = "thenude"),
+                TaggerSource("scraper:babepedia", "Babepedia", scraperId = "babepedia"),
+                TaggerSource("scraper:youtube", "YouTube (yt-dlp)", scraperId = "youtube"),
+                TaggerSource("scraper:tmdb", "TMDB", scraperId = "tmdb"),
+                TaggerSource("scraper:discogs", "Discogs", scraperId = "discogs"),
+                TaggerSource("scraper:setlistfm", "Setlist.fm", scraperId = "setlistfm"),
+                TaggerSource("scraper:musicbrainz", "MusicBrainz", scraperId = "musicbrainz"),
+            )
+
+        val sceneSorted = TaggerUtils.sortSceneSources(sources, musicEventsMode = true)
+        Assert.assertEquals(
+            listOf("MusicBrainz", "Setlist.fm", "Discogs", "TMDB", "YouTube (yt-dlp)"),
+            sceneSorted.map { it.name },
+        )
+
+        val performerSorted = TaggerUtils.sortPerformerSources(sources, musicEventsMode = true)
+        Assert.assertEquals(
+            listOf("MusicBrainz", "Setlist.fm", "Discogs", "TMDB", "YouTube (yt-dlp)"),
+            performerSorted.map { it.name },
+        )
+    }
+
+    @Test
+    fun `buildSceneFragmentInput skips JAV code extraction in musicEventsMode`() {
+        val input =
+            TaggerUtils.buildSceneFragmentInput(
+                context = null,
+                fallbackQuery = "LIVE-2024 Glastonbury Festival.1080p.mp4",
+                musicEventsMode = true,
+            )
+        Assert.assertEquals(Optional.absent(), input.code)
+        Assert.assertEquals(Optional.present("LIVE-2024 Glastonbury Festival"), input.title)
+    }
 }

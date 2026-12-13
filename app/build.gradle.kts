@@ -92,6 +92,18 @@ configure<ApplicationExtension> {
         versionName = stashoidDescribe.removePrefix("v").ifBlank { "1.0.0" }
         vectorDrawables.useSupportLibrary = true
     }
+    flavorDimensions += "edition"
+    productFlavors {
+        create("stash") {
+            dimension = "edition"
+            buildConfigField("boolean", "MUSIC_EVENTS_DEFAULT", "false")
+        }
+        create("music") {
+            dimension = "edition"
+            applicationIdSuffix = ".music"
+            buildConfigField("boolean", "MUSIC_EVENTS_DEFAULT", "true")
+        }
+    }
     signingConfigs {
         if (shouldSign.get()) {
             create("ci") {
@@ -122,6 +134,8 @@ configure<ApplicationExtension> {
 
             if (shouldSign.get()) {
                 signingConfig = signingConfigs.getByName("ci")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
         debug {
@@ -130,6 +144,8 @@ configure<ApplicationExtension> {
             applicationIdSuffix = ".debug"
             if (shouldSign.get()) {
                 signingConfig = signingConfigs.getByName("ci")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
         create("sideBySide") {
@@ -169,10 +185,12 @@ androidComponents {
             .map { it as com.android.build.api.variant.impl.VariantOutputImpl }
             .forEach { output ->
                 val abi = output.getFilter(FilterConfiguration.FilterType.ABI)?.identifier
+                val appLabel = if (variant.flavorName == "music") "GigVault" else "Stashoid"
+                val flavorPart = variant.flavorName?.takeIf { it != "stash" && it != "music" }
                 val parts =
                     listOf(
-                        "Stashoid",
-                        variant.flavorName,
+                        appLabel,
+                        flavorPart,
                         variant.buildType,
                         output.versionName.get(),
                         output.versionCode.get().toString(),

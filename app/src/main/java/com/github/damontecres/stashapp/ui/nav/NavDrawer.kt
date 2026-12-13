@@ -81,11 +81,20 @@ internal fun drawerPageKey(page: DrawerPage): String =
         DrawerPage.UtilitiesPage -> "page_utilities"
         DrawerPage.DiscoverPage -> "page_discover"
         DrawerPage.BrowsePage -> "page_browse"
+        DrawerPage.BandPage -> "page_bands"
         is DrawerPage.DataTypePage -> "page_type_${page.dataType.name}"
     }
 
-internal fun resolveNavDrawerFocusTarget(pages: List<DrawerPage>): DrawerPage? =
-    if (DrawerPage.HomePage in pages) DrawerPage.HomePage else pages.firstOrNull()
+internal fun resolveNavDrawerFocusTarget(
+    pages: List<DrawerPage>,
+    selectedScreen: DrawerPage? = null,
+): DrawerPage? =
+    when {
+        // Land on the section the user is currently in, so focus and the selected highlight always match
+        selectedScreen != null && selectedScreen in pages -> selectedScreen
+        DrawerPage.HomePage in pages -> DrawerPage.HomePage
+        else -> pages.firstOrNull()
+    }
 
 /**
  * The rail insets its items by [SafeArea.horizontal] so no focusable entry sits inside the 5%
@@ -154,7 +163,7 @@ fun NavDrawer(
 
     val visiblePages = remember { mutableMapOf<DrawerPage, Boolean>() }
     val initialFocus = remember { FocusRequester() }
-    val defaultFocusPage = remember(pages) { resolveNavDrawerFocusTarget(pages) }
+    val defaultFocusPage = remember(pages, selectedScreen) { resolveNavDrawerFocusTarget(pages, selectedScreen) }
 
     // If the page is not currently visible, scroll the list so that it is
     LaunchedEffect(selectedScreen) {

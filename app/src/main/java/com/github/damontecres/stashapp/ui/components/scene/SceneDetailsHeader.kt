@@ -1,6 +1,7 @@
 package com.github.damontecres.stashapp.ui.components.scene
 
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,12 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -43,6 +50,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +70,10 @@ import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.StudioData
 import com.github.damontecres.stashapp.playback.PlaybackMode
+import com.github.damontecres.stashapp.playback.maybeMuteAudio
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
+import com.github.damontecres.stashapp.ui.LocalGlobalContext
+import com.github.damontecres.stashapp.ui.LocalPlayerContext
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DotSeparatedRow
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
@@ -65,9 +87,9 @@ import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.ui.util.playOnClickSound
 import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
-import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
+import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.isNotNullOrBlank
 import com.github.damontecres.stashapp.util.listOfNotNullOrBlank
 import com.github.damontecres.stashapp.util.resolutionName
@@ -108,9 +130,14 @@ fun SceneDetailsHeader(
     onToggleFavourite: (() -> Unit)? = null,
     isWatched: Boolean = false,
     onToggleWatched: (() -> Unit)? = null,
+    previewLabel: String? = null,
+    previewOnClick: (() -> Unit)? = null,
+    playHeaderPreview: Boolean = false,
     shouldBringHeaderIntoView: () -> Boolean = { true },
+    creditNames: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
+    val server = LocalGlobalContext.current.server
     val scope = rememberCoroutineScope()
     val bringHeaderIntoViewIfNeeded = {
         if (shouldBringHeaderIntoView()) {
@@ -125,18 +152,39 @@ fun SceneDetailsHeader(
                 .height(460.dp)
                 .bringIntoViewRequester(bringIntoViewRequester),
     ) {
-        if (scene.paths.screenshot.isNotNullOrBlank()) {
-            val gradientColor = MaterialTheme.colorScheme.background
-            AsyncImage(
-                model = scene.paths.screenshot,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
+        val previewUrl = scene.paths.preview
+        val coverUrl = scene.paths.screenshot
+        var previewFailed by remember(scene.id, previewUrl) { mutableStateOf(false) }
+        val showVideoPreview =
+            playHeaderPreview && !previewUrl.isNullOrBlank() && !previewFailed
+        val gradientColor = MaterialTheme.colorScheme.background
+
+        Box(
+            modifier = Modifier.fillMaxSize().clipToBounds(),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (showVideoPreview && !previewUrl.isNullOrBlank()) {
+                SceneHeaderPreviewVideo(
+                    server = server,
+                    uiConfig = uiConfig,
+                    previewUrl = previewUrl,
+                    coverUrl = coverUrl,
+                    onError = { previewFailed = true },
+                )
+            } else if (coverUrl.isNotNullOrBlank()) {
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .drawWithContent {
-                            drawContent()
                             drawRect(
                                 Brush.verticalGradient(
                                     colorStops =
@@ -189,6 +237,7 @@ fun SceneDetailsHeader(
                 markerCount = markerCount,
                 showMetadataBar = !isTvDevice,
                 compactLayout = isTvDevice,
+                creditNames = creditNames,
             )
             // Playback controls (+ Metadata bar alongside on TV)
             if (isTvDevice) {
@@ -213,7 +262,7 @@ fun SceneDetailsHeader(
                         },
                         alwaysStartFromBeginning = alwaysStartFromBeginning,
                         showEditButton = showEditButton,
-                        sfwMode = uiConfig.sfwMode,
+                        sfwMode = uiConfig.hideAdultContent,
                         modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp),
                         markerCount = markerCount,
                         markersOnClick = markersOnClick,
@@ -224,6 +273,8 @@ fun SceneDetailsHeader(
                         onToggleFavourite = onToggleFavourite,
                         isWatched = isWatched,
                         onToggleWatched = onToggleWatched,
+                        previewLabel = previewLabel,
+                        previewOnClick = previewOnClick,
                     )
                     SceneMetadataBar(
                         scene = scene,
@@ -253,7 +304,7 @@ fun SceneDetailsHeader(
                     },
                     alwaysStartFromBeginning = alwaysStartFromBeginning,
                     showEditButton = showEditButton,
-                    sfwMode = uiConfig.sfwMode,
+                    sfwMode = uiConfig.hideAdultContent,
                     modifier = Modifier.padding(vertical = 8.dp),
                     markerCount = markerCount,
                     markersOnClick = markersOnClick,
@@ -264,6 +315,8 @@ fun SceneDetailsHeader(
                     onToggleFavourite = onToggleFavourite,
                     isWatched = isWatched,
                     onToggleWatched = onToggleWatched,
+                    previewLabel = previewLabel,
+                    previewOnClick = previewOnClick,
                 )
             }
         }
@@ -287,6 +340,7 @@ fun SceneDetailsHeaderInfo(
     markerCount: Int = 0,
     showMetadataBar: Boolean = true,
     compactLayout: Boolean = false,
+    creditNames: List<String> = emptyList(),
 ) {
     val tokens = LocalAppDesignTokens.current
     val scope = rememberCoroutineScope()
@@ -336,6 +390,7 @@ fun SceneDetailsHeaderInfo(
                     )
                 }
             }
+            SceneCreditsLine(creditNames, textShadow)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -373,6 +428,7 @@ fun SceneDetailsHeaderInfo(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            SceneCreditsLine(creditNames, textShadow)
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -426,6 +482,22 @@ fun SceneDetailsHeaderInfo(
             )
         }
     }
+}
+
+/** Music & Events mode: "Artist · Band · Venue · Festival" under the title */
+@Composable
+private fun SceneCreditsLine(
+    names: List<String>,
+    textShadow: Shadow,
+) {
+    if (names.isEmpty()) return
+    Text(
+        text = names.joinToString("  ·  "),
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, shadow = textShadow),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -575,7 +647,8 @@ private fun SceneMetadataBar(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (studio != null) {
+            // Music & Events mode shows the venue in the credits line under the title instead
+            if (studio != null && !uiConfig.musicEventsMode) {
                 TitleValueText(
                     stringResource(R.string.stashapp_studio),
                     studio.name,
@@ -602,7 +675,7 @@ private fun SceneMetadataBar(
                 stringResource(R.string.stashapp_play_duration),
                 durationToString(scene.play_duration ?: 0.0),
             )
-            if (!uiConfig.sfwMode && oCount > 0) {
+            if (!uiConfig.hideAdultContent && oCount > 0) {
                 TitleValueText(
                     stringResource(R.string.stashapp_o_count),
                     oCount.toString(),
@@ -639,4 +712,96 @@ private fun rememberSceneProductionDate(sceneId: String): String? {
             }
     }
     return productionDate
+}
+
+internal fun shouldPlaySceneHeaderPreview(
+    settingEnabled: Boolean,
+    previewUrl: String?,
+    isHeaderAtTop: Boolean,
+    hasBodyCardFocus: Boolean,
+    isOverlayDialogOpen: Boolean,
+): Boolean =
+    settingEnabled &&
+        !previewUrl.isNullOrBlank() &&
+        isHeaderAtTop &&
+        !hasBodyCardFocus &&
+        !isOverlayDialogOpen
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun SceneHeaderPreviewVideo(
+    server: StashServer,
+    uiConfig: ComposeUiConfig,
+    previewUrl: String,
+    coverUrl: String?,
+    onError: () -> Unit,
+) {
+    val context = LocalContext.current
+    val playerContext = LocalPlayerContext.current
+    val player = remember(server) { playerContext.player(context, server) }
+    val latestOnError by rememberUpdatedState(onError)
+
+    LaunchedEffect(player, previewUrl, uiConfig.preferences.interfacePreferences.videoPreviewAudio) {
+        maybeMuteAudio(uiConfig.preferences, true, player)
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        val mediaItem =
+            MediaItem
+                .Builder()
+                .setUri(previewUrl.toUri())
+                .setMimeType(MimeTypes.VIDEO_MP4)
+                .build()
+        player.setMediaItem(mediaItem, C.TIME_UNSET)
+        player.playWhenReady = true
+        player.prepare()
+    }
+
+    LifecycleStartEffect(player, previewUrl) {
+        onStopOrDispose {
+            if (player.currentMediaItem?.localConfiguration?.uri?.toString() == previewUrl) {
+                player.stop()
+            }
+        }
+    }
+
+    DisposableEffect(player, previewUrl) {
+        val listener =
+            object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.w("SceneDetailsHeader", "Failed playing scene header preview", error)
+                    latestOnError()
+                }
+            }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            if (player.currentMediaItem?.localConfiguration?.uri?.toString() == previewUrl) {
+                player.stop()
+            }
+        }
+    }
+
+    val presentationState = rememberPresentationState(player)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        PlayerSurface(
+            player = player,
+            surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+            modifier =
+                Modifier.resizeWithContentScale(
+                    ContentScale.Crop,
+                    presentationState.videoSizeDp,
+                ),
+        )
+        if (presentationState.coverSurface && !coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }

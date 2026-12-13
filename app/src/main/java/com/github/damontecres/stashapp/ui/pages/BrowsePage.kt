@@ -52,6 +52,7 @@ import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationManagerCompose
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
+import com.github.damontecres.stashapp.ui.dataTypePluralName
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.playSoundOnFocus
@@ -144,7 +145,7 @@ fun BrowsePage(
                 key = { _, type -> "catalog_${type.name}" },
             ) { index, dataType ->
                 BrowseHubTile(
-                    title = stringResource(dataType.pluralStringId),
+                    title = dataTypePluralName(dataType),
                     subtitle = stringResource(R.string.browse_catalogs_section),
                     faIconRes = dataType.iconStringId,
                     playSound = uiConfig.playSoundOnFocus,

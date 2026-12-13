@@ -18,6 +18,9 @@ import com.github.damontecres.stashapp.api.type.SortDirectionEnum
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.data.SortAndDirection
 import com.github.damontecres.stashapp.data.SortOption
+import com.github.damontecres.stashapp.data.availableInMusicEventsMode
+import com.github.damontecres.stashapp.data.getString
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 
 @Composable
 fun FindFilterSettings(
@@ -41,7 +44,7 @@ fun FindFilterSettings(
         item {
             SimpleListItem(
                 title = stringResource(R.string.sort_by),
-                subtitle = sortAndDirection.sort.getString(context),
+                subtitle = sortAndDirection.sort.getString(context, LocalMusicEventsMode.current),
                 showArrow = true,
                 onClick = onSortByClick,
                 modifier = Modifier.focusRequester(focusRequester),
@@ -79,12 +82,16 @@ fun SortByList(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val musicEventsMode = LocalMusicEventsMode.current
     LazyColumn(
         modifier = modifier,
     ) {
-        items(dataType.sortOptions, key = { it.key }) {
+        items(
+            dataType.sortOptions.availableInMusicEventsMode(musicEventsMode),
+            key = { it.key },
+        ) {
             SimpleListItem(
-                title = it.getString(context),
+                title = it.getString(context, musicEventsMode),
                 subtitle = null,
                 showArrow = false,
                 onClick = { onSortByClick.invoke(it) },

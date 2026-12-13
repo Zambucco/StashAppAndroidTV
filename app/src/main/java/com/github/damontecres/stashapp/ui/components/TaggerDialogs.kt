@@ -58,6 +58,7 @@ import com.github.damontecres.stashapp.api.ScrapeSinglePerformerQuery
 import com.github.damontecres.stashapp.api.ScrapeSingleSceneQuery
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.PerformerData
+import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
@@ -71,6 +72,7 @@ import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.TaggerEngine
 import com.github.damontecres.stashapp.util.TaggerSource
 import com.github.damontecres.stashapp.util.TaggerUtils
+import com.github.damontecres.stashapp.util.toScrapeContext
 import com.github.damontecres.stashapp.util.titleOrFilename
 import kotlinx.coroutines.launch
 
@@ -273,7 +275,7 @@ private fun TaggerDialogScaffold(
 }
 
 @Composable
-private fun TaggerMatchCard(
+internal fun TaggerMatchCard(
     selected: Boolean,
     imageRaw: String?,
     title: String,
@@ -415,6 +417,7 @@ fun SceneTaggerDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engine = remember(server) { TaggerEngine(server) }
+    val musicEventsMode = LocalMusicEventsMode.current
 
     var sources by remember { mutableStateOf<List<TaggerSource>>(emptyList()) }
     var selectedSourceIndex by remember { mutableIntStateOf(0) }
@@ -456,6 +459,8 @@ fun SceneTaggerDialog(
                     sceneId = scene.id,
                     fallbackQuery = fallbackQuery,
                     explicitQuery = explicitQuery,
+                    sceneContext = scene.toScrapeContext(),
+                    musicEventsMode = musicEventsMode,
                 )
             }.onSuccess { scraped ->
                 if (gen == scrapeGeneration) {
@@ -495,10 +500,10 @@ fun SceneTaggerDialog(
         }
     }
 
-    LaunchedEffect(server, scene.id) {
+    LaunchedEffect(server, scene.id, musicEventsMode) {
         loadingSources = true
         errorMessage = null
-        runCatching { engine.listSceneSources() }
+        runCatching { engine.listSceneSources(musicEventsMode = musicEventsMode) }
             .onSuccess { list ->
                 sources = list
                 loadingSources = false
@@ -519,7 +524,10 @@ fun SceneTaggerDialog(
             rawSelectedMatch != null &&
             selectedResultIndex !in attemptedHydration &&
             TaggerUtils.needsSceneHydration(selectedSource, rawSelectedMatch)
-    val canSearchByName = selectedSource?.let { it.isStashBox || it.supportsName } == true
+    val canSearchByName =
+        selectedSource?.let {
+            it.isStashBox || it.supportsName || it.supportsUrl || it.supportsFragment
+        } == true
 
     TaggerDialogScaffold(
         title = stringResource(R.string.tag_scene),
@@ -751,6 +759,7 @@ fun PerformerTaggerDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engine = remember(server) { TaggerEngine(server) }
+    val musicEventsMode = LocalMusicEventsMode.current
 
     var sources by remember { mutableStateOf<List<TaggerSource>>(emptyList()) }
     var selectedSourceIndex by remember { mutableIntStateOf(0) }
@@ -831,10 +840,10 @@ fun PerformerTaggerDialog(
         }
     }
 
-    LaunchedEffect(server, performer.id) {
+    LaunchedEffect(server, performer.id, musicEventsMode) {
         loadingSources = true
         errorMessage = null
-        runCatching { engine.listPerformerSources() }
+        runCatching { engine.listPerformerSources(musicEventsMode = musicEventsMode) }
             .onSuccess { list ->
                 sources = list
                 loadingSources = false
@@ -855,7 +864,10 @@ fun PerformerTaggerDialog(
             rawSelectedMatch != null &&
             selectedResultIndex !in attemptedHydration &&
             TaggerUtils.needsPerformerHydration(selectedSource, rawSelectedMatch)
-    val canSearchByName = selectedSource?.let { it.isStashBox || it.supportsName } == true
+    val canSearchByName =
+        selectedSource?.let {
+            it.isStashBox || it.supportsName || it.supportsUrl || it.supportsFragment
+        } == true
 
     TaggerDialogScaffold(
         title = stringResource(R.string.tag_performer),

@@ -60,9 +60,14 @@ import com.github.damontecres.stashapp.util.MutationEngine
 import com.github.damontecres.stashapp.util.PerformerImageTargetAction
 import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
+import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
+import com.github.damontecres.stashapp.util.WebLookup
+import androidx.compose.material.icons.filled.Add
+import kotlin.coroutines.cancellation.CancellationException
 import com.github.damontecres.stashapp.util.SceneWatchOverlay
 import com.github.damontecres.stashapp.util.SceneWatchStateStore
 import com.github.damontecres.stashapp.util.StashServer
+import com.github.damontecres.stashapp.util.VenueTools
 import com.github.damontecres.stashapp.util.appendUniqueId
 import com.github.damontecres.stashapp.util.formatMarkerJumpLabel
 import com.github.damontecres.stashapp.util.isFavourite
@@ -466,6 +471,428 @@ class DefaultLongClicker(
     private val isOnHomeScreen: () -> Boolean = { false },
     private val onLongClick: (DialogParams) -> Unit,
 ) : LongClicker<Any> {
+    private fun studioTextEdit(
+        context: Context,
+        scope: CoroutineScope,
+        onOpenTextInput: (InputTextAction) -> Unit,
+        title: String,
+        value: String,
+        allowBlank: Boolean,
+        doneMessage: String,
+        save: suspend (String) -> Any?,
+    ) = onOpenTextInput.invoke(
+        InputTextAction(
+            title = title,
+            value = value,
+            keyboardType = KeyboardType.Text,
+            isValid = { allowBlank || isValidEditedName(it) },
+            onSubmit = { newValue ->
+                launchSceneQuickAction(context, scope, onSceneMutated) {
+                    save(newValue) ?: throw IllegalStateException(context.getString(R.string.error_updating_studio))
+                    doneMessage
+                }
+            },
+        ),
+    )
+
+    /** "Edit Festival…" (GigVault) / "Edit Group…" (Stashoid) submenu */
+    private fun buildGroupEditMenu(
+        context: Context,
+        server: StashServer,
+        scope: CoroutineScope,
+        onOpenTextInput: (InputTextAction) -> Unit,
+        group: GroupData,
+        musicMode: Boolean,
+    ): DialogParams {
+        val location = VenueTools.location(group.custom_fields)
+        val done = context.getString(if (musicMode) R.string.festival_updated else R.string.group_updated)
+        val items =
+            listOf(
+                DialogItem(
+                    headlineContent = { Text(context.getString(R.string.edit_studio_name)) },
+                    supportingContent = { Text(group.name) },
+                    leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    onClick = {
+                        studioTextEdit(
+                            context, scope, onOpenTextInput,
+                            title = context.getString(R.string.edit_studio_name),
+                            value = group.name,
+                            allowBlank = false,
+                            doneMessage = done,
+                        ) { VenueTools.updateGroupName(server, group.id, it)?.let { _ -> Unit } }
+                    },
+                ),
+                DialogItem(
+                    headlineContent = { Text(context.getString(R.string.edit_studio_location)) },
+                    supportingContent = { Text(location ?: context.getString(R.string.not_set)) },
+                    leadingContent = { Icon(Icons.Default.Place, contentDescription = null) },
+                    onClick = {
+                        locationLookupEdit(
+                            context, scope, onOpenTextInput,
+                            title = context.getString(R.string.edit_studio_location_hint),
+                            value = location.orEmpty(),
+                            doneMessage = done,
+                            saveText = { VenueTools.updateGroupLocation(server, group.id, it) },
+                            savePlace = { VenueTools.updateGroupPlace(server, group.id, it) },
+                        )
+                    },
+                ),
+                DialogItem(
+                    headlineContent = { Text(context.getString(R.string.edit_studio_details)) },
+                    supportingContent = {
+                        Text(group.synopsis?.takeIf { it.isNotBlank() } ?: context.getString(R.string.not_set), maxLines = 1)
+                    },
+                    leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+                    onClick = {
+                        studioTextEdit(
+                            context, scope, onOpenTextInput,
+                            title = context.getString(R.string.edit_studio_details),
+                            value = group.synopsis.orEmpty(),
+                            allowBlank = true,
+                            doneMessage = done,
+                        ) { VenueTools.updateGroupDetails(server, group.id, it)?.let { _ -> Unit } }
+                    },
+                ),
+                DialogItem(
+                    headlineContent = { Text(context.getString(R.string.edit_studio_website)) },
+                    leadingContent = { Icon(Icons.Default.Home, contentDescription = null) },
+                    onClick = {
+                        studioTextEdit(
+                            context, scope, onOpenTextInput,
+                            title = context.getString(R.string.edit_studio_website),
+                            value = "",
+                            allowBlank = true,
+                            doneMessage = done,
+                        ) { VenueTools.updateGroupWebsite(server, group.id, it)?.let { _ -> Unit } }
+                    },
+                ),
+            ) + if (musicMode) festivalExtraItems(context, server, scope, group) else emptyList()
+        val title = context.getString(if (musicMode) R.string.edit_festival_title else R.string.edit_group_title, group.name)
+        return DialogParams(fromLongClick = false, title = title, items = items)
+    }
+
+    /**
+     * Location editor with an OpenStreetMap address lookup: after typing, matching addresses are offered to pick
+     * from (saving map coordinates too), or the text can be kept as typed. Blank clears the location.
+     */
+    private fun locationLookupEdit(
+        context: Context,
+        scope: CoroutineScope,
+        onOpenTextInput: (InputTextAction) -> Unit,
+        title: String,
+        value: String,
+        doneMessage: String,
+        saveText: suspend (String) -> Any?,
+        savePlace: suspend (WebLookup.Place) -> Any?,
+    ) = onOpenTextInput.invoke(
+        InputTextAction(
+            title = title,
+            value = value,
+            keyboardType = KeyboardType.Text,
+            isValid = { true },
+            onSubmit = { query ->
+                val failed = context.getString(R.string.error_updating_studio)
+                if (query.isBlank()) {
+                    launchSceneQuickAction(context, scope, onSceneMutated) {
+                        saveText("") ?: throw IllegalStateException(failed)
+                        doneMessage
+                    }
+                } else {
+                    scope.launch(StashCoroutineExceptionHandler()) {
+                        val places =
+                            try {
+                                WebLookup.searchPlaces(query)
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Log.w("DefaultLongClicker", "Address lookup failed", ex)
+                                emptyList()
+                            }
+                        val items =
+                            buildList {
+                                places.forEach { place ->
+                                    add(
+                                        DialogItem(
+                                            headlineContent = { Text(place.displayName, maxLines = 2) },
+                                            leadingContent = { Icon(Icons.Default.Place, contentDescription = null) },
+                                            onClick = {
+                                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                    savePlace(place) ?: throw IllegalStateException(failed)
+                                                    doneMessage
+                                                }
+                                            },
+                                        ),
+                                    )
+                                }
+                                add(
+                                    DialogItem(
+                                        headlineContent = { Text(context.getString(R.string.location_use_as_typed)) },
+                                        supportingContent = { Text(query, maxLines = 1) },
+                                        leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                        onClick = {
+                                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                                saveText(query) ?: throw IllegalStateException(failed)
+                                                doneMessage
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
+                        onLongClick.invoke(
+                            DialogParams(
+                                fromLongClick = false,
+                                title = context.getString(R.string.location_pick_address, places.size),
+                                items = items,
+                            ),
+                        )
+                    }
+                }
+            },
+        ),
+    )
+
+    /** GigVault festival extras: link/unlink venues and fill details from Wikipedia / MusicBrainz */
+    private fun festivalExtraItems(
+        context: Context,
+        server: StashServer,
+        scope: CoroutineScope,
+        group: GroupData,
+    ): List<DialogItem> =
+        buildList {
+            if (onOpenPicker != null) {
+                listOf(true, false).forEach { link ->
+                    add(
+                        DialogItem(
+                            headlineContent = {
+                                Text(context.getString(if (link) R.string.festival_add_venue else R.string.festival_remove_venue))
+                            },
+                            leadingContent = {
+                                Icon(if (link) Icons.Default.Add else Icons.Default.Clear, contentDescription = null)
+                            },
+                            onClick = {
+                                onOpenPicker.invoke(
+                                    RightClickPickerRequest(
+                                        dataType = DataType.STUDIO,
+                                        title =
+                                            context.getString(
+                                                if (link) R.string.festival_add_venue else R.string.festival_remove_venue,
+                                            ) + " — " + group.name,
+                                        allowCreate = link,
+                                    ) { picked ->
+                                        val studio = picked as? StudioData ?: return@RightClickPickerRequest
+                                        launchSceneQuickAction(context, scope, onSceneMutated) {
+                                            val changed = VenueTools.setVenueFestivalLink(server, studio, group.id, link)
+                                            context.getString(
+                                                when {
+                                                    !changed && link -> R.string.festival_venue_already_linked
+                                                    !changed -> R.string.festival_venue_not_linked
+                                                    link -> R.string.festival_venue_added
+                                                    else -> R.string.festival_venue_removed
+                                                },
+                                                studio.name,
+                                                group.name,
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                        ),
+                    )
+                }
+            }
+            add(
+                DialogItem(
+                    headlineContent = { Text(context.getString(R.string.festival_lookup_online)) },
+                    supportingContent = { Text(context.getString(R.string.festival_lookup_online_desc)) },
+                    leadingContent = { Icon(Icons.Default.Search, contentDescription = null) },
+                    onClick = { lookupFestivalOnline(context, server, scope, group) },
+                ),
+            )
+        }
+
+    private fun lookupFestivalOnline(
+        context: Context,
+        server: StashServer,
+        scope: CoroutineScope,
+        group: GroupData,
+    ) {
+        Toast.makeText(context, context.getString(R.string.festival_lookup_searching, group.name), Toast.LENGTH_SHORT).show()
+        scope.launch(StashCoroutineExceptionHandler()) {
+            val results =
+                try {
+                    WebLookup.searchFestival(group.name)
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Log.w("DefaultLongClicker", "Festival lookup failed", ex)
+                    emptyList()
+                }
+            if (results.isEmpty()) {
+                Toast.makeText(context, context.getString(R.string.festival_lookup_none, group.name), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val items =
+                results.map { info ->
+                    DialogItem(
+                        headlineContent = { Text(info.title, maxLines = 1) },
+                        supportingContent = {
+                            Text(
+                                listOfNotNull(info.source, info.date, info.location ?: info.description)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                                maxLines = 2,
+                            )
+                        },
+                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+                        onClick = {
+                            launchSceneQuickAction(context, scope, onSceneMutated) {
+                                val changed = VenueTools.applyFestivalInfo(server, group, info)
+                                if (changed.isEmpty()) {
+                                    context.getString(R.string.festival_lookup_nothing_new)
+                                } else {
+                                    context.getString(R.string.festival_lookup_applied, changed.joinToString(", "))
+                                }
+                            }
+                        },
+                    )
+                }
+            onLongClick.invoke(
+                DialogParams(
+                    fromLongClick = false,
+                    title = context.getString(R.string.festival_lookup_pick, group.name),
+                    items = items,
+                ),
+            )
+        }
+    }
+
+    /** "Edit Studio…" submenu (shown as "Edit Venue…" in GigVault) */
+    private fun buildStudioEditMenu(
+        context: Context,
+        server: StashServer,
+        scope: CoroutineScope,
+        onOpenTextInput: (InputTextAction) -> Unit,
+        studio: StudioData,
+    ): DialogParams {
+        val location = VenueTools.location(studio)
+        val items =
+            buildList {
+                add(
+                    DialogItem(
+                        headlineContent = { Text(context.getString(R.string.edit_studio_name)) },
+                        supportingContent = { Text(studio.name) },
+                        leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        onClick = {
+                            studioTextEdit(
+                                context, scope, onOpenTextInput,
+                                title = context.getString(R.string.edit_studio_name),
+                                value = studio.name,
+                                allowBlank = false,
+                                doneMessage = context.getString(R.string.studio_updated),
+                            ) { VenueTools.updateName(server, studio.id, it) }
+                        },
+                    ),
+                )
+                add(
+                    DialogItem(
+                        headlineContent = { Text(context.getString(R.string.edit_studio_location)) },
+                        supportingContent = { Text(location ?: context.getString(R.string.not_set)) },
+                        leadingContent = { Icon(Icons.Default.Place, contentDescription = null) },
+                        onClick = {
+                            locationLookupEdit(
+                                context, scope, onOpenTextInput,
+                                title = context.getString(R.string.edit_studio_location_hint),
+                                value = location.orEmpty(),
+                                doneMessage = context.getString(R.string.studio_updated),
+                                saveText = { VenueTools.updateLocation(server, studio.id, it) },
+                                savePlace = { VenueTools.updatePlace(server, studio.id, it) },
+                            )
+                        },
+                    ),
+                )
+                add(
+                    DialogItem(
+                        headlineContent = { Text(context.getString(R.string.edit_studio_details)) },
+                        supportingContent = {
+                            Text(studio.details?.takeIf { it.isNotBlank() } ?: context.getString(R.string.not_set), maxLines = 1)
+                        },
+                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+                        onClick = {
+                            studioTextEdit(
+                                context, scope, onOpenTextInput,
+                                title = context.getString(R.string.edit_studio_details),
+                                value = studio.details.orEmpty(),
+                                allowBlank = true,
+                                doneMessage = context.getString(R.string.studio_updated),
+                            ) { VenueTools.updateDetails(server, studio.id, it) }
+                        },
+                    ),
+                )
+                add(
+                    DialogItem(
+                        headlineContent = { Text(context.getString(R.string.edit_studio_website)) },
+                        supportingContent = {
+                            Text(studio.url?.takeIf { it.isNotBlank() } ?: context.getString(R.string.not_set), maxLines = 1)
+                        },
+                        leadingContent = { Icon(Icons.Default.Home, contentDescription = null) },
+                        onClick = {
+                            studioTextEdit(
+                                context, scope, onOpenTextInput,
+                                title = context.getString(R.string.edit_studio_website),
+                                value = studio.url.orEmpty(),
+                                allowBlank = true,
+                                doneMessage = context.getString(R.string.studio_updated),
+                            ) { VenueTools.updateWebsite(server, studio.id, it) }
+                        },
+                    ),
+                )
+                // Only music & events libraries have festivals
+                if (server.serverPreferences.musicEventsMode) {
+                    add(
+                        DialogItem(
+                            headlineContent = { Text(context.getString(R.string.convert_studio_to_festival)) },
+                            supportingContent = { Text(context.getString(R.string.convert_studio_to_festival_desc)) },
+                            leadingContent = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                            onClick = { confirmConvertToFestival(context, server, scope, studio) },
+                        ),
+                    )
+                }
+            }
+        return DialogParams(fromLongClick = false, title = context.getString(R.string.edit_studio_title, studio.name), items = items)
+    }
+
+    private fun confirmConvertToFestival(
+        context: Context,
+        server: StashServer,
+        scope: CoroutineScope,
+        studio: StudioData,
+    ) {
+        onLongClick.invoke(
+            DialogParams(
+                fromLongClick = false,
+                title = context.getString(R.string.convert_studio_to_festival_confirm, studio.name, studio.scene_count),
+                items =
+                    listOf(
+                        DialogItem(context.getString(R.string.stashapp_actions_cancel), Icons.Default.Clear) {},
+                        DialogItem(
+                            headlineContent = { Text(context.getString(R.string.convert_studio_to_festival)) },
+                            leadingContent = { Icon(Icons.Default.Check, contentDescription = null) },
+                            onClick = {
+                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                    val result = VenueTools.convertToFestival(server, studio)
+                                    context.getString(
+                                        R.string.converted_studio_to_festival,
+                                        result.festivalName,
+                                        result.movedPerformances,
+                                    )
+                                }
+                            },
+                        ),
+                    ),
+            ),
+        )
+    }
+
     private fun addRelationMenuItem(
         context: Context,
         label: String,
@@ -848,6 +1275,46 @@ class DefaultLongClicker(
                             column = DialogActionColumn.RIGHT,
                         ),
                     )
+                    if (item.galleries.isNotEmpty()) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    triggerSetGalleryCoverFromScene(
+                                        context = context,
+                                        server = server,
+                                        scope = scope,
+                                        linkedGalleries = item.galleries.map { it.id to it.title.orEmpty() },
+                                        showDialog = onLongClick,
+                                        onMutated = onSceneMutated,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_set_gallery_cover_from_scene))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_gallery),
+                                        contentDescription =
+                                            context.getString(R.string.rc_set_gallery_cover_from_scene),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                column = DialogActionColumn.RIGHT,
+                            ),
+                        )
+                    }
+                    // Whisparr / StashDB actions are adult-library only
+                    addAll(
+                        buildSceneSourceMenuItems(
+                            context = context,
+                            server = server,
+                            scope = scope,
+                            sceneId = item.id,
+                            sceneTitle = item.title ?: extractTitle(item) ?: item.id,
+                            showSubDialog = onLongClick,
+                            onSceneMutated = onSceneMutated,
+                        ),
+                    )
                     if (onOpenTextInput != null) {
                         add(
                             DialogItem(
@@ -1220,6 +1687,39 @@ class DefaultLongClicker(
                         ),
                     )
                 }
+                if (item is StudioData &&
+                    server != null &&
+                    scope != null &&
+                    onOpenTextInput != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    add(
+                        DialogItem(
+                            context.getString(R.string.edit_studio_menu),
+                            Icons.Default.Edit,
+                        ) {
+                            onLongClick.invoke(
+                                buildStudioEditMenu(context, server, scope, onOpenTextInput, item),
+                            )
+                        },
+                    )
+                }
+                if (item is GroupData &&
+                    server != null &&
+                    scope != null &&
+                    onOpenTextInput != null &&
+                    !readOnlyModeEnabled()
+                ) {
+                    val musicMode = server.serverPreferences.musicEventsMode
+                    add(
+                        DialogItem(
+                            context.getString(if (musicMode) R.string.edit_festival_menu else R.string.edit_group_menu),
+                            Icons.Default.Edit,
+                        ) {
+                            onLongClick.invoke(buildGroupEditMenu(context, server, scope, onOpenTextInput, item, musicMode))
+                        },
+                    )
+                }
                 if (item is GalleryData &&
                     server != null &&
                     scope != null &&
@@ -1287,6 +1787,34 @@ class DefaultLongClicker(
                                 },
                                 applyUpdatedIds = { me, ids ->
                                     me.updateGallery(galleryId = item.id, sceneIds = ids)
+                                },
+                            ),
+                        )
+                    }
+                    if (item.image_count > 0) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    triggerSetGalleryCoverFromGallery(
+                                        context = context,
+                                        server = server,
+                                        scope = scope,
+                                        galleryId = item.id,
+                                        galleryName = galleryName,
+                                        showDialog = onLongClick,
+                                        onMutated = onSceneMutated,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_choose_gallery_cover_image))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_image),
+                                        contentDescription =
+                                            context.getString(R.string.rc_choose_gallery_cover_image),
+                                        modifier = Modifier.size(24.dp),
+                                    )
                                 },
                             ),
                         )
@@ -1444,6 +1972,32 @@ class DefaultLongClicker(
                                     Icon(
                                         painter = painterResource(R.drawable.default_gallery),
                                         contentDescription = context.getString(R.string.rc_set_gallery_cover),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                    if (canMutate && item.galleries.isNotEmpty()) {
+                        add(
+                            DialogItem(
+                                onClick = {
+                                    triggerSetSceneCoverFromImage(
+                                        context = context,
+                                        server = server,
+                                        scope = scope,
+                                        image = item,
+                                        showDialog = onLongClick,
+                                        onMutated = onSceneMutated,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(context.getString(R.string.rc_set_scene_cover))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.default_scene),
+                                        contentDescription = context.getString(R.string.rc_set_scene_cover),
                                         modifier = Modifier.size(24.dp),
                                     )
                                 },
