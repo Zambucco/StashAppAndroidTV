@@ -30,7 +30,18 @@ object VenueTools {
     /** Custom field key used to store a venue's location (Stash has no built-in location field for studios) */
     const val LOCATION_FIELD = "location"
 
-    fun location(studio: StudioData): String? = location(studio.custom_fields)
+    private val LOCATION_LINE_REGEX = Regex("""(?im)^Location:\s*(.+)$""")
+
+    fun location(studio: StudioData): String? =
+        location(studio.custom_fields) ?: locationFromText(studio.details)
+
+    fun location(group: GroupData): String? =
+        location(group.custom_fields) ?: locationFromText(group.synopsis)
+
+    private fun locationFromText(text: String?): String? =
+        text
+            ?.let { LOCATION_LINE_REGEX.find(it)?.groupValues?.getOrNull(1)?.trim() }
+            ?.takeIf { it.isNotEmpty() }
 
     fun location(customFields: Any?): String? =
         (customFields as? Map<*, *>)

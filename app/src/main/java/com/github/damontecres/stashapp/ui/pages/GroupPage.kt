@@ -486,7 +486,7 @@ fun GroupDetails(
                     )
                 },
             )
-            add(TableRow.from(R.string.edit_studio_location, com.github.damontecres.stashapp.util.VenueTools.location(group.custom_fields)))
+            add(TableRow.from(R.string.edit_studio_location, com.github.damontecres.stashapp.util.VenueTools.location(group)))
             add(TableRow.from(R.string.stashapp_synopsis, group.synopsis))
         }.filterNotNull()
     val moreInfoEntries = remember(group.custom_fields) { customFieldEntries(group.custom_fields) }

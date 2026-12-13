@@ -505,7 +505,7 @@ class DefaultLongClicker(
         group: GroupData,
         musicMode: Boolean,
     ): DialogParams {
-        val location = VenueTools.location(group.custom_fields)
+        val location = VenueTools.location(group)
         val done = context.getString(if (musicMode) R.string.festival_updated else R.string.group_updated)
         val items =
             listOf(
