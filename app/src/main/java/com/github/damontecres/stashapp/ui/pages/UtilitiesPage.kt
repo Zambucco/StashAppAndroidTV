@@ -92,6 +92,7 @@ import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.BatchSceneTaggerDialog
 import com.github.damontecres.stashapp.ui.components.CircularProgress
 import com.github.damontecres.stashapp.ui.components.DuplicateScenesDialog
+import com.github.damontecres.stashapp.ui.components.GigTitlesDialog
 import com.github.damontecres.stashapp.ui.components.SwitchWithLabel
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
 import com.github.damontecres.stashapp.ui.theme.TABULAR_NUMS
@@ -148,6 +149,7 @@ fun UtilitiesPage(
     var jobStatusText by remember { mutableStateOf<String?>(null) }
     var showBatchTaggerDialog by remember { mutableStateOf(false) }
     var showDuplicatesDialog by remember { mutableStateOf(false) }
+    var showGigTitlesDialog by remember { mutableStateOf(false) }
     var showFolderPicker by remember { mutableStateOf(false) }
 
     var subtitlePluginInstalled by remember(server) { mutableStateOf(false) }
@@ -438,6 +440,17 @@ fun UtilitiesPage(
                                     Icon(Icons.Default.Search, contentDescription = null)
                                     Spacer(Modifier.size(8.dp))
                                     Text(text = stringResource(R.string.utilities_duplicates), maxLines = 1, softWrap = false)
+                                }
+                            }
+
+                            // Music/events only: split performance titles into their parts
+                            if (uiConfig.musicEventsMode) {
+                                Button(
+                                    onClick = { showGigTitlesDialog = true },
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(text = stringResource(R.string.gig_titles), maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -1040,6 +1053,24 @@ fun UtilitiesPage(
                 showFolderPicker = false
             },
             onDismissRequest = { showFolderPicker = false },
+        )
+    }
+
+    val navigationManager = LocalGlobalContext.current.navigationManager
+    if (showGigTitlesDialog) {
+        GigTitlesDialog(
+            server = server,
+            canEdit = uiConfig.readOnlyModeDisabled,
+            onOpenScene = { sceneId ->
+                showGigTitlesDialog = false
+                navigationManager.navigate(
+                    Destination.Item(
+                        com.github.damontecres.stashapp.data.DataType.SCENE,
+                        sceneId,
+                    ),
+                )
+            },
+            onDismissRequest = { showGigTitlesDialog = false },
         )
     }
 }

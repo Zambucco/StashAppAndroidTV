@@ -1,0 +1,346 @@
+{
+  "_comment": "Shared fixture for PerformanceTitleParserTest.kt and tools/TitleSplit/Invoke-TitleSplit.ps1. Keep both mirrors passing before changing either.",
+  "known": {
+    "artists": ["Backwater Roll Blues Band", "The Roadhouse Kings"],
+    "venues": ["The Platform Tavern", "Butlins Skegness", "The 1865", "The Two Pigs"],
+    "festivals": ["The Great British Rhythm & Blues Festival", "Acoustic Movement", "Rocking Chair Festival"]
+  },
+  "cases": [
+    {
+      "name": "compilation with known festival and month-only date",
+      "title": "Clip 001 - Various Artists - Acoustic Movement - September 2016",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "artists": [],
+        "venue": null,
+        "festival": "Acoustic Movement",
+        "date": "2016-09-01",
+        "precision": "MONTH",
+        "confidence": "MEDIUM",
+        "needsSong": true,
+        "leftovers": []
+      }
+    },
+    {
+      "name": "song with known festival but no artist (scene 261)",
+      "title": "Clip 261 - Love that burns - The Great British Rhythm & Blues Festival",
+      "expect": {
+        "status": "READY",
+        "song": "Love that burns",
+        "artists": [],
+        "venue": null,
+        "festival": "The Great British Rhythm & Blues Festival",
+        "date": null,
+        "precision": "NONE",
+        "confidence": "MEDIUM",
+        "needsSong": false,
+        "notesContain": ["artist_missing"]
+      }
+    },
+    {
+      "name": "artist venue iso date",
+      "title": "Backwater Roll Blues Band - The Platform Tavern - 2016-05-01",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": "The Platform Tavern",
+        "festival": null,
+        "date": "2016-05-01",
+        "precision": "DAY",
+        "confidence": "HIGH",
+        "needsSong": true
+      }
+    },
+    {
+      "name": "clip with unknown stage plus known venue and month date (scene 1171 style)",
+      "title": "Clip 004 - Backwater Roll Blues Band - Rock & Blues Festival - Butlins Skegness - January 2017",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": "Butlins Skegness",
+        "festival": null,
+        "date": "2017-01-01",
+        "precision": "MONTH",
+        "confidence": "HIGH",
+        "needsSong": true,
+        "notesContain": ["not_a_song:Rock & Blues Festival"]
+      }
+    },
+    {
+      "name": "repeated unclassifiable segment 1 of 4 -> review, never a song (scene 298)",
+      "title": "The Running Man",
+      "expect": {
+        "status": "REVIEW",
+        "song": null,
+        "artists": [],
+        "date": null,
+        "precision": "NONE",
+        "confidence": "LOW",
+        "needsSong": false,
+        "leftovers": ["The Running Man"],
+        "notesContain": ["unclassified_repeats:4"]
+      }
+    },
+    {
+      "name": "repeated unclassifiable segment 2 of 4",
+      "title": "The Running Man",
+      "expect": { "status": "REVIEW", "song": null }
+    },
+    {
+      "name": "repeated unclassifiable segment 3 of 4",
+      "title": "The Running Man",
+      "expect": { "status": "REVIEW", "song": null }
+    },
+    {
+      "name": "repeated unclassifiable segment 4 of 4",
+      "title": "The Running Man",
+      "expect": { "status": "REVIEW", "song": null }
+    },
+    {
+      "name": "presenter vlog is left alone",
+      "title": "Festie Man @ The Great British Blues Festival - Backwater Roll Blues Band",
+      "expect": {
+        "status": "NON_PERFORMANCE",
+        "song": null,
+        "artists": [],
+        "date": null,
+        "leftovers": [],
+        "notesContain": ["presenter_clip"]
+      }
+    },
+    {
+      "name": "day month year date",
+      "title": "Backwater Roll Blues Band - The 1865 - 24/06/2016",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "venue": "The 1865",
+        "date": "2016-06-24",
+        "precision": "DAY",
+        "confidence": "HIGH",
+        "needsSong": true
+      }
+    },
+    {
+      "name": "song with ambiguous day month and no artist",
+      "title": "Down the line - The 1865 - 12/03/2016",
+      "expect": {
+        "status": "READY",
+        "song": "Down the line",
+        "artists": [],
+        "venue": "The 1865",
+        "date": "2016-03-12",
+        "precision": "DAY",
+        "confidence": "MEDIUM",
+        "needsSong": false,
+        "notesContain": ["artist_missing", "date_ambiguous"]
+      }
+    },
+    {
+      "name": "export resolution suffix is stripped",
+      "title": "Clip 002 - Backwater Roll Blues Band - The Platform Tavern - 1080x1920P",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": "The Platform Tavern",
+        "date": null,
+        "precision": "NONE",
+        "confidence": "MEDIUM",
+        "needsSong": true,
+        "leftovers": []
+      }
+    },
+    {
+      "name": "repeated festival-shaped segment 1 of 3 becomes a festival to create",
+      "title": "Clip 101 - Rolling on - Skegness Blues Festival",
+      "expect": {
+        "status": "READY",
+        "song": "Rolling on",
+        "festival": "Skegness Blues Festival",
+        "date": null,
+        "confidence": "MEDIUM",
+        "needsSong": false,
+        "proposed": ["FESTIVAL:Skegness Blues Festival"]
+      }
+    },
+    {
+      "name": "repeated festival-shaped segment 2 of 3",
+      "title": "Clip 102 - Down the delta - Skegness Blues Festival",
+      "expect": {
+        "status": "READY",
+        "song": "Down the delta",
+        "festival": "Skegness Blues Festival",
+        "proposed": ["FESTIVAL:Skegness Blues Festival"]
+      }
+    },
+    {
+      "name": "repeated festival-shaped segment 3 of 3",
+      "title": "Clip 103 - Too late now - Skegness Blues Festival",
+      "expect": {
+        "status": "READY",
+        "song": "Too late now",
+        "festival": "Skegness Blues Festival"
+      }
+    },
+    {
+      "name": "repeated venue-shaped segment 1 of 3 becomes a venue to create",
+      "title": "Lazy Sunday - The Boathouse Inn",
+      "expect": {
+        "status": "READY",
+        "song": "Lazy Sunday",
+        "venue": "The Boathouse Inn",
+        "confidence": "MEDIUM",
+        "proposed": ["VENUE:The Boathouse Inn"]
+      }
+    },
+    {
+      "name": "repeated venue-shaped segment 2 of 3",
+      "title": "Slow burn - The Boathouse Inn",
+      "expect": { "status": "READY", "song": "Slow burn", "venue": "The Boathouse Inn" }
+    },
+    {
+      "name": "repeated venue-shaped segment 3 of 3",
+      "title": "High water - The Boathouse Inn",
+      "expect": { "status": "READY", "song": "High water", "venue": "The Boathouse Inn" }
+    },
+    {
+      "name": "two known artists joined with an ampersand",
+      "title": "Backwater Roll Blues Band & The Roadhouse Kings - The 1865 - 2016-04-02",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "artists": ["Backwater Roll Blues Band", "The Roadhouse Kings"],
+        "venue": "The 1865",
+        "date": "2016-04-02",
+        "confidence": "HIGH",
+        "needsSong": true
+      }
+    },
+    {
+      "name": "already marked titles are skipped",
+      "title": "♪ Unknown",
+      "expect": {
+        "status": "UNPARSEABLE",
+        "song": null,
+        "date": null,
+        "notesContain": ["already_processed"]
+      }
+    },
+    {
+      "name": "song venue and unambiguous day month",
+      "title": "Another one - The Platform Tavern - 24/06/2016",
+      "expect": {
+        "status": "READY",
+        "song": "Another one",
+        "venue": "The Platform Tavern",
+        "date": "2016-06-24",
+        "confidence": "MEDIUM",
+        "needsSong": false
+      }
+    },
+    {
+      "name": "mangled numeric date is never guessed (scene 890)",
+      "title": "22.0-7.-17 - Backwater Roll Blues Band",
+      "expect": {
+        "status": "REVIEW",
+        "song": null,
+        "artists": ["Backwater Roll Blues Band"],
+        "date": null,
+        "precision": "NONE",
+        "leftovers": ["22.0-7.-17"],
+        "notesContain": ["unparsed_date_like"]
+      }
+    },
+    {
+      "name": "bare year",
+      "title": "Clip 012 - Backwater Roll Blues Band - Butlins Skegness - 2016",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "venue": "Butlins Skegness",
+        "date": "2016-01-01",
+        "precision": "YEAR",
+        "confidence": "HIGH",
+        "needsSong": true
+      }
+    },
+    {
+      "name": "festival first, artist second, song unknown",
+      "title": "The Great British Rhythm & Blues Festival - Backwater Roll Blues Band",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "festival": "The Great British Rhythm & Blues Festival",
+        "artists": ["Backwater Roll Blues Band"],
+        "date": null,
+        "confidence": "MEDIUM",
+        "needsSong": true
+      }
+    },
+    {
+      "name": "artist at venue layout with a date",
+      "title": "Backwater Roll Blues Band @ The Platform Tavern - 2016-05-01",
+      "expect": {
+        "status": "READY",
+        "song": null,
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": "The Platform Tavern",
+        "date": "2016-05-01",
+        "precision": "DAY",
+        "confidence": "HIGH",
+        "needsSong": true,
+        "leftovers": []
+      }
+    },
+    {
+      "name": "song in the middle of the title",
+      "title": "Clip 055 - Backwater Roll Blues Band - Love That Burns - The 1865 - January 2017",
+      "expect": {
+        "status": "READY",
+        "song": "Love That Burns",
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": "The 1865",
+        "date": "2017-01-01",
+        "precision": "MONTH",
+        "confidence": "HIGH",
+        "needsSong": false
+      }
+    },
+    {
+      "name": "song artist venue iso date (Shake Your Money Maker)",
+      "title": "Shake Your Money Maker - Backwater Roll Blues Band - The Two Pigs - 2015-12-28",
+      "expect": {
+        "status": "READY",
+        "song": "Shake Your Money Maker",
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": "The Two Pigs",
+        "festival": null,
+        "date": "2015-12-28",
+        "precision": "DAY",
+        "confidence": "HIGH",
+        "needsSong": false,
+        "notesContain": []
+      }
+    },
+    {
+      "name": "festival written twice, fuzzy first mention resolves (Rockin Chair 2016)",
+      "title": "Rockin Chair 2016 - Big Boss Man - Backwater Roll Blues Band - Backwater Roll Blues Band @ Rocking Chair Festival (August 2016)",
+      "expect": {
+        "status": "READY",
+        "song": "Big Boss Man",
+        "artists": ["Backwater Roll Blues Band"],
+        "venue": null,
+        "festival": "Rocking Chair Festival",
+        "date": "2016-08-01",
+        "precision": "MONTH",
+        "confidence": "HIGH",
+        "needsSong": false,
+        "notesContain": ["fuzzy_festival:Rocking Chair Festival", "second_festival"]
+      }
+    }
+  ]
+}

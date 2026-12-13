@@ -479,6 +479,8 @@
     <string name="batch_tagger_skip_all">Finish</string>
     <string name="batch_tagger_identify_started">Identify job started</string>
     <string name="utilities_duplicates">Duplicates</string>
+    <string name="gig_titles">Gig titles</string>
+    <string name="gig_titles_subtitle">Split performance titles into song, artist, venue, festival and date</string>
     <string name="duplicates_title">Duplicate Scenes</string>
     <string name="duplicates_subtitle">Find and manage duplicate scenes by PHash</string>
     <string name="random_for_you">Random for you</string>
