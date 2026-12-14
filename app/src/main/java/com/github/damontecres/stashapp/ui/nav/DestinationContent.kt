@@ -37,6 +37,7 @@ import com.github.damontecres.stashapp.ui.pages.SceneDetailsPage
 import com.github.damontecres.stashapp.ui.pages.SearchPage
 import com.github.damontecres.stashapp.ui.pages.SettingsPage
 import com.github.damontecres.stashapp.ui.pages.StudioPage
+import com.github.damontecres.stashapp.ui.pages.SuggestionsPage
 import com.github.damontecres.stashapp.ui.pages.TagPage
 import com.github.damontecres.stashapp.ui.pages.UpdateAppPage
 import com.github.damontecres.stashapp.ui.pages.UtilitiesPage
@@ -237,6 +238,14 @@ fun DestinationContent(
                 server = server,
                 navigationManager = navManager,
                 uiConfig = composeUiConfig,
+                modifier = modifier,
+                onUpdateTitle = onUpdateTitle,
+            )
+        }
+
+        Destination.Suggestions -> {
+            SuggestionsPage(
+                server = server,
                 modifier = modifier,
                 onUpdateTitle = onUpdateTitle,
             )

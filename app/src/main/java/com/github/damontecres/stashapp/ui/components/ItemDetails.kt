@@ -101,6 +101,8 @@ fun ItemDetails(
     customFields: Any? = null,
     dataType: DataType? = null,
     extraHeaderButtons: (@Composable RowScope.() -> Unit)? = null,
+    // Rows shown straight under the header buttons, above the details and tags (eg a band's line-up)
+    topContent: (LazyListScope.() -> Unit)? = null,
     bodyContent: (LazyListScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -353,6 +355,7 @@ fun ItemDetails(
                     }
                 }
             }
+            topContent?.invoke(this)
             if (rating100Click != null) {
                 item(key = "item_details_rating") {
                     Rating100(

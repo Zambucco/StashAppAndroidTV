@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -47,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.github.damontecres.stashapp.R
@@ -57,10 +62,12 @@ import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.LocalPlayerContext
 import com.github.damontecres.stashapp.ui.PlayerContext
 import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
+import com.github.damontecres.stashapp.ui.components.CountBadge
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.enableMarquee
 import com.github.damontecres.stashapp.ui.theme.LocalAppDesignTokens
+import com.github.damontecres.stashapp.ui.theme.NavActiveIndicatorStyle
 import com.github.damontecres.stashapp.ui.theme.SafeArea
 import com.github.damontecres.stashapp.ui.theme.ThemeBrandMark
 import com.github.damontecres.stashapp.ui.theme.themeAmbientBackground
@@ -155,6 +162,8 @@ fun NavDrawer(
     modifier: Modifier = Modifier,
     refreshTrigger: Int = 0,
     onRefresh: (() -> Unit)? = null,
+    unreadSuggestionCount: Int = 0,
+    onOpenSuggestions: (() -> Unit)? = null,
 ) {
     var drawerValue by remember { mutableStateOf(DrawerValue.Closed) }
     val listState = rememberLazyListState()
@@ -301,6 +310,69 @@ fun NavDrawer(
                     modifier = Modifier,
                     isInitialFocusTarget = (page == defaultFocusPage),
                 )
+            }
+            if (onOpenSuggestions != null) {
+                // Not a configurable sidebar tab: suggestions are a local inbox, so this entry is
+                // appended to the rail without touching interfacePreferences.sidebarTabsList
+                item(key = "drawer_suggestions") {
+                    val suggestionsSelected = drawerOpen && destination is Destination.Suggestions
+                    CompactNavDrawerItem(
+                        modifier = Modifier.playSoundOnFocus(composeUiConfig.playSoundOnFocus),
+                        selected = suggestionsSelected,
+                        drawerOpen = drawerOpen,
+                        showLeftAccentBar = suggestionsSelected && tokens.navActiveStyle == NavActiveIndicatorStyle.LEFT_ACCENT_BAR,
+                        onClick = {
+                            if (composeUiConfig.playSoundOnFocus) {
+                                playOnClickSound(context)
+                            }
+                            drawerValue = DrawerValue.Closed
+                            onOpenSuggestions.invoke()
+                        },
+                        leadingContent = {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Email,
+                                    contentDescription = null,
+                                    tint =
+                                        if (destination is Destination.Suggestions) {
+                                            tokens.accent
+                                        } else {
+                                            LocalContentColor.current
+                                        },
+                                )
+                                // Collapsed rail: a dot on the icon still signals unread suggestions
+                                if (!drawerOpen && unreadSuggestionCount > 0) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(tokens.accent),
+                                    )
+                                }
+                            }
+                        },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.suggestions),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (unreadSuggestionCount > 0) {
+                                CountBadge(
+                                    text = unreadSuggestionCount.toString(),
+                                    highlighted = true,
+                                )
+                            }
+                        }
+                    }
+                }
             }
             if (onRefresh != null) {
                 item(key = "drawer_refresh") {

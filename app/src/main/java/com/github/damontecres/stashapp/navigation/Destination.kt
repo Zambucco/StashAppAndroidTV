@@ -168,6 +168,12 @@ sealed class Destination(
     @Serializable
     data object Discover : Destination()
 
+    /**
+     * The local inbox of friend-submitted title suggestions (never sent to the server)
+     */
+    @Serializable
+    data object Suggestions : Destination()
+
     @Serializable
     data object LicenseInfo : Destination(true)
 

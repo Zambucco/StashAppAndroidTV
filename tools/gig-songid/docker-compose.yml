@@ -1,0 +1,21 @@
+services:
+  gig-songid:
+    container_name: gig-songid
+    build: .
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - "9092:9092"
+    volumes:
+      - /mnt/user/data/media/stash2:/data:ro
+      # share stash-whisper's downloaded models
+      - /mnt/user/appdata/stash-whisper/models:/models
+      # overnight batch reports (JSON + CSV)
+      - /mnt/user/appdata/gig-songid/reports:/reports
+    env_file:
+      - .env   # GENIUS_TOKEN=... and optionally ACOUSTID_KEY=... (kept on the NAS only)
+    environment:
+      - STASH_URL=http://192.168.1.172:10000
+      - WHISPER_MODEL=small
+      - WHISPER_THREADS=6
+      - WHISPER_IDLE_SECONDS=600

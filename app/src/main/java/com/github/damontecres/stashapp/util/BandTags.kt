@@ -2,6 +2,9 @@ package com.github.damontecres.stashapp.util
 
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.api.fragment.TagData
+import com.github.damontecres.stashapp.api.fragment.PerformerData
+import com.github.damontecres.stashapp.api.type.PerformerUpdateInput
+import com.github.damontecres.stashapp.api.type.TagCreateInput
 import com.github.damontecres.stashapp.api.type.CriterionModifier
 import com.github.damontecres.stashapp.api.type.FindFilterType
 import com.github.damontecres.stashapp.api.type.HierarchicalMultiCriterionInput
@@ -47,6 +50,56 @@ object BandTags {
                     ),
                 useRandom = false,
             ).firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /**
+     * Artists page = performers WITHOUT the band tag (solo artists and individual musicians), or null when the
+     * server has no such tag
+     */
+    suspend fun artistsFilter(
+        queryEngine: QueryEngine,
+        tagName: String,
+        title: String,
+    ): FilterArgs? {
+        val tag = findTag(queryEngine, tagName) ?: return null
+        return FilterArgs(
+            dataType = DataType.PERFORMER,
+            name = title,
+            objectFilter =
+                PerformerFilterType(
+                    tags =
+                        Optional.present(
+                            HierarchicalMultiCriterionInput(
+                                value = Optional.present(listOf(tag.id)),
+                                modifier = CriterionModifier.EXCLUDES,
+                            ),
+                        ),
+                ),
+        )
+    }
+
+    fun isBand(
+        performer: PerformerData,
+        tagName: String?,
+    ): Boolean = tagName != null && performer.tags.any { it.slimTagData.name.equals(tagName, ignoreCase = true) }
+
+    /** Marks [performer] as a band ([band] = true) or a solo artist / musician, creating the band tag if needed */
+    suspend fun setBand(
+        server: StashServer,
+        performer: PerformerData,
+        tagName: String,
+        band: Boolean,
+    ) {
+        val tagId =
+            findTag(QueryEngine(server), tagName)?.id
+                ?: MutationEngine(server).createTag(TagCreateInput(name = tagName))?.id
+                ?: throw IllegalStateException("Could not create the $tagName tag")
+        val current = performer.tags.map { it.slimTagData.id }
+        val updated = if (band) (current + tagId).distinct() else current - tagId
+        if (updated == current) return
+        MutationEngine(server).updatePerformer(
+            PerformerUpdateInput(id = performer.id, tag_ids = Optional.present(updated)),
+        ) ?: throw IllegalStateException("Could not update ${performer.name}")
+    }
 
     /**
      * Build the performers filter for the band tag named [tagName], or null when the server has no such tag

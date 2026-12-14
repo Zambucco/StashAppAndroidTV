@@ -113,6 +113,9 @@ sealed interface PlaybackAction {
 
     data object ShowSceneDetails : PlaybackAction
 
+    /** Suggest a different title for the current scene (stored locally, see TitleSuggestion) */
+    data object SuggestTitle : PlaybackAction
+
     data object DeleteScene : PlaybackAction
 
     data object ToggleFavourite : PlaybackAction

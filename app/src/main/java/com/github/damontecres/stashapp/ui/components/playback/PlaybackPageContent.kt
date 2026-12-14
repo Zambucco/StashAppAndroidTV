@@ -125,6 +125,7 @@ import com.github.damontecres.stashapp.ui.compat.isNotTvDevice
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
+import com.github.damontecres.stashapp.ui.components.TitleSuggestionDialog
 import com.github.damontecres.stashapp.ui.components.image.DRAG_THROTTLE_DELAY
 import com.github.damontecres.stashapp.ui.components.image.ImageFilterDialog
 import com.github.damontecres.stashapp.ui.components.prefs.mediaKeysSkipMarkersOrDefault
@@ -772,6 +773,9 @@ fun PlaybackPageContent(
 
     var showFilterDialog by rememberSaveable { mutableStateOf(false) }
     var showSceneDetails by rememberSaveable { mutableStateOf(false) }
+    // The local title-suggestion inbox is a Music & Events (GigVault) feature
+    val suggestionsEnabled = server.serverPreferences.musicEventsMode
+    var showSuggestTitle by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     AmbientPlayerListener(player)
@@ -1318,6 +1322,15 @@ fun PlaybackPageContent(
                 showSceneDetails = true
             }
 
+            PlaybackAction.SuggestTitle -> {
+                if (suggestionsEnabled && !isMarkerPlaylist) {
+                    playingBeforeDialog = player.isPlaying
+                    player.pause()
+                    controllerViewState.hideControls()
+                    showSuggestTitle = true
+                }
+            }
+
             PlaybackAction.ToggleFavourite -> {
                 viewModel.toggleFavourite(currentScene.item.id)
             }
@@ -1632,6 +1645,15 @@ fun PlaybackPageContent(
                                 if (!mobileTouchGesturesEnabled) {
                                     put(context.getString(R.string.zoom_video), PlaybackAction.ZoomVideo)
                                 }
+                                // Local-only inbox (nothing is sent to the server), so this stays
+                                // available in read-only mode, which only blocks server-side changes.
+                                // Music & Events mode (GigVault) only.
+                                if (suggestionsEnabled && !isMarkerPlaylist) {
+                                    put(
+                                        context.getString(R.string.suggest_title),
+                                        PlaybackAction.SuggestTitle,
+                                    )
+                                }
                                 put("Details", PlaybackAction.ShowSceneDetails)
                             },
                         ),
@@ -1799,6 +1821,20 @@ fun PlaybackPageContent(
                     )
                 }
             }
+        }
+        if (suggestionsEnabled && showSuggestTitle && currentScene != null) {
+            val suggestingScene = currentScene
+            TitleSuggestionDialog(
+                serverUrl = server.url,
+                sceneId = suggestingScene.item.id,
+                sceneTitle = suggestingScene.item.title ?: suggestingScene.item.id,
+                onDismissRequest = {
+                    showSuggestTitle = false
+                    if (playingBeforeDialog) {
+                        player.play()
+                    }
+                },
+            )
         }
     }
 }

@@ -69,6 +69,9 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.StudioData
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import com.github.damontecres.stashapp.playback.PlaybackMode
 import com.github.damontecres.stashapp.playback.maybeMuteAudio
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
@@ -134,7 +137,7 @@ fun SceneDetailsHeader(
     previewOnClick: (() -> Unit)? = null,
     playHeaderPreview: Boolean = false,
     shouldBringHeaderIntoView: () -> Boolean = { true },
-    creditNames: List<String> = emptyList(),
+    creditLines: List<Pair<String, String>> = emptyList(),
 ) {
     val context = LocalContext.current
     val server = LocalGlobalContext.current.server
@@ -237,15 +240,24 @@ fun SceneDetailsHeader(
                 markerCount = markerCount,
                 showMetadataBar = !isTvDevice,
                 compactLayout = isTvDevice,
-                creditNames = creditNames,
+                creditLines = creditLines,
             )
-            // Playback controls (+ Metadata bar alongside on TV)
+            // Playback controls: metadata bar on its own line above the buttons so they never overlap
             if (isTvDevice) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    SceneMetadataBar(
+                        scene = scene,
+                        studio = studio,
+                        oCount = oCount,
+                        uiConfig = uiConfig,
+                        itemOnClick = itemOnClick,
+                        bringIntoViewRequester = bringIntoViewRequester,
+                        onBringHeaderIntoView = bringHeaderIntoViewIfNeeded,
+                        removeLongClicker = removeLongClicker,
+                    )
                     PlayButtons(
                         resumePosition = scene.resume_position ?: 0,
                         oCount = oCount,
@@ -263,7 +275,7 @@ fun SceneDetailsHeader(
                         alwaysStartFromBeginning = alwaysStartFromBeginning,
                         showEditButton = showEditButton,
                         sfwMode = uiConfig.hideAdultContent,
-                        modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp),
+                        modifier = Modifier.padding(vertical = 2.dp),
                         markerCount = markerCount,
                         markersOnClick = markersOnClick,
                         externalPlayerLabel = externalPlayerLabel,
@@ -275,16 +287,6 @@ fun SceneDetailsHeader(
                         onToggleWatched = onToggleWatched,
                         previewLabel = previewLabel,
                         previewOnClick = previewOnClick,
-                    )
-                    SceneMetadataBar(
-                        scene = scene,
-                        studio = studio,
-                        oCount = oCount,
-                        uiConfig = uiConfig,
-                        itemOnClick = itemOnClick,
-                        bringIntoViewRequester = bringIntoViewRequester,
-                        onBringHeaderIntoView = bringHeaderIntoViewIfNeeded,
-                        removeLongClicker = removeLongClicker,
                     )
                 }
             } else {
@@ -340,7 +342,7 @@ fun SceneDetailsHeaderInfo(
     markerCount: Int = 0,
     showMetadataBar: Boolean = true,
     compactLayout: Boolean = false,
-    creditNames: List<String> = emptyList(),
+    creditLines: List<Pair<String, String>> = emptyList(),
 ) {
     val tokens = LocalAppDesignTokens.current
     val scope = rememberCoroutineScope()
@@ -390,21 +392,23 @@ fun SceneDetailsHeaderInfo(
                     )
                 }
             }
-            SceneCreditsLine(creditNames, textShadow)
+            SceneCreditsLines(creditLines, textShadow)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SceneQuickInfoRow(
-                    date = scene.date,
-                    productionDate = productionDate,
-                    duration = file?.let { durationToString(it.duration) },
-                    resolution = file?.resolutionName(),
-                    markerCount = markerCount,
-                    textShadow = textShadow,
-                    accentColor = tokens.accent,
-                )
+                if (!uiConfig.musicEventsMode) {
+                    SceneQuickInfoRow(
+                        date = scene.date,
+                        productionDate = productionDate,
+                        duration = file?.let { durationToString(it.duration) },
+                        resolution = file?.resolutionName(),
+                        markerCount = markerCount,
+                        textShadow = textShadow,
+                        accentColor = tokens.accent,
+                    )
+                }
                 val detailsText = scene.details
                 if (!detailsText.isNullOrBlank()) {
                     SceneDescriptionChip(
@@ -428,7 +432,7 @@ fun SceneDetailsHeaderInfo(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            SceneCreditsLine(creditNames, textShadow)
+            SceneCreditsLines(creditLines, textShadow)
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -484,20 +488,30 @@ fun SceneDetailsHeaderInfo(
     }
 }
 
-/** Music & Events mode: "Artist · Band · Venue · Festival" under the title */
+/** Music & Events mode: "Artist: …", "Venue: …", "Festival: …" stacked down the left under the title */
 @Composable
-private fun SceneCreditsLine(
-    names: List<String>,
+private fun SceneCreditsLines(
+    lines: List<Pair<String, String>>,
     textShadow: Shadow,
 ) {
-    if (names.isEmpty()) return
-    Text(
-        text = names.joinToString("  ·  "),
-        color = MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, shadow = textShadow),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    if (lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        lines.forEach { (label, value) ->
+            Text(
+                text =
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                            append("$label: ")
+                        }
+                        append(value)
+                    },
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, shadow = textShadow),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -647,6 +661,17 @@ private fun SceneMetadataBar(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Music & Events mode: date, length and resolution live here instead of under the title
+            if (uiConfig.musicEventsMode) {
+                val file = scene.files.firstOrNull()?.videoFile
+                scene.date?.takeIf { it.isNotBlank() }?.let {
+                    TitleValueText(stringResource(R.string.stashapp_date), it)
+                }
+                file?.let {
+                    TitleValueText(stringResource(R.string.stashapp_duration), durationToString(it.duration))
+                    TitleValueText(stringResource(R.string.stashapp_resolution), it.resolutionName().toString())
+                }
+            }
             // Music & Events mode shows the venue in the credits line under the title instead
             if (studio != null && !uiConfig.musicEventsMode) {
                 TitleValueText(

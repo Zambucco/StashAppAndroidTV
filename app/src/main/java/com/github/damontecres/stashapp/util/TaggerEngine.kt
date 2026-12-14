@@ -180,10 +180,17 @@ object TaggerUtils {
         )
     }
 
+    /** TMDB / IMDB scrapers only know actors, so they are never offered as performer/artist tagger sources */
+    private fun isMovieDbSource(source: TaggerSource): Boolean {
+        val text = source.haystack()
+        return "tmdb" in text || "imdb" in text || "themoviedb" in text
+    }
+
     fun sortPerformerSources(
         sources: List<TaggerSource>,
         musicEventsMode: Boolean = false,
     ): List<TaggerSource> {
+        val sources = sources.filterNot(::isMovieDbSource)
         if (musicEventsMode) return sortMusicSources(sources)
         return sources.sortedWith(
             compareBy<TaggerSource> { source ->
@@ -232,6 +239,8 @@ object TaggerUtils {
                 compareBy<TaggerSource> { source ->
                     val text = source.haystack()
                     when {
+                        // Deezer gives the best matches for the GigVault library so far
+                        "deezer" in text -> -1
                         "musicbrainz" in text -> 0
                         "setlist" in text -> 1
                         "discogs" in text -> 2

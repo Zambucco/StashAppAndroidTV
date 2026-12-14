@@ -496,7 +496,7 @@ class TaggerEngineTest {
 
         val performerSorted = TaggerUtils.sortPerformerSources(sources, musicEventsMode = true)
         Assert.assertEquals(
-            listOf("MusicBrainz", "Setlist.fm", "Discogs", "TMDB", "YouTube (yt-dlp)"),
+            listOf("MusicBrainz", "Setlist.fm", "Discogs", "YouTube (yt-dlp)"),
             performerSorted.map { it.name },
         )
     }

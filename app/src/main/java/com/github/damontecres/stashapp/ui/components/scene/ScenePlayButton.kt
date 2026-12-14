@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,10 @@ import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.PrimaryActionButton
 
+/** Smaller pills than the Material default so the header row stays compact on TV */
+private val PillHeight = 34.dp
+private val CompactPillPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, top = 4.dp, end = 14.dp, bottom = 4.dp)
+
 @Composable
 fun PlayButtons(
     sfwMode: Boolean,
@@ -67,7 +72,7 @@ fun PlayButtons(
 ) {
     val scrollState = rememberScrollState()
     Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
@@ -84,7 +89,7 @@ fun PlayButtons(
             playOnClick = playOnClick,
             modifier =
                 Modifier
-                    .onFocusChanged(buttonOnFocusChanged)
+                    .height(PillHeight).onFocusChanged(buttonOnFocusChanged)
                     .focusRequester(focusRequester),
             isPrimary = false,
         )
@@ -95,7 +100,7 @@ fun PlayButtons(
                 icon = Icons.Default.Refresh,
                 mode = PlaybackMode.Choose,
                 playOnClick = playOnClick,
-                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                modifier = Modifier.height(PillHeight).onFocusChanged(buttonOnFocusChanged),
                 isPrimary = false,
             )
         }
@@ -103,14 +108,15 @@ fun PlayButtons(
         if (showEditButton && onToggleFavourite != null) {
             Button(
                 onClick = onToggleFavourite,
-                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.height(PillHeight).onFocusChanged(buttonOnFocusChanged),
+                contentPadding = CompactPillPadding,
             ) {
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 Text(
                     text =
                         if (isFavourite) {
@@ -118,7 +124,7 @@ fun PlayButtons(
                         } else {
                             "Favourite"
                         },
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -126,14 +132,15 @@ fun PlayButtons(
         if (showEditButton && onToggleWatched != null) {
             Button(
                 onClick = onToggleWatched,
-                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.height(PillHeight).onFocusChanged(buttonOnFocusChanged),
+                contentPadding = CompactPillPadding,
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 Text(
                     text =
                         if (isWatched) {
@@ -141,7 +148,7 @@ fun PlayButtons(
                         } else {
                             stringResource(R.string.mark_watched)
                         },
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -150,17 +157,18 @@ fun PlayButtons(
         if (previewOnClick != null) {
             Button(
                 onClick = previewOnClick,
-                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.height(PillHeight).onFocusChanged(buttonOnFocusChanged),
+                contentPadding = CompactPillPadding,
             ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 Text(
                     text = previewLabel ?: "Preview",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -171,17 +179,18 @@ fun PlayButtons(
             onLongClick = {},
             modifier =
                 Modifier
-                    .onFocusChanged(buttonOnFocusChanged),
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    .height(PillHeight).onFocusChanged(buttonOnFocusChanged),
+            contentPadding = CompactPillPadding,
         ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = null,
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(6.dp))
             Text(
                 text = stringResource(R.string.more),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
             )
         }
     }
@@ -201,32 +210,34 @@ fun PlayButton(
         PrimaryActionButton(
             onClick = { playOnClick.invoke(resume, mode) },
             modifier = modifier,
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            contentPadding = CompactPillPadding,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(6.dp))
             Text(
                 text = stringResource(title),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
             )
         }
     } else {
         Button(
             onClick = { playOnClick.invoke(resume, mode) },
             modifier = modifier,
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            contentPadding = CompactPillPadding,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(6.dp))
             Text(
                 text = stringResource(title),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
             )
         }
     }

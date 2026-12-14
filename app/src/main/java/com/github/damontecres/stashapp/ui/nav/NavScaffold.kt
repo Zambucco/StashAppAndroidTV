@@ -2,14 +2,17 @@ package com.github.damontecres.stashapp.ui.nav
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +46,7 @@ import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationManagerCompose
 import com.github.damontecres.stashapp.ui.ComposeUiConfig
 import com.github.damontecres.stashapp.ui.FontAwesome
+import com.github.damontecres.stashapp.ui.components.CountBadge
 import com.github.damontecres.stashapp.ui.components.ItemOnClicker
 import com.github.damontecres.stashapp.ui.components.LongClicker
 import com.github.damontecres.stashapp.ui.drawerPageName
@@ -66,6 +71,8 @@ fun NavScaffold(
     modifier: Modifier = Modifier,
     refreshTrigger: Int = 0,
     onRefresh: (() -> Unit)? = null,
+    unreadSuggestionCount: Int = 0,
+    onOpenSuggestions: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf<AnnotatedString?>(null) }
@@ -148,6 +155,24 @@ fun NavScaffold(
                     }
                 },
                 actions = {
+                    if (onOpenSuggestions != null) {
+                        IconButton(onClick = onOpenSuggestions) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Email,
+                                    contentDescription = stringResource(R.string.suggestions),
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                if (unreadSuggestionCount > 0) {
+                                    CountBadge(
+                                        text = unreadSuggestionCount.toString(),
+                                        highlighted = true,
+                                        modifier = Modifier.align(Alignment.TopEnd),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (onRefresh != null) {
                         IconButton(onClick = onRefresh) {
                             Icon(

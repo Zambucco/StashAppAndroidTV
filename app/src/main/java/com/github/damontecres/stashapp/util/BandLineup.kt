@@ -4,6 +4,10 @@ import android.util.Log
 import com.apollographql.apollo.api.Optional
 import com.github.damontecres.stashapp.api.fragment.PerformerData
 import com.github.damontecres.stashapp.api.type.CriterionModifier
+import com.github.damontecres.stashapp.api.type.CustomFieldCriterionInput
+import com.github.damontecres.stashapp.api.type.CustomFieldsInput
+import com.github.damontecres.stashapp.api.type.PerformerFilterType
+import com.github.damontecres.stashapp.api.type.PerformerUpdateInput
 import com.github.damontecres.stashapp.api.type.FindFilterType
 import com.github.damontecres.stashapp.api.type.MultiCriterionInput
 import com.github.damontecres.stashapp.api.type.SceneFilterType
@@ -42,7 +46,88 @@ object BandLineup {
     data class Member(
         val performer: PerformerData,
         val performances: Int,
+        /** Added by hand ("Add Musician…") rather than derived from co-credits */
+        val manual: Boolean = false,
     )
+
+    /**
+     * Custom field on a musician listing the bands they were added to by hand, stored as ",12,34," so a band's
+     * members can be found with an "includes ,id," custom-field filter. No server schema changes needed.
+     */
+    const val BANDS_FIELD = "band_ids"
+
+    fun bandIds(customFields: Any?): List<String> =
+        (customFields as? Map<*, *>)
+            ?.get(BANDS_FIELD)
+            ?.toString()
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+    /** Musicians added to [bandId] by hand */
+    suspend fun manualMembers(
+        queryEngine: QueryEngine,
+        bandId: String,
+    ): List<PerformerData> =
+        queryEngine.findPerformers(
+            findFilter = FindFilterType(per_page = Optional.present(MAX_MEMBERS), sort = Optional.present("name")),
+            performerFilter =
+                PerformerFilterType(
+                    custom_fields =
+                        Optional.present(
+                            listOf(
+                                CustomFieldCriterionInput(
+                                    field = BANDS_FIELD,
+                                    value = Optional.present(listOf(",$bandId,")),
+                                    modifier = CriterionModifier.INCLUDES,
+                                ),
+                            ),
+                        ),
+                ),
+            useRandom = false,
+        )
+
+    /** Adds ([add] = true) or removes [musician] from band [bandId]; returns false if nothing changed */
+    suspend fun setMembership(
+        server: StashServer,
+        musician: PerformerData,
+        bandId: String,
+        add: Boolean,
+    ): Boolean {
+        require(musician.id != bandId) { "A band can't be its own member" }
+        val current = bandIds(musician.custom_fields)
+        val updated = if (add) (current + bandId).distinct() else current - bandId
+        if (updated == current) return false
+        val fields =
+            if (updated.isEmpty()) {
+                CustomFieldsInput(remove = Optional.present(listOf(BANDS_FIELD)))
+            } else {
+                CustomFieldsInput(partial = Optional.present(mapOf(BANDS_FIELD to updated.joinToString(",", ",", ","))))
+            }
+        MutationEngine(server).updatePerformer(
+            PerformerUpdateInput(id = musician.id, custom_fields = Optional.present(fields)),
+        ) ?: throw IllegalStateException("Could not update ${musician.name}")
+        return true
+    }
+
+    /**
+     * Members added by hand first (with how many performances they share with the band), then the derived ones
+     */
+    suspend fun computeWithManual(
+        queryEngine: QueryEngine,
+        bandId: String,
+    ): List<Member> {
+        val derived = runCatching { compute(queryEngine, bandId) }.getOrDefault(listOf())
+        val manual =
+            runCatching { manualMembers(queryEngine, bandId) }
+                .onFailure { Log.w(TAG, "Error fetching manual members of $bandId", it) }
+                .getOrDefault(listOf())
+        val derivedById = derived.associateBy { it.performer.id }
+        val manualIds = manual.map { it.id }.toSet()
+        return manual.map { Member(it, derivedById[it.id]?.performances ?: 0, manual = true) } +
+            derived.filter { it.performer.id !in manualIds }
+    }
 
     /**
      * Fetch the line-up of the band with [bandId], ordered by how many performances each member played

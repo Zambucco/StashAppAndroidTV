@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import com.github.damontecres.stashapp.util.QueryEngine
 import com.github.damontecres.stashapp.util.RightClickPickerRequest
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.WebLookup
+import com.github.damontecres.stashapp.util.BandTags
 import androidx.compose.material.icons.filled.Add
 import kotlin.coroutines.cancellation.CancellationException
 import com.github.damontecres.stashapp.util.SceneWatchOverlay
@@ -469,6 +471,7 @@ class DefaultLongClicker(
     private val onOpenPicker: ((RightClickPickerRequest) -> Unit)? = null,
     private val onOpenTextInput: ((InputTextAction) -> Unit)? = null,
     private val onOpenSceneTagger: ((FullSceneData) -> Unit)? = null,
+    private val onShareScene: ((SlimSceneData) -> Unit)? = null,
     private val isOnHomeScreen: () -> Boolean = { false },
     private val onLongClick: (DialogParams) -> Unit,
 ) : LongClicker<Any> {
@@ -1007,6 +1010,22 @@ class DefaultLongClicker(
                                 base
                             }
                         },
+                    )
+                }
+                if (item is SlimSceneData && onShareScene != null) {
+                    add(
+                        DialogItem(
+                            headlineContent = { Text(context.getString(R.string.share_scene)) },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            },
+                            onClick = { onShareScene.invoke(item) },
+                            column = DialogActionColumn.RIGHT,
+                        ),
                     )
                 }
                 if (item is SlimSceneData) {
@@ -1572,6 +1591,25 @@ class DefaultLongClicker(
                     scope != null &&
                     !readOnlyModeEnabled()
                 ) {
+                    // GigVault: switch a performer between the Bands and Artists pages
+                    val bandTag = BandTags.configuredTagName(server)
+                    if (server.serverPreferences.musicEventsMode && bandTag != null) {
+                        val isBand = BandTags.isBand(item, bandTag)
+                        add(
+                            DialogItem(
+                                context.getString(if (isBand) R.string.mark_as_solo_artist else R.string.mark_as_band),
+                                Icons.Default.Edit,
+                            ) {
+                                launchSceneQuickAction(context, scope, onSceneMutated) {
+                                    BandTags.setBand(server, item, bandTag, !isBand)
+                                    context.getString(
+                                        if (isBand) R.string.marked_as_solo_artist else R.string.marked_as_band,
+                                        item.name,
+                                    )
+                                }
+                            },
+                        )
+                    }
                     if (onOpenTextInput != null) {
                         add(
                             DialogItem(

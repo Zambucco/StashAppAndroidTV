@@ -1,0 +1,4 @@
+<resources>
+    <!-- Variant source set: beats the debug build type's "Stashoid (Debug)" app_name -->
+    <string name="app_name" translatable="false">GigVault (Debug)</string>
+</resources>

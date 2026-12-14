@@ -148,6 +148,7 @@ import com.github.damontecres.stashapp.util.asString
 import com.github.damontecres.stashapp.util.fakeMarker
 import com.github.damontecres.stashapp.util.formatMarkerJumpLabel
 import com.github.damontecres.stashapp.util.isFavourite
+import com.github.damontecres.stashapp.util.SceneFeaturing
 import com.github.damontecres.stashapp.util.isInProgress
 import com.github.damontecres.stashapp.util.isSceneInProgress
 import com.github.damontecres.stashapp.util.isValidEditedDate
@@ -380,6 +381,9 @@ fun SceneDetails(
     var showDescriptionDialog by remember { mutableStateOf(false) }
     var showDetailsDialog by remember { mutableStateOf(false) }
     var searchForDataType by remember { mutableStateOf<SearchForParams?>(null) }
+    // GigVault: pick a guest to credit as "featuring"
+    var showFeaturedSearch by remember { mutableStateOf(false) }
+    val featuredIds = remember(scene.custom_fields) { SceneFeaturing.featuredIds(scene.custom_fields) }
     var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
     var textInputAction by remember { mutableStateOf<InputTextAction?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -835,6 +839,29 @@ fun SceneDetails(
                                 searchForDataType = SearchForParams(DataType.PERFORMER)
                             },
                         )
+                        if (uiConfig.musicEventsMode) {
+                            add(
+                                DialogItem(
+                                    context.getString(R.string.add_featured_artist),
+                                    DataType.PERFORMER.iconStringId,
+                                ) {
+                                    showFeaturedSearch = true
+                                },
+                            )
+                            performers.filter { it.id in featuredIds }.forEach { guest ->
+                                add(
+                                    DialogItem(
+                                        context.getString(R.string.remove_featured_artist, guest.name),
+                                        Icons.Default.Clear,
+                                    ) {
+                                        launchSceneQuickAction(context, scope, onRefresh) {
+                                            SceneFeaturing.setFeatured(server, scene.id, scene.custom_fields, guest.id, false)
+                                            context.getString(R.string.featured_artist_removed, guest.name)
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         add(
                             DialogItem(
                                 context.getString(R.string.set_studio),
@@ -962,25 +989,41 @@ fun SceneDetails(
                             }
                         }
                     },
-                creditNames =
+                creditLines =
                     if (uiConfig.musicEventsMode) {
-                        performers.map { it.name } + listOfNotNull(studio?.name) + groups.map { it.name }
+                        listOfNotNull(
+                            performers.takeIf { it.isNotEmpty() }?.let { p ->
+                                val (guests, headliners) = p.partition { it.id in featuredIds }
+                                context.getString(if (headliners.size > 1) R.string.music_performers else R.string.music_performer) to
+                                    SceneFeaturing.creditText(headliners.map { it.name }, guests.map { it.name })
+                            },
+                            studio?.let { context.getString(R.string.music_studio) to it.name },
+                            groups.takeIf { it.isNotEmpty() }?.let { g ->
+                                context.getString(if (g.size > 1) R.string.music_groups else R.string.music_group) to
+                                    g.joinToString(", ") { it.name }
+                            },
+                        )
                     } else {
                         emptyList()
                     },
                 isWatched = isWatched,
-                onToggleWatched = {
-                    val targetWatched = !isWatched
-                    launchSceneQuickAction(context, scope, onRefresh) {
-                        if (targetWatched) {
-                            MutationEngine(server).markSceneWatched(scene.id)
-                            context.getString(R.string.marked_watched)
-                        } else {
-                            MutationEngine(server).markSceneUnwatched(scene.id)
-                            context.getString(R.string.marked_unwatched)
+                onToggleWatched =
+                    if (uiConfig.musicEventsMode) {
+                        null // Mark watched / unwatched is in More
+                    } else {
+                        {
+                            val targetWatched = !isWatched
+                            launchSceneQuickAction(context, scope, onRefresh) {
+                                if (targetWatched) {
+                                    MutationEngine(server).markSceneWatched(scene.id)
+                                    context.getString(R.string.marked_watched)
+                                } else {
+                                    MutationEngine(server).markSceneUnwatched(scene.id)
+                                    context.getString(R.string.marked_unwatched)
+                                }
+                            }
                         }
-                    }
-                },
+                    },
                 previewLabel =
                     if (!scene.paths.preview.isNullOrBlank()) {
                         "Preview"
@@ -1125,6 +1168,21 @@ fun SceneDetails(
             waitToLoad = params.fromLongClick,
         )
     }
+    SearchForDialog(
+        show = showFeaturedSearch,
+        dataType = DataType.PERFORMER,
+        onItemClick = { item ->
+            showFeaturedSearch = false
+            if (performers.none { it.id == item.id }) addItem.invoke(item)
+            launchSceneQuickAction(context, scope, onRefresh) {
+                SceneFeaturing.setFeatured(server, scene.id, scene.custom_fields, item.id, true)
+                context.getString(R.string.featured_artist_added, (item as? PerformerData)?.name ?: "")
+            }
+        },
+        onDismissRequest = { showFeaturedSearch = false },
+        uiConfig = uiConfig,
+        dialogTitle = context.getString(R.string.add_featured_artist),
+    )
     SearchForDialog(
         show = searchForDataType != null,
         dataType = searchForDataType?.dataType ?: DataType.TAG,

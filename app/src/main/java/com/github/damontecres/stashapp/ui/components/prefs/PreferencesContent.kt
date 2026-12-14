@@ -93,6 +93,7 @@ import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.compat.FilterChipButton
 import com.github.damontecres.stashapp.ui.compat.isTvDevice
 import com.github.damontecres.stashapp.ui.components.BasicDialog
+import com.github.damontecres.stashapp.ui.components.CountBadge
 import com.github.damontecres.stashapp.ui.components.HomeLayoutPickerDialog
 import com.github.damontecres.stashapp.ui.components.normalizeServerFrontPageRows
 import com.github.damontecres.stashapp.ui.components.playback.ExternalPlayerSettingsDialog
@@ -459,7 +460,7 @@ fun PreferencesContent(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        SettingsCountBadge(
+                        CountBadge(
                             text = stringResource(R.string.settings_total_items_count, totalSettingsCount),
                             highlighted = false,
                         )
@@ -568,7 +569,7 @@ fun PreferencesContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        SettingsCountBadge(
+                        CountBadge(
                             text = stringResource(R.string.settings_items_count, activeCategory.settingCount),
                             highlighted = true,
                         )
@@ -778,48 +779,6 @@ fun PreferencesContent(
                 showHomeLayoutDialog = false
                 navigationManager.navigate(Destination.CustomiseHome)
             },
-        )
-    }
-}
-
-@Composable
-private fun SettingsCountBadge(
-    text: String,
-    highlighted: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalAppDesignTokens.current
-    val bg =
-        if (highlighted) {
-            tokens.accentMuted
-        } else {
-            MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-        }
-    val fg =
-        if (highlighted) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    val borderColor =
-        if (highlighted) {
-            tokens.accent.copy(alpha = 0.55f)
-        } else {
-            tokens.subtleBorder
-        }
-    Box(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(bg)
-                .border(1.dp, borderColor, RoundedCornerShape(999.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
-            color = fg,
         )
     }
 }

@@ -1,0 +1,4 @@
+<resources>
+    <!-- Variant source set: beats the sideBySide build type's "Stashoid" app_name -->
+    <string name="app_name" translatable="false">GigVault</string>
+</resources>

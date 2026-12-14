@@ -74,7 +74,7 @@ fun encodeQrMatrix(text: String): BitMatrix =
         ),
     )
 
-private fun BitMatrix.toImageBitmap(): ImageBitmap {
+internal fun BitMatrix.toImageBitmap(): ImageBitmap {
     val w = width
     val h = height
     val pixels = IntArray(w * h)

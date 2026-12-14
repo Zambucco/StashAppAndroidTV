@@ -58,6 +58,7 @@ fun EditTextBox(
     isInputValid: (String) -> Boolean = { true },
     supportingText: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
+    singleLine: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val tokens = LocalAppDesignTokens.current
@@ -89,7 +90,7 @@ fun EditTextBox(
                         .defaultMinSize(
                             minWidth = TextFieldDefaults.MinWidth,
                             minHeight = height,
-                        ).height(height),
+                        ).then(if (singleLine) Modifier.height(height) else Modifier),
                 onValueChange = onValueChange,
                 enabled = enabled,
                 readOnly = readOnly,
@@ -98,8 +99,8 @@ fun EditTextBox(
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
                 interactionSource = interactionSource,
-                singleLine = true,
-                maxLines = 1,
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
                 minLines = 1,
                 visualTransformation =
                     if (keyboardOptions.keyboardType == KeyboardType.Password ||
@@ -131,7 +132,7 @@ fun EditTextBox(
                             suffix = null,
                             supportingText = supportingText,
                             shape = inputShape,
-                            singleLine = true,
+                            singleLine = singleLine,
                             enabled = enabled,
                             isError = false,
                             interactionSource = interactionSource,

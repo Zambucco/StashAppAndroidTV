@@ -83,6 +83,7 @@ import com.github.damontecres.stashapp.ui.LocalGlobalContext
 import com.github.damontecres.stashapp.ui.LocalMusicEventsMode
 import com.github.damontecres.stashapp.ui.PreviewTheme
 import com.github.damontecres.stashapp.ui.compat.Button
+import androidx.compose.material.icons.filled.Delete
 import com.github.damontecres.stashapp.ui.components.BasicItemInfo
 import com.github.damontecres.stashapp.ui.components.DeleteDialog
 import com.github.damontecres.stashapp.ui.components.DialogItem
@@ -212,10 +213,10 @@ class PerformerDetailsViewModel(
         Log.v(TAG, "Got ${studios.value?.size} studios")
 
         if (server.serverPreferences.musicEventsMode) {
-            // A band has no "members" in Stash, so the line-up is derived from the performers it plays with
+            // Line-up = musicians added by hand (custom field) + those derived from the performers the band plays with
             viewModelScope.launch {
                 lineup.value =
-                    runCatching { BandLineup.compute(queryEngine, performer.id) }
+                    runCatching { BandLineup.computeWithManual(queryEngine, performer.id) }
                         .getOrElse {
                             Log.w(TAG, "Error computing line-up for ${performer.id}", it)
                             listOf()
@@ -226,6 +227,20 @@ class PerformerDetailsViewModel(
     }
 
     fun addTag(id: String) = mutateTags { add(id) }
+
+    /** Adds or removes [musician] from this band's line-up (custom field on the musician), then reloads it */
+    fun setLineupMember(
+        musician: PerformerData,
+        add: Boolean,
+        onDone: (changed: Boolean) -> Unit,
+    ) {
+        val band = performer ?: return
+        viewModelScope.launch(exceptionHandler.with("Error updating line-up")) {
+            val changed = BandLineup.setMembership(server, musician, band.id, add)
+            lineup.value = BandLineup.computeWithManual(queryEngine, band.id)
+            onDone(changed)
+        }
+    }
 
     fun removeTag(id: String) = mutateTags { remove(id) }
 
@@ -353,6 +368,22 @@ fun PerformerPage(
     val tagButtonFocusRequester = remember { FocusRequester() }
     var showStashBoxDialog by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
+    // GigVault: pick a musician to add to this band's line-up
+    var showAddMemberDialog by remember { mutableStateOf(false) }
+    fun lineupToast(musician: PerformerData, add: Boolean, changed: Boolean) {
+        val band = (loadingState as? PerformerLoadingState.Success)?.performer?.name.orEmpty()
+        val res =
+            when {
+                !changed && add -> R.string.lineup_already_member
+                !changed -> R.string.lineup_not_manual_member
+                add -> R.string.lineup_member_added
+                else -> R.string.lineup_member_removed
+            }
+        Toast.makeText(context, context.getString(res, musician.name, band), Toast.LENGTH_SHORT).show()
+    }
+    val removeMember = { musician: PerformerData ->
+        viewModel.setLineupMember(musician, add = false) { changed -> lineupToast(musician, false, changed) }
+    }
     val missingScenesFocusRequester = remember { FocusRequester() }
     val toStashDbFocusRequester = remember { FocusRequester() }
     var showMissingScenesDialog by remember { mutableStateOf(false) }
@@ -400,6 +431,7 @@ fun PerformerPage(
                 tags = tags,
                 studios = studios,
                 lineup = lineup,
+                onRemoveLineupMember = { musician -> removeMember(musician) },
                 uiConfig = uiConfig,
                 favorite = favorite,
                 onFavoriteClick = viewModel::toggleFavorite,
@@ -424,7 +456,13 @@ fun PerformerPage(
                 onStashBoxClick = if (stashLinks.isNotEmpty() && !uiConfig.hideAdultContent) { { showStashBoxDialog = true } } else null,
                 onEditNameClick = { showEditNameDialog = true },
                 extraHeaderButtons =
-                    if (stashLinks.isNotEmpty() && !uiConfig.hideAdultContent) {
+                    if (uiConfig.musicEventsMode && uiConfig.readOnlyModeDisabled) {
+                        {
+                            Button(onClick = { showAddMemberDialog = true }) {
+                                Text(stringResource(R.string.lineup_add_musician))
+                            }
+                        }
+                    } else if (stashLinks.isNotEmpty() && !uiConfig.hideAdultContent) {
                         {
                             PerformerStashLinkButtons(
                                 onMissingScenesClick = { showMissingScenesDialog = true },
@@ -438,6 +476,23 @@ fun PerformerPage(
                     },
                 modifier = modifier.fillMaxSize(),
             )
+            if (showAddMemberDialog) {
+                SearchForDialog(
+                    show = true,
+                    dataType = DataType.PERFORMER,
+                    onItemClick = { item ->
+                        showAddMemberDialog = false
+                        val musician = item as? PerformerData
+                        if (musician != null && musician.id != state.performer.id) {
+                            viewModel.setLineupMember(musician, add = true) { changed -> lineupToast(musician, true, changed) }
+                        }
+                    },
+                    onDismissRequest = { showAddMemberDialog = false },
+                    uiConfig = uiConfig,
+                    dialogTitle = stringResource(R.string.lineup_add_musician_to, state.performer.name),
+                    allowCreate = true,
+                )
+            }
             if (showEditNameDialog) {
                 InputTextDialog(
                     onDismissRequest = { showEditNameDialog = false },
@@ -554,6 +609,7 @@ fun PerformerDetailsPage(
     tags: List<TagData>,
     studios: List<StudioData>,
     lineup: List<BandLineup.Member> = emptyList(),
+    onRemoveLineupMember: ((PerformerData) -> Unit)? = null,
     uiConfig: ComposeUiConfig,
     favorite: Boolean,
     onFavoriteClick: () -> Unit,
@@ -592,6 +648,7 @@ fun PerformerDetailsPage(
                     tags = tags,
                     studios = studios,
                     lineup = lineup,
+                    onRemoveLineupMember = onRemoveLineupMember,
                     favorite = favorite,
                     favoriteClick = onFavoriteClick,
                     rating100 = rating100,
@@ -786,6 +843,7 @@ fun PerformerDetails(
     tags: List<TagData>,
     studios: List<StudioData>,
     lineup: List<BandLineup.Member> = emptyList(),
+    onRemoveLineupMember: ((PerformerData) -> Unit)? = null,
     favorite: Boolean,
     favoriteClick: () -> Unit,
     rating100: Int,
@@ -983,6 +1041,80 @@ fun PerformerDetails(
         customFields = perf.custom_fields,
         dataType = DataType.PERFORMER,
         extraHeaderButtons = extraHeaderButtons,
+        // A band's line-up goes at the top, above genres
+        topContent = {
+            if (lineup.isNotEmpty()) {
+                item {
+                    ItemsRow(
+                        title = titleCount(R.string.music_lineup, lineup),
+                        items = lineup.map { it.performer },
+                        uiConfig = uiConfig,
+                        itemOnClick = itemOnClick,
+                        longClicker = { item, _ ->
+                            item as PerformerData
+                            val performances = lineup.firstOrNull { it.performer.id == item.id }?.performances ?: 0
+                            val togetherFilter =
+                                FilterArgs(
+                                    dataType = DataType.SCENE,
+                                    name = "${perf.name} & ${item.name}",
+                                    objectFilter =
+                                        SceneFilterType(
+                                            performers =
+                                                Optional.present(
+                                                    MultiCriterionInput(
+                                                        value = Optional.present(listOf(perf.id, item.id)),
+                                                        modifier = CriterionModifier.INCLUDES_ALL,
+                                                    ),
+                                                ),
+                                        ),
+                                )
+                            val dialogItems =
+                                listOf(
+                                    DialogItem(
+                                        context.getString(R.string.go_to),
+                                        Icons.Default.Info,
+                                    ) {
+                                        itemOnClick.onClick(item, null)
+                                    },
+                                    DialogItem(
+                                        context.getString(
+                                            if (uiConfig.musicEventsMode) R.string.music_scenes else R.string.stashapp_scenes,
+                                        ),
+                                        Icons.Default.PlayArrow,
+                                    ) {
+                                        navigationManager.navigate(
+                                            Destination.Filter(
+                                                filterArgs = togetherFilter,
+                                                false,
+                                            ),
+                                        )
+                                    },
+                                ) +
+                                    if (onRemoveLineupMember != null && lineup.any { it.performer.id == item.id && it.manual }) {
+                                        listOf(
+                                            DialogItem(
+                                                context.getString(R.string.lineup_remove_musician),
+                                                Icons.Default.Delete,
+                                            ) {
+                                                onRemoveLineupMember(item)
+                                            },
+                                        )
+                                    } else {
+                                        emptyList()
+                                    }
+                            onShowDialog.invoke(
+                                DialogParams(
+                                    true,
+                                    context.getString(R.string.music_lineup_member_title, item.name, performances),
+                                    dialogItems,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            },
     ) {
         if (studios.isNotEmpty()) {
             item {
@@ -1021,65 +1153,6 @@ fun PerformerDetails(
                                 },
                             )
                         onShowDialog.invoke(DialogParams(true, item.name, dialogItems))
-                    },
-                    modifier = Modifier.animateItem(),
-                )
-            }
-        }
-        if (lineup.isNotEmpty()) {
-            item {
-                ItemsRow(
-                    title = titleCount(R.string.music_lineup, lineup),
-                    items = lineup.map { it.performer },
-                    uiConfig = uiConfig,
-                    itemOnClick = itemOnClick,
-                    longClicker = { item, _ ->
-                        item as PerformerData
-                        val performances = lineup.firstOrNull { it.performer.id == item.id }?.performances ?: 0
-                        val togetherFilter =
-                            FilterArgs(
-                                dataType = DataType.SCENE,
-                                name = "${perf.name} & ${item.name}",
-                                objectFilter =
-                                    SceneFilterType(
-                                        performers =
-                                            Optional.present(
-                                                MultiCriterionInput(
-                                                    value = Optional.present(listOf(perf.id, item.id)),
-                                                    modifier = CriterionModifier.INCLUDES_ALL,
-                                                ),
-                                            ),
-                                    ),
-                            )
-                        val dialogItems =
-                            listOf(
-                                DialogItem(
-                                    context.getString(R.string.go_to),
-                                    Icons.Default.Info,
-                                ) {
-                                    itemOnClick.onClick(item, null)
-                                },
-                                DialogItem(
-                                    context.getString(
-                                        if (uiConfig.musicEventsMode) R.string.music_scenes else R.string.stashapp_scenes,
-                                    ),
-                                    Icons.Default.PlayArrow,
-                                ) {
-                                    navigationManager.navigate(
-                                        Destination.Filter(
-                                            filterArgs = togetherFilter,
-                                            false,
-                                        ),
-                                    )
-                                },
-                            )
-                        onShowDialog.invoke(
-                            DialogParams(
-                                true,
-                                context.getString(R.string.music_lineup_member_title, item.name, performances),
-                                dialogItems,
-                            ),
-                        )
                     },
                     modifier = Modifier.animateItem(),
                 )

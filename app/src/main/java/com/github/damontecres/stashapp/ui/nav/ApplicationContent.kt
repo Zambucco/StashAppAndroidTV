@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,8 +20,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
 import com.github.damontecres.stashapp.PreferenceScreenOption
 import com.github.damontecres.stashapp.R
+import com.github.damontecres.stashapp.StashApplication
 import com.github.damontecres.stashapp.api.fragment.FullSceneData
 import com.github.damontecres.stashapp.api.fragment.ImageData
+import com.github.damontecres.stashapp.api.fragment.SlimSceneData
 import com.github.damontecres.stashapp.api.fragment.StashData
 import com.github.damontecres.stashapp.data.DataType
 import com.github.damontecres.stashapp.navigation.Destination
@@ -39,6 +42,7 @@ import com.github.damontecres.stashapp.ui.components.LastActionOrigin
 import com.github.damontecres.stashapp.ui.components.LocalLastActionOrigin
 import com.github.damontecres.stashapp.ui.components.MarkerDurationDialog
 import com.github.damontecres.stashapp.ui.components.SceneTaggerDialog
+import com.github.damontecres.stashapp.ui.components.ShareSceneDialog
 import com.github.damontecres.stashapp.ui.components.filter.InputTextAction
 import com.github.damontecres.stashapp.ui.components.filter.InputTextDialog
 import com.github.damontecres.stashapp.ui.pages.DialogParams
@@ -50,6 +54,7 @@ import com.github.damontecres.stashapp.util.SceneWatchStateStore
 import com.github.damontecres.stashapp.util.StashServer
 import dev.olshevski.navigation.reimagined.NavController
 import dev.olshevski.navigation.reimagined.NavHost
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -78,6 +83,19 @@ fun ApplicationContent(
     }
 
     val scrollToNextPage = preferences.interfacePreferences.scrollNextViewAll
+
+    // Unread badge on the rail for the local title-suggestion inbox. The inbox is a
+    // Music & Events (GigVault) feature, so it is hidden for regular libraries.
+    val suggestionsEnabled = composeUiConfig.musicEventsMode
+    val titleSuggestionsDao = remember { StashApplication.getDatabase().titleSuggestionsDao() }
+    val unreadTitleSuggestions by
+        remember(server.url, suggestionsEnabled) {
+            if (suggestionsEnabled) {
+                titleSuggestionsDao.observeUnreadCount(server.url)
+            } else {
+                flowOf(0)
+            }
+        }.collectAsState(initial = 0)
 
     val itemOnClick =
         ItemOnClicker { item: Any, filterAndPosition ->
@@ -128,6 +146,7 @@ fun ApplicationContent(
     var rightClickPicker by remember { mutableStateOf<RightClickPickerRequest?>(null) }
     var textInputAction by remember { mutableStateOf<InputTextAction?>(null) }
     var taggerScene by remember { mutableStateOf<FullSceneData?>(null) }
+    var shareScene by remember { mutableStateOf<SlimSceneData?>(null) }
     var showMarkerDialog by remember { mutableStateOf<FilterAndPosition?>(null) }
     val scope = rememberCoroutineScope()
     val lastActionOrigin = remember { LastActionOrigin() }
@@ -144,6 +163,7 @@ fun ApplicationContent(
                 onOpenPicker = { rightClickPicker = it },
                 onOpenTextInput = { textInputAction = it },
                 onOpenSceneTagger = { taggerScene = it },
+                onShareScene = { shareScene = it },
                 isOnHomeScreen = {
                     navController.backstack.entries.lastOrNull()?.destination == Destination.Main
                 },
@@ -161,7 +181,19 @@ fun ApplicationContent(
                 savedKeys = preferences.interfacePreferences.sidebarTabsList,
                 customized = preferences.interfacePreferences.sidebarTabsCustomized,
                 showDataType = { server.serverPreferences.showMenuItem(it) },
-            ).filter { page ->
+            ).let { list ->
+                // Music & Events mode: Bands sits right after Artists even if the sidebar was customised earlier
+                val artists = DrawerPage.DataTypePage(DataType.PERFORMER)
+                if (composeUiConfig.musicEventsMode &&
+                    server.serverPreferences.bandTagName.isNotBlank() &&
+                    DrawerPage.BandPage !in list &&
+                    artists in list
+                ) {
+                    list.toMutableList().apply { add(indexOf(artists) + 1, DrawerPage.BandPage) }
+                } else {
+                    list
+                }
+            }.filter { page ->
                 when (page) {
                     // Discover is a stash-box adult content browser, so it is not shown in music/events mode
                     DrawerPage.DiscoverPage -> !composeUiConfig.musicEventsMode
@@ -283,6 +315,23 @@ fun ApplicationContent(
                     selectedScreen = page
                     if (refreshMain) {
                         navigationManager.goToMain()
+                    } else if (page == DrawerPage.DataTypePage(DataType.PERFORMER) &&
+                        composeUiConfig.musicEventsMode &&
+                        server.serverPreferences.bandTagName.isNotBlank()
+                    ) {
+                        // Artists = solo artists and individual musicians, so bands are left out (they have their own page)
+                        val artistsTitle = context.getString(R.string.music_performers)
+                        val bandTagName = server.serverPreferences.bandTagName
+                        scope.launch {
+                            val filterArgs =
+                                try {
+                                    BandTags.artistsFilter(QueryEngine(server), bandTagName, artistsTitle)
+                                } catch (ex: Exception) {
+                                    Log.e(TAG, "Error resolving band tag '$bandTagName'", ex)
+                                    null
+                                } ?: server.serverPreferences.getDefaultFilter(DataType.PERFORMER)
+                            navigationManager.navigateFromNavDrawer(Destination.Filter(filterArgs))
+                        }
                     } else if (page is DrawerPage.BandPage) {
                         // The band tag has to be resolved before the filter page can be opened
                         val bandsTitle = context.getString(R.string.music_bands)
@@ -376,6 +425,13 @@ fun ApplicationContent(
                             SceneWatchStateStore.clearAll()
                             refreshTrigger++
                         },
+                        unreadSuggestionCount = if (suggestionsEnabled) unreadTitleSuggestions else 0,
+                        onOpenSuggestions =
+                            if (suggestionsEnabled) {
+                                { navigationManager.navigate(Destination.Suggestions) }
+                            } else {
+                                null
+                            },
                     )
                 } else {
                     NavScaffold(
@@ -396,8 +452,27 @@ fun ApplicationContent(
                             SceneWatchStateStore.clearAll()
                             refreshTrigger++
                         },
+                        unreadSuggestionCount = if (suggestionsEnabled) unreadTitleSuggestions else 0,
+                        onOpenSuggestions =
+                            if (suggestionsEnabled) {
+                                { navigationManager.navigate(Destination.Suggestions) }
+                            } else {
+                                null
+                            },
                     )
                 }
+            }
+            shareScene?.let { scene ->
+                ShareSceneDialog(
+                    serverUrl = server.url,
+                    sceneId = scene.id,
+                    sceneTitle = scene.title ?: scene.id,
+                    onDismissRequest = {
+                        shareScene = null
+                        // R1: return focus to the card that opened the actions
+                        lastActionOrigin.restoreFocus(scope)
+                    },
+                )
             }
             dialogParams?.let { params ->
                 DialogPopup(

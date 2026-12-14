@@ -28,3 +28,17 @@ val MIGRATION_4_TO_5 =
             db.execSQL("ALTER TABLE playback_effects_temp RENAME TO playback_effects")
         }
     }
+
+val MIGRATION_5_TO_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Add the local title-suggestion inbox, existing tables are untouched
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `title_suggestions` " +
+                    "(`serverUrl` TEXT NOT NULL, `id` TEXT NOT NULL, `sceneId` TEXT NOT NULL, " +
+                    "`sceneTitle` TEXT NOT NULL, `title` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `readAt` INTEGER, PRIMARY KEY(`serverUrl`, `id`))",
+            )
+        }
+    }
+

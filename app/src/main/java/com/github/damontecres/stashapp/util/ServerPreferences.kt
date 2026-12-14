@@ -81,7 +81,9 @@ class ServerPreferences(
      * Like [musicEventsMode] this is an app-only, per-server setting, so one server can have a Bands page and
      * another cannot. See [com.github.damontecres.stashapp.util.BandTags].
      */
-    val bandTagName get() = preferences.getString(PREF_APP_BAND_TAG_NAME, "").orEmpty()
+    // Music & Events libraries default to a "Band" tag so the Bands page works out of the box (a saved value,
+    // including blank, always wins)
+    val bandTagName get() = preferences.getString(PREF_APP_BAND_TAG_NAME, if (musicEventsMode) "Band" else "").orEmpty()
 
     fun setBandTagName(name: String) = preferences.edit { putString(PREF_APP_BAND_TAG_NAME, name.trim()) }
 
