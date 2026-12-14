@@ -598,7 +598,9 @@ fun StashGrid(
     val musicMode = com.github.damontecres.stashapp.ui.LocalMusicEventsMode.current
     val gridDataType = pager.filter.dataType
     val cardWidthForColumns =
-        if (musicMode &&
+        if (musicMode && gridDataType == com.github.damontecres.stashapp.data.DataType.PERFORMER) {
+            com.github.damontecres.stashapp.presenters.ScenePresenter.CARD_WIDTH
+        } else if (musicMode &&
             gridDataType != com.github.damontecres.stashapp.data.DataType.SCENE &&
             gridDataType != com.github.damontecres.stashapp.data.DataType.MARKER
         ) {
