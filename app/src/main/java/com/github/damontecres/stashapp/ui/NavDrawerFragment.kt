@@ -116,9 +116,7 @@ class NavDrawerFragment : Fragment(R.layout.compose_frame) {
                                     modifier = Modifier.fillMaxSize(),
                                     serverViewModel = serverViewModel,
                                 )
-                            } else if (server == null &&
-                                (navCommand?.destination is Destination.ManageServers || navCommand?.destination is Destination.Main)
-                            ) {
+                            } else if (server == null) {
                                 ManageServers(
                                     currentServer = null,
                                     onSwitchServer = serverViewModel::switchServer,
