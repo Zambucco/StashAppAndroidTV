@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo singer silhouette placeholder for individual artists without an image (GigVault / Music & Events mode) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Subtle stage spotlight arc -->
+    <path
+        android:fillColor="#2D333E"
+        android:pathData="M24,108c0,-10 16,-16 36,-16s36,6 36,16z" />
+
+    <!-- Solo singer -->
+    <path
+        android:fillColor="#B4BACB"
+        android:pathData="M48,28a10,10 0,1 0,20 0a10,10 0,1 0,-20 0z" />
+    <path
+        android:fillColor="#B4BACB"
+        android:pathData="M43,108l4,-52c0.8,-9 5,-14 11,-14s10.2,5 11,14l4,52h-8l-3,-34h-8l-3,34z" />
+
+    <!-- Microphone & stand -->
+    <path
+        android:fillColor="#D6DAE4"
+        android:pathData="M78,38h3.5v70h-3.5zM72,108h15v2.5h-15z" />
+    <path
+        android:fillColor="#D6DAE4"
+        android:pathData="M74,32a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0z" />
+    <path
+        android:fillColor="#9AA1B3"
+        android:pathData="M64,52l14,-16l2.5,2.2l-14,16z" />
+</vector>

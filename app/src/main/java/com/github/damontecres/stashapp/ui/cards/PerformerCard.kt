@@ -98,8 +98,11 @@ fun PerformerCard(
         } ?: ""
 
     // Music & Events (GigVault): band/artist photos tend to be landscape, so use a 3:2 landscape card
-    // and a band silhouette instead of Stash's portrait person card
+    // and a band/singer silhouette instead of Stash's portrait person silhouette
     val musicMode = com.github.damontecres.stashapp.ui.LocalMusicEventsMode.current
+    val isBand =
+        musicMode &&
+            item?.tags?.any { it.slimTagData.name.equals("Band", ignoreCase = true) } == true
     val cardImageWidth =
         if (musicMode) {
             (com.github.damontecres.stashapp.presenters.ScenePresenter.CARD_WIDTH / 2).dp
@@ -111,6 +114,12 @@ fun PerformerCard(
             (com.github.damontecres.stashapp.presenters.ScenePresenter.CARD_WIDTH / 3).dp
         } else {
             PerformerPresenter.CARD_HEIGHT.dp / 2
+        }
+    val effectiveImageUrl =
+        if (musicMode && item?.image_path?.contains("default=true") == true) {
+            null
+        } else {
+            item?.image_path
         }
 
     RootCard(
@@ -124,8 +133,13 @@ fun PerformerCard(
         uiConfig = uiConfig,
         imageWidth = cardImageWidth,
         imageHeight = cardImageHeight,
-        imageUrl = item?.image_path,
-        defaultImageDrawableRes = if (musicMode) R.drawable.default_band else null,
+        imageUrl = effectiveImageUrl,
+        defaultImageDrawableRes =
+            when {
+                !musicMode -> null
+                isBand -> R.drawable.default_band
+                else -> R.drawable.default_artist
+            },
         title = title,
         subtitle = { Text(subtitle) },
         description = {
