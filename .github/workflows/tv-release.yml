@@ -20,7 +20,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx12g -XX:MaxMetaspaceSize=1024m'"
+  # Keep the hosted runner comfortable: one flavor is minified at a time (see the build step) and the heap is
+  # capped well below the 16 GB the ubuntu-latest runner has. A 12 GB heap + both flavors' R8 runs at once
+  # gets the runner killed mid-R8 ("The operation was canceled.").
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx8g -XX:MaxMetaspaceSize=1536m'"
   TAG_NAME: tv-latest
   # Certificate the TVs' installed side-by-side APKs are signed with (CN=Android Debug, from ~/.android/debug.keystore)
   EXPECTED_CERT_SHA256: "e533feb1d78f8262603feb95d6a1cdd864edd4fac86f0d95fa64c20333cf8b57"
@@ -58,7 +61,9 @@ jobs:
           echo "Building $VERSION_NAME"
 
       - name: Build both flavors (side-by-side)
-        run: ./gradlew assembleStashSideBySide assembleMusicSideBySide --no-daemon
+        run: |
+          ./gradlew assembleStashSideBySide --no-daemon --max-workers=2
+          ./gradlew assembleMusicSideBySide --no-daemon --max-workers=2
 
       - name: Verify signatures and package ids
         run: |
