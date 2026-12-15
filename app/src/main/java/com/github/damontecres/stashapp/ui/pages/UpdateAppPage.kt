@@ -67,8 +67,10 @@ import com.github.damontecres.stashapp.util.Version
 import com.github.damontecres.stashapp.util.findActivity
 import com.github.damontecres.stashapp.views.formatBytes
 import com.mikepenz.markdown.m3.Markdown
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -96,16 +98,24 @@ class UpdateViewModel :
                     currentVersion.value = UpdateChecker.getInstalledVersion(context)
                 }
                 val release = UpdateChecker.getLatestRelease(context, updateUrl)
-                if (release != null) {
-                    withContext(Dispatchers.Main) {
+                withContext(Dispatchers.Main) {
+                    if (release != null) {
                         contentLength.value = -1
                         bytesDownloaded.value = -1
                         this@UpdateViewModel.release.value = DataLoadingState.Success(release)
+                    } else {
+                        this@UpdateViewModel.release.value =
+                            DataLoadingState.Error(message = "Could not fetch the latest release")
                     }
                 }
+            } catch (ex: CancellationException) {
+                // The page was closed (e.g. while the system installer was in the foreground), not an error
+                throw ex
             } catch (ex: Exception) {
                 Log.e(TAG, "Exception during release check", ex)
-                this@UpdateViewModel.release.value = DataLoadingState.Error(ex)
+                withContext(NonCancellable + Dispatchers.Main) {
+                    this@UpdateViewModel.release.value = DataLoadingState.Error(ex)
+                }
             }
         }
     }
@@ -129,14 +139,17 @@ class UpdateViewModel :
                         release,
                         this@UpdateViewModel,
                     )
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Log.e(TAG, "Exception during install", ex)
-                    withContext(Dispatchers.Main) {
+                    withContext(NonCancellable + Dispatchers.Main) {
                         this@UpdateViewModel.release.value = DataLoadingState.Error(ex)
                     }
-                }
-                withContext(Dispatchers.Main) {
-                    downloading.value = false
+                } finally {
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        downloading.value = false
+                    }
                 }
             }
     }
@@ -153,11 +166,11 @@ class UpdateViewModel :
     }
 
     override fun contentLength(contentLength: Long) {
-        this@UpdateViewModel.contentLength.value = contentLength
+        this@UpdateViewModel.contentLength.postValue(contentLength)
     }
 
     override fun bytesDownloaded(bytes: Long) {
-        this@UpdateViewModel.bytesDownloaded.value = bytes
+        this@UpdateViewModel.bytesDownloaded.postValue(bytes)
     }
 }
 
@@ -284,6 +297,10 @@ fun InstallUpdatePageContent(
         val scrollAmount = 100f
         val columnState = rememberLazyListState()
         val scope = rememberCoroutineScope()
+        val installFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            installFocusRequester.tryRequestFocus()
+        }
 
         fun scroll(reverse: Boolean = false) {
             scope.launch(StashCoroutineExceptionHandler()) {
@@ -363,6 +380,7 @@ fun InstallUpdatePageContent(
             )
             Button(
                 onClick = onInstallRelease,
+                modifier = Modifier.focusRequester(installFocusRequester),
             ) {
                 Text(
                     text = "Download and update",
