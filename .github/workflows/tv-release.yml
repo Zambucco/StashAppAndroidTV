@@ -1,0 +1,134 @@
+name: TV side-by-side release
+
+# Builds BOTH flavors (Stashoid + GigVault) signed with the shared debug keystore the TVs already have installed,
+# and publishes them to the rolling `tv-latest` release in Zambucco/StashAppAndroidTV.
+# Each TV app checks https://api.github.com/repos/Zambucco/StashAppAndroidTV/releases/latest, picks only the assets
+# of its own flavor (Stashoid-* or GigVault-*), verifies the downloaded package id and installs in place.
+
+on:
+  push:
+    branches:
+      - custom-improvements
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx12g -XX:MaxMetaspaceSize=1024m'"
+  TAG_NAME: tv-latest
+  # Certificate the TVs' installed side-by-side APKs are signed with (CN=Android Debug, from ~/.android/debug.keystore)
+  EXPECTED_CERT_SHA256: "e533feb1d78f8262603feb95d6a1cdd864edd4fac86f0d95fa64c20333cf8b57"
+
+jobs:
+  publish:
+    if: github.repository == 'Zambucco/StashAppAndroidTV'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # Need the tags to build the version name
+          submodules: true # Need the submodules to build
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Restore debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            echo "::error::Missing DEBUG_KEYSTORE_BASE64 secret: base64 of %USERPROFILE%\.android\debug.keystore"
+            exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+
+      - name: Get version
+        run: |
+          VERSION_NAME=$(git describe --tags --match 'v[1-9]*')
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "Building $VERSION_NAME"
+
+      - name: Build both flavors (side-by-side)
+        run: ./gradlew assembleStashSideBySide assembleMusicSideBySide --no-daemon
+
+      - name: Verify signatures and package ids
+        run: |
+          BUILDTOOLS="${{ env.ANDROID_SDK_ROOT }}/build-tools/${{ env.BUILD_TOOLS_VERSION }}"
+          count=0
+          for apk in $(find app/build/outputs/apk -path '*/sideBySide/*' -name '*.apk' | sort); do
+            base="$(basename "$apk")"
+            case "$base" in
+              GigVault-*) expected="com.github.damontecres.stashapp.music.debug" ;;
+              Stashoid-*) expected="com.github.damontecres.stashapp.debug" ;;
+              *) echo "::error::Unexpected APK name: $base"; exit 1 ;;
+            esac
+            certs="$("$BUILDTOOLS/apksigner" verify --print-certs "$apk")"
+            echo "$certs"
+            # Line looks like "Signer #1 certificate SHA-256 digest: ..." or "V2 Signer: certificate SHA-256 digest: ..."
+            signer="$(echo "$certs" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr -d ':\r ' | tr 'A-F' 'a-f')"
+            if [ "$signer" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::$base is not signed with the keystore the TVs have installed (signer=$signer)"
+              exit 1
+            fi
+            actual="$("$BUILDTOOLS/aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            echo "$base => $actual"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$base has package $actual, expected $expected"
+              exit 1
+            fi
+            count=$((count + 1))
+          done
+          if [ "$count" -ne 6 ]; then
+            echo "::error::Expected 6 side-by-side APKs (2 flavors x 3 ABIs), found $count"
+            exit 1
+          fi
+
+      - name: Prepare short-named assets
+        run: |
+          mkdir -p tv-apks
+          for apk in $(find app/build/outputs/apk -path '*/sideBySide/*' -name '*.apk' | sort); do
+            base="$(basename "$apk")"
+            # GigVault-sideBySide-1.0.2-35-gd170b2b3-160-armeabi-v7a.apk => GigVault-sideBySide-armeabi-v7a.apk
+            # GigVault-sideBySide-1.0.2-35-gd170b2b3-160.apk => GigVault-sideBySide.apk
+            short="$(echo "$base" | sed -E 's/-(sideBySide)-[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+-g[a-fA-F0-9]+)?-[0-9]+/-\1/')"
+            echo "$base => $short"
+            cp "$apk" "tv-apks/$short"
+          done
+          ls -lh tv-apks/
+          (cd tv-apks && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Delete ${{ env.TAG_NAME }} tag and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete "${{ env.TAG_NAME }}" --cleanup-tag -y || true
+
+      - name: Create ${{ env.TAG_NAME }} release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > ci_release_note.txt <<EOF
+          ### GigVault + Stashoid side-by-side build \`${{ env.VERSION_NAME }}\`
+
+          Built from \`${{ github.sha }}\` on \`${{ github.ref_name }}\`.
+
+          - **GigVault** (Music & Events mode): \`GigVault-sideBySide-armeabi-v7a.apk\`, \`GigVault-sideBySide-arm64-v8a.apk\`, \`GigVault-sideBySide.apk\` (universal)
+          - **Stashoid** (standard): \`Stashoid-sideBySide-armeabi-v7a.apk\`, \`Stashoid-sideBySide-arm64-v8a.apk\`, \`Stashoid-sideBySide.apk\` (universal)
+
+          In-app update: each app only downloads the assets that start with its own label, verifies the APK's package id
+          and signature, then installs in place (all settings and servers are kept).
+
+          Install manually with \`adb install -r <apk>\` or \`./scripts/deploy-tv.ps1 -Flavor music|stash\`.
+          EOF
+          gh release create "${{ env.TAG_NAME }}" \
+            --latest --title "${{ env.VERSION_NAME }}" --target "${{ github.ref_name }}" -F ci_release_note.txt \
+            tv-apks/*.apk tv-apks/SHA256SUMS.txt

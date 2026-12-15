@@ -260,7 +260,13 @@ fun ApplicationContent(
                         }
 
                         Destination.Utilities -> {
-                            DrawerPage.UtilitiesPage
+                            pages.firstOrNull { it == DrawerPage.UtilitiesPage }
+                                ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
+                        }
+
+                        is Destination.ManageServers -> {
+                            pages.firstOrNull { it == DrawerPage.SettingPage }
+                                ?: pages.firstOrNull { it == DrawerPage.BrowsePage }
                         }
 
                         Destination.Discover -> {

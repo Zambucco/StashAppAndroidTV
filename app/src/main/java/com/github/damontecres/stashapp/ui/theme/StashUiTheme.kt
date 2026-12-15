@@ -41,6 +41,7 @@ const val PRIME_VIDEO_THEME_NAME = "prime"
 const val DISNEY_PLUS_THEME_NAME = "disney"
 const val YOUTUBE_THEME_NAME = "youtube"
 const val JELLYFIN_THEME_NAME = "jellyfin"
+const val GIGVAULT_STAGE_THEME_NAME = "gigvault-stage"
 const val CLASSIC_THEME_NAME = "classic"
 
 fun isDefaultThemeName(themeName: String?): Boolean =

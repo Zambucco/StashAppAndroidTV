@@ -121,6 +121,12 @@ enum class ThemePreset(
         subtitle = "Media-server charcoal with signature Jellyfin cyan & violet accents",
         category = ThemeCategory.STREAMING,
     ),
+    GIGVAULT_STAGE(
+        id = GIGVAULT_STAGE_THEME_NAME,
+        displayName = "GigVault — Stage Light",
+        subtitle = "Obsidian concert stage, glowing amber accent & crisp focus ring",
+        category = ThemeCategory.STREAMING,
+    ),
     CLASSIC(
         id = CLASSIC_THEME_NAME,
         displayName = "Classic Default",
@@ -2065,6 +2071,61 @@ val jellyfinColorSchemeSet =
         ),
     )
 
+// --- GigVault Stage Light ---
+
+object GigVaultStageColors {
+    val Base = Color(0xFF07090E)
+    val Bg = Color(0xFF090B10)
+    val Bg2 = Color(0xFF121723)
+    val Bg3 = Color(0xFF192030)
+    val Bg4 = Color(0xFF212A3E)
+    val Line = Color(0xFF232C3F)
+    val Ink = Color(0xFFF5F7FB)
+    val Muted = Color(0xFF9AA6BA)
+    val Accent = Color(0xFFF59E0B)
+    val Accent2 = Color(0xFFFBBF24)
+    val AccentDeep = Color(0xFF3F2808)
+}
+
+val gigVaultStageColorSchemeSet =
+    buildStreamingColorSchemeSet(
+        StreamingPaletteSpec(
+            preset = ThemePreset.GIGVAULT_STAGE,
+            motif = ThemeMotif.PLEX_SPOTLIGHT,
+            navActiveStyle = NavActiveIndicatorStyle.LEFT_ACCENT_BAR,
+            base = GigVaultStageColors.Base,
+            bg = GigVaultStageColors.Bg,
+            bg2 = GigVaultStageColors.Bg2,
+            bg3 = GigVaultStageColors.Bg3,
+            bg4 = GigVaultStageColors.Bg4,
+            line = GigVaultStageColors.Line,
+            ink = GigVaultStageColors.Ink,
+            muted = GigVaultStageColors.Muted,
+            accent = GigVaultStageColors.Accent,
+            accent2 = GigVaultStageColors.Accent2,
+            accentDeep = GigVaultStageColors.AccentDeep,
+            onAccent = Color(0xFF090B10),
+            focusBorder = Color(0xFFFFFFFF),
+            focusBorderWidth = 2.dp,
+            focusGlow = Color(0x59F59E0B),
+            focusScale = 1.045f,
+            cardCornerRadius = 12.dp,
+            buttonCornerRadius = 10.dp,
+            dialogCornerRadius = 20.dp,
+            lightBg = Color(0xFFF8F9FC),
+            lightSurface = Color(0xFFFFFFFF),
+            lightSurfaceVariant = Color(0xFFE9EDF5),
+            lightOnBg = Color(0xFF090B10),
+            lightOnSurfaceVariant = Color(0xFF475569),
+            lightPrimary = Color(0xFFD97706),
+            lightSecondary = Color(0xFFB45309),
+            lightPrimaryContainer = Color(0xFFFEF3C7),
+            lightOnPrimaryContainer = Color(0xFF451A03),
+            lightOutline = Color(0xFF94A3B8),
+            lightOutlineVariant = Color(0xFFCBD5E1),
+        ),
+    )
+
 fun defaultDesignTokens(
     colorScheme: ColorScheme,
     border: Color?,
@@ -2184,11 +2245,26 @@ fun builtInThemePresets(): List<BuiltInThemeDefinition> =
             swatchColors = listOf(JellyfinColors.Bg, JellyfinColors.Accent, JellyfinColors.Accent2),
         ),
         BuiltInThemeDefinition(
+            preset = ThemePreset.GIGVAULT_STAGE,
+            colorSchemeSet = gigVaultStageColorSchemeSet,
+            swatchColors = listOf(GigVaultStageColors.Bg, GigVaultStageColors.Accent, GigVaultStageColors.Accent2),
+        ),
+        BuiltInThemeDefinition(
             preset = ThemePreset.CLASSIC,
             colorSchemeSet = com.github.damontecres.stashapp.ui.defaultColorSchemeSet,
             swatchColors = listOf(backgroundDark, primaryDark, inversePrimaryDark),
         ),
     )
+
+fun resolveEffectiveThemeName(
+    savedThemeName: String?,
+    musicEventsMode: Boolean,
+): String? =
+    if (musicEventsMode && isDefaultThemeName(savedThemeName)) {
+        GIGVAULT_STAGE_THEME_NAME
+    } else {
+        savedThemeName
+    }
 
 fun resolveBuiltInTheme(themeName: String?): BuiltInThemeDefinition? {
     val all = builtInThemePresets()

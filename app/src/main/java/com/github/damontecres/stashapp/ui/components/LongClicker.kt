@@ -938,6 +938,7 @@ class DefaultLongClicker(
             },
             headlineContent = { Text(label) },
             leadingContent = leadingContent,
+            keepMenuOpen = true,
         )
     }
     override fun longClick(
@@ -1325,6 +1326,7 @@ class DefaultLongClicker(
                                     )
                                 },
                                 column = DialogActionColumn.RIGHT,
+                                keepMenuOpen = true,
                             ),
                         )
                     }
@@ -1442,6 +1444,7 @@ class DefaultLongClicker(
                                     )
                                 },
                                 column = DialogActionColumn.RIGHT,
+                                keepMenuOpen = true,
                             ),
                         )
                         add(

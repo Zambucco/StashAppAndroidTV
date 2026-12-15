@@ -62,6 +62,9 @@ class ThemeSystemTest {
         Assert.assertEquals(ThemePreset.JELLYFIN, resolveBuiltInTheme("jellyfin")?.preset)
         Assert.assertEquals(ThemePreset.JELLYFIN, resolveBuiltInTheme("JELLYFIN")?.preset)
 
+        Assert.assertEquals(ThemePreset.GIGVAULT_STAGE, resolveBuiltInTheme("gigvault-stage")?.preset)
+        Assert.assertEquals(ThemePreset.GIGVAULT_STAGE, resolveBuiltInTheme("GIGVAULT-STAGE")?.preset)
+
         Assert.assertEquals(ThemePreset.CLASSIC, resolveBuiltInTheme("classic")?.preset)
         Assert.assertNull(resolveBuiltInTheme("my-custom-json-theme"))
     }
@@ -69,9 +72,9 @@ class ThemeSystemTest {
     @Test
     fun `builtInThemePresets have distinct ids, categories, valid schemes, and matching tokens`() {
         val presets = builtInThemePresets()
-        Assert.assertEquals(16, presets.size)
+        Assert.assertEquals(17, presets.size)
         Assert.assertEquals(8, presets.count { it.preset.category == ThemeCategory.STASH_UI })
-        Assert.assertEquals(8, presets.count { it.preset.category == ThemeCategory.STREAMING })
+        Assert.assertEquals(9, presets.count { it.preset.category == ThemeCategory.STREAMING })
 
         val ids = presets.map { it.preset.id }
         Assert.assertEquals(ids.size, ids.toSet().size)

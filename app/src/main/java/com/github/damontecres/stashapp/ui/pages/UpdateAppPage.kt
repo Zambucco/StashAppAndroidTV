@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -55,6 +57,7 @@ import com.github.damontecres.stashapp.ui.Material3AppTheme
 import com.github.damontecres.stashapp.ui.compat.Button
 import com.github.damontecres.stashapp.ui.components.BasicDialog
 import com.github.damontecres.stashapp.ui.components.CircularProgress
+import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.util.DataLoadingState
 import com.github.damontecres.stashapp.ui.util.ifElse
 import com.github.damontecres.stashapp.util.Release
@@ -434,6 +437,57 @@ fun DownloadDialog(
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * TV-focusable prompt shown on Home when a newer release of this app is available
+ */
+@Composable
+fun UpdateAvailableDialog(
+    installedVersion: Version,
+    release: Release,
+    onUpdate: () -> Unit,
+    onLater: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.tryRequestFocus()
+    }
+    BasicDialog(
+        onDismissRequest = onLater,
+        elevation = 6.dp,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(24.dp),
+        ) {
+            Text(
+                text = "Update available",
+                fontSize = 28.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "$installedVersion => ${release.version}",
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onUpdate,
+                    modifier = Modifier.focusRequester(focusRequester),
+                ) {
+                    Text(text = "Update now", fontSize = 18.sp)
+                }
+                Button(onClick = onLater) {
+                    Text(text = "Later", fontSize = 18.sp)
+                }
             }
         }
     }

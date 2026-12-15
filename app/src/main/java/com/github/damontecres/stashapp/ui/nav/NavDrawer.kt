@@ -173,12 +173,23 @@ fun NavDrawer(
     val visiblePages = remember { mutableMapOf<DrawerPage, Boolean>() }
     val initialFocus = remember { FocusRequester() }
     val defaultFocusPage = remember(pages, selectedScreen) { resolveNavDrawerFocusTarget(pages, selectedScreen) }
+    val suggestionsAreInitialTarget = destination is Destination.Suggestions && onOpenSuggestions != null
+    val nonSettingsPages = remember(pages) { pages.filterNot { it == DrawerPage.SettingPage } }
+    val settingsPages = remember(pages) { pages.filter { it == DrawerPage.SettingPage } }
 
-    // If the page is not currently visible, scroll the list so that it is
-    LaunchedEffect(selectedScreen) {
-        val selectedIndex = pages.indexOf(selectedScreen)
-        if (selectedIndex >= 0 && visiblePages[selectedScreen] == false) {
-            listState.animateScrollToItem(selectedIndex)
+    // If the active entry (including Suggestions) is off-screen, scroll it into view so onEnter can focus it
+    LaunchedEffect(selectedScreen, suggestionsAreInitialTarget, nonSettingsPages, settingsPages) {
+        val targetIdx =
+            if (suggestionsAreInitialTarget) {
+                nonSettingsPages.size
+            } else {
+                nonSettingsPages.indexOf(selectedScreen).takeIf { it >= 0 }
+                    ?: settingsPages.indexOf(selectedScreen).takeIf { it >= 0 }?.let {
+                        nonSettingsPages.size + (if (onOpenSuggestions != null) 1 else 0) + it
+                    } ?: -1
+            }
+        if (targetIdx >= 0 && targetIdx !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
+            listState.animateScrollToItem(targetIdx)
         }
     }
 
@@ -186,9 +197,19 @@ fun NavDrawer(
     LaunchedEffect(drawerValue) {
         val nowOpen = drawerValue == DrawerValue.Open
         if (nowOpen && prevDrawerValue != DrawerValue.Open) {
-            val targetIdx = pages.indexOf(defaultFocusPage)
+            val headerOffset = 1 // Brand header shown when drawer is open
+            val targetIdx =
+                if (suggestionsAreInitialTarget) {
+                    nonSettingsPages.size
+                } else {
+                    val baseIdx =
+                        nonSettingsPages.indexOf(defaultFocusPage).takeIf { it >= 0 }
+                            ?: settingsPages.indexOf(defaultFocusPage).takeIf { it >= 0 }?.let {
+                                nonSettingsPages.size + (if (onOpenSuggestions != null) 1 else 0) + it
+                            } ?: -1
+                    baseIdx
+                }
             if (targetIdx >= 0) {
-                val headerOffset = 1 // Brand header shown when drawer is open
                 val listIdx = targetIdx + headerOffset
                 if (listIdx !in listState.layoutInfo.visibleItemsInfo.map { it.index }) {
                     listState.scrollToItem(listIdx)
@@ -288,7 +309,7 @@ fun NavDrawer(
                 }
             }
             items(
-                pages,
+                nonSettingsPages,
                 key = { page -> drawerPageKey(page) },
             ) { page ->
                 NavDrawerListItem(
@@ -308,16 +329,19 @@ fun NavDrawer(
                     },
                     onVisible = { visiblePages[page] = it },
                     modifier = Modifier,
-                    isInitialFocusTarget = (page == defaultFocusPage),
+                    isInitialFocusTarget = !suggestionsAreInitialTarget && (page == defaultFocusPage),
                 )
             }
             if (onOpenSuggestions != null) {
                 // Not a configurable sidebar tab: suggestions are a local inbox, so this entry is
-                // appended to the rail without touching interfacePreferences.sidebarTabsList
+                // placed right above Settings without touching interfacePreferences.sidebarTabsList
                 item(key = "drawer_suggestions") {
                     val suggestionsSelected = drawerOpen && destination is Destination.Suggestions
                     CompactNavDrawerItem(
-                        modifier = Modifier.playSoundOnFocus(composeUiConfig.playSoundOnFocus),
+                        modifier =
+                            Modifier
+                                .then(if (suggestionsAreInitialTarget) Modifier.focusRequester(initialFocus) else Modifier)
+                                .playSoundOnFocus(composeUiConfig.playSoundOnFocus),
                         selected = suggestionsSelected,
                         drawerOpen = drawerOpen,
                         showLeftAccentBar = suggestionsSelected && tokens.navActiveStyle == NavActiveIndicatorStyle.LEFT_ACCENT_BAR,
@@ -373,6 +397,30 @@ fun NavDrawer(
                         }
                     }
                 }
+            }
+            items(
+                settingsPages,
+                key = { page -> drawerPageKey(page) },
+            ) { page ->
+                NavDrawerListItem(
+                    page = page,
+                    selectedScreen = selectedScreen,
+                    initialFocus = initialFocus,
+                    composeUiConfig = composeUiConfig,
+                    drawerOpen = drawerValue == DrawerValue.Open,
+                    onClick = {
+                        if (composeUiConfig.playSoundOnFocus) {
+                            playOnClickSound(
+                                context,
+                            )
+                        }
+                        drawerValue = DrawerValue.Closed
+                        onSelectScreen(page)
+                    },
+                    onVisible = { visiblePages[page] = it },
+                    modifier = Modifier,
+                    isInitialFocusTarget = !suggestionsAreInitialTarget && (page == defaultFocusPage),
+                )
             }
             if (onRefresh != null) {
                 item(key = "drawer_refresh") {

@@ -91,6 +91,10 @@ data class DialogItem(
     val sectionHeader: String? = null,
     val isDestructive: Boolean = false,
     /**
+     * When true, clicking this item keeps the parent dialog open (used for multi-add pickers).
+     */
+    val keepMenuOpen: Boolean = false,
+    /**
      * Optional secondary action, triggered by long-pressing DPAD-center (primary) or the Menu key
      */
     val onLongClick: (() -> Unit)? = null,
@@ -205,7 +209,7 @@ private fun dialogItemLongClick(
 ): (() -> Unit)? =
     item.onLongClick?.let { longClick ->
         {
-            if (dismissOnClick) {
+            if (dismissOnClick && !item.keepMenuOpen) {
                 onDismissRequest.invoke()
             }
             longClick.invoke()
@@ -402,7 +406,7 @@ fun DialogPopup(
                                     selected = false,
                                     enabled = !waiting && it.enabled,
                                     onClick = {
-                                        if (dismissOnClick) {
+                                        if (dismissOnClick && !it.keepMenuOpen) {
                                             onDismissRequest.invoke()
                                         }
                                         it.onClick.invoke()
@@ -480,7 +484,7 @@ private fun DialogActionColumnPane(
                         selected = false,
                         enabled = !waiting && entry.enabled,
                         onClick = {
-                            if (dismissOnClick) {
+                            if (dismissOnClick && !entry.keepMenuOpen) {
                                 onDismissRequest.invoke()
                             }
                             entry.onClick.invoke()

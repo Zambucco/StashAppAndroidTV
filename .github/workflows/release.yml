@@ -20,6 +20,8 @@ env:
 
 jobs:
   publish:
+    # Only publish from the upstream repository, never from a fork (e.g. Zambucco/StashAppAndroidTV)
+    if: github.repository == 'damontecres/StashAppAndroidTV'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -112,6 +112,7 @@ import com.github.damontecres.stashapp.ui.titleCount
 import com.github.damontecres.stashapp.ui.tryRequestFocus
 import com.github.damontecres.stashapp.ui.uiConfigPreview
 import com.github.damontecres.stashapp.util.BandLineup
+import com.github.damontecres.stashapp.util.BandTags
 import com.github.damontecres.stashapp.util.DiscoverEngine
 import com.github.damontecres.stashapp.util.DiscoverLibraryFilter
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
@@ -456,7 +457,10 @@ fun PerformerPage(
                 onStashBoxClick = if (stashLinks.isNotEmpty() && !uiConfig.hideAdultContent) { { showStashBoxDialog = true } } else null,
                 onEditNameClick = { showEditNameDialog = true },
                 extraHeaderButtons =
-                    if (uiConfig.musicEventsMode && uiConfig.readOnlyModeDisabled) {
+                    if (uiConfig.musicEventsMode &&
+                        uiConfig.readOnlyModeDisabled &&
+                        BandTags.isBand(state.performer, server.serverPreferences.bandTagName)
+                    ) {
                         {
                             Button(onClick = { showAddMemberDialog = true }) {
                                 Text(stringResource(R.string.lineup_add_musician))

@@ -126,6 +126,7 @@ import com.github.damontecres.stashapp.util.FilterParser
 import com.github.damontecres.stashapp.util.FrontPageParser
 import com.github.damontecres.stashapp.util.LoggingCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.QueryEngine
+import com.github.damontecres.stashapp.util.Release
 import com.github.damontecres.stashapp.util.StashCoroutineExceptionHandler
 import com.github.damontecres.stashapp.util.StashServer
 import com.github.damontecres.stashapp.util.UpdateChecker
@@ -545,18 +546,33 @@ class MainPageViewModel : ViewModel() {
             }
     }
 
+    private val _availableUpdate = MutableLiveData<Release?>()
+    val availableUpdate: LiveData<Release?> = _availableUpdate
+
+    fun dismissAvailableUpdate() {
+        _availableUpdate.value = null
+    }
+
     fun checkForUpdate(
         context: Context,
         prefs: UpdatePreferences,
+        showToast: Boolean = true,
     ) {
         if (prefs.checkForUpdates) {
             viewModelScope.launchIO {
                 try {
-                    UpdateChecker.maybeShowUpdateToast(
-                        context,
-                        prefs.updateUrl,
-                        false,
-                    )
+                    val release =
+                        UpdateChecker.maybeShowUpdateToast(
+                            context,
+                            prefs.updateUrl,
+                            showNegativeToast = false,
+                            showToast = showToast,
+                        )
+                    if (release != null && !showToast) {
+                        withContext(Dispatchers.Main) {
+                            _availableUpdate.value = release
+                        }
+                    }
                 } catch (ex: Exception) {
                     Log.e(TAG, "Error checking for updates", ex)
                 }
@@ -582,6 +598,7 @@ fun MainPage(
     longClicker: LongClicker<Any>,
     modifier: Modifier = Modifier,
     refreshTrigger: Int = 0,
+    onOpenUpdate: (Release) -> Unit = {},
     viewModel: MainPageViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -599,11 +616,31 @@ fun MainPage(
 
     val frontPageRows = viewModel.frontPageRows
     val serverStats by viewModel.serverStats.observeAsState()
+    val availableUpdate by viewModel.availableUpdate.observeAsState()
 
     val focusRequester = remember { FocusRequester() }
     val retryFocusRequester = remember { FocusRequester() }
     LaunchedEffect(server) {
-        viewModel.checkForUpdate(context, uiConfig.preferences.updatePreferences)
+        // The in-app dialog below replaces the Toast prompt on Home
+        viewModel.checkForUpdate(context, uiConfig.preferences.updatePreferences, showToast = false)
+    }
+    val updateToShow = availableUpdate
+    if (updateToShow != null) {
+        val installedVersion =
+            remember(updateToShow) {
+                runCatching { UpdateChecker.getInstalledVersion(context) }.getOrNull()
+            }
+        if (installedVersion != null) {
+            UpdateAvailableDialog(
+                installedVersion = installedVersion,
+                release = updateToShow,
+                onUpdate = {
+                    viewModel.dismissAvailableUpdate()
+                    onOpenUpdate(updateToShow)
+                },
+                onLater = { viewModel.dismissAvailableUpdate() },
+            )
+        }
     }
     // Refresh the client-only Continue Watching row whenever Home is shown again (e.g. returning
     // from playback) or the app resumes, so it reflects the latest resume points

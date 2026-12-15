@@ -163,6 +163,12 @@ sealed class Destination(
     data object Utilities : Destination()
 
     @Serializable
+    data class WebPreview(
+        val url: String,
+        val title: String = "GigVault Web",
+    ) : Destination(true)
+
+    @Serializable
     data object Browse : Destination()
 
     @Serializable

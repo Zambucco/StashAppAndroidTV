@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,7 +92,7 @@ fun SuggestionsPage(
     }
     LaunchedEffect(suggestions.size) {
         // The list is empty on the first frames, so wait for the Room flow to emit before focusing
-        if (!focusRequested && suggestions.isNotEmpty()) {
+        if (!focusRequested) {
             yield()
             focusRequested = firstFocus.tryRequestFocus()
         }
@@ -138,7 +139,12 @@ fun SuggestionsPage(
         if (suggestions.isEmpty()) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.weight(1f).fillMaxSize(),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .focusRequester(firstFocus)
+                        .focusable(),
             ) {
                 Text(
                     text = stringResource(R.string.suggestions_empty),

@@ -299,10 +299,12 @@ fun GroupPage(
                 }
             }
 
+        val containingTabTitle =
+            if (musicEventsMode) "Parent Festival" else stringResource(R.string.stashapp_containing_groups)
         // containing groups
         val containingGroupsTab =
             TabProvider(
-                stringResource(R.string.stashapp_containing_groups),
+                containingTabTitle,
                 TabType.CONTAINING_GROUPS,
             ) { positionCallback ->
                 var filter by rememberSaveable(saver = filterArgsSaver) {
@@ -348,14 +350,16 @@ fun GroupPage(
                 ),
             )
         }
+        val subGroupsTabTitle =
+            if (musicEventsMode) "Sub-Festivals" else context.getString(R.string.stashapp_sub_groups)
         val subGroupsTab =
-            remember(subGroupsFilter, subGroupsDeep) {
+            remember(subGroupsFilter, subGroupsDeep, subGroupsTabTitle) {
                 TabProvider(
-                    context.getString(R.string.stashapp_sub_groups),
+                    subGroupsTabTitle,
                     TabType.SUB_GROUPS,
                 ) { positionCallback ->
                     StashGridTab(
-                        name = context.getString(R.string.stashapp_sub_groups),
+                        name = subGroupsTabTitle,
                         server = server,
                         initialFilter = subGroupsFilter,
                         itemOnClick = itemOnClick,
@@ -421,10 +425,16 @@ fun GroupPage(
             getUiTabs(uiConfig.preferences.interfacePreferences.tabPreferences, DataType.GROUP)
         val tabs =
             if (musicEventsMode) {
-                // GigVault: Details, Performances, Venues (stages), Artists, Tracks. Containing/sub-group tabs
-                // don't apply to festivals; Venues is always shown since it isn't part of the saved group tab list
-                listOf(detailsTab, scenesTab, venuesTab, performerTab, markersTab)
-                    .filter { it.type == TabType.STUDIOS || it.type in uiTabs }
+                // GigVault: Details, Performances, Sub-Festivals, Venues (stages), Artists, Tracks, Parent Festival.
+                listOf(detailsTab, scenesTab, subGroupsTab, venuesTab, performerTab, markersTab, containingGroupsTab)
+                    .filter {
+                        when (it.type) {
+                            TabType.STUDIOS -> true
+                            TabType.SUB_GROUPS -> (group.sub_group_count ?: 0) > 0 || it.type in uiTabs
+                            TabType.CONTAINING_GROUPS -> group.containing_groups.isNotEmpty() || it.type in uiTabs
+                            else -> it.type in uiTabs
+                        }
+                    }
             } else {
                 listOf(
                     detailsTab,

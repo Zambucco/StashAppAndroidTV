@@ -1,11 +1,22 @@
 package com.github.damontecres.stashapp.ui.nav
 
+import android.annotation.SuppressLint
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.preference.PreferenceManager
 import com.github.damontecres.stashapp.R
 import com.github.damontecres.stashapp.data.DataType
@@ -251,6 +262,14 @@ fun DestinationContent(
             )
         }
 
+        is Destination.WebPreview -> {
+            WebPreviewPage(
+                url = destination.url,
+                onBack = { navManager.goBack() },
+                modifier = modifier,
+            )
+        }
+
         Destination.Main -> {
             MainPage(
                 server = server,
@@ -259,6 +278,7 @@ fun DestinationContent(
                 longClicker = longClicker,
                 modifier = modifier,
                 refreshTrigger = refreshTrigger,
+                onOpenUpdate = { release -> navManager.navigate(Destination.UpdateApp(release)) },
             )
         }
 
@@ -377,7 +397,7 @@ fun DestinationContent(
                         modifier = modifier,
                         server = server,
                         id = destination.id,
-                        includeSubGroups = false,
+                        includeSubGroups = composeUiConfig.musicEventsMode,
                         itemOnClick = itemOnClick,
                         longClicker = longClicker,
                         uiConfig = composeUiConfig,
@@ -405,4 +425,50 @@ fun DestinationContent(
             FragmentView(navManager, destination, modifier)
         }
     }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WebPreviewPage(
+    url: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    BackHandler {
+        val wv = webViewRef
+        if (wv != null && wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            onBack()
+        }
+    }
+
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
+        factory = { ctx ->
+            WebView(ctx).apply {
+                layoutParams =
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                isFocusable = true
+                isFocusableInTouchMode = true
+                webViewClient = WebViewClient()
+                webChromeClient = WebChromeClient()
+                loadUrl(url)
+                webViewRef = this
+            }
+        },
+        update = { wv ->
+            webViewRef = wv
+        },
+    )
 }

@@ -23,7 +23,9 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.compose.material3.MaterialTheme
 import coil3.annotation.ExperimentalCoilApi
+import com.github.damontecres.stashapp.BuildConfig
 import com.github.damontecres.stashapp.R
+import com.github.damontecres.stashapp.ui.theme.resolveEffectiveThemeName
 import com.github.damontecres.stashapp.navigation.Destination
 import com.github.damontecres.stashapp.navigation.NavigationManagerCompose
 import com.github.damontecres.stashapp.ui.components.server.InitialSetup
@@ -63,27 +65,33 @@ class NavDrawerFragment : Fragment(R.layout.compose_frame) {
                 val isSystemInDarkTheme = isSystemInDarkTheme()
                 preferences?.let { preferences ->
                     CoilConfig(serverViewModel, preferences)
+                    val musicEventsMode = server?.serverPreferences?.musicEventsMode ?: BuildConfig.MUSIC_EVENTS_DEFAULT
+                    val effectiveThemeName =
+                        resolveEffectiveThemeName(
+                            savedThemeName = preferences.interfacePreferences.theme,
+                            musicEventsMode = musicEventsMode,
+                        )
                     var colorScheme by
                         remember {
                             mutableStateOf(
                                 getTheme(
                                     requireContext(),
                                     preferences.interfacePreferences.themeStyle,
-                                    preferences.interfacePreferences.theme,
+                                    effectiveThemeName,
                                     isSystemInDarkTheme = isSystemInDarkTheme,
                                 ),
                             )
                         }
                     LaunchedEffect(
                         preferences.interfacePreferences.themeStyle,
-                        preferences.interfacePreferences.theme,
+                        effectiveThemeName,
                         isSystemInDarkTheme,
                     ) {
                         colorScheme =
                             getTheme(
                                 requireContext(),
                                 preferences.interfacePreferences.themeStyle,
-                                preferences.interfacePreferences.theme,
+                                effectiveThemeName,
                                 isSystemInDarkTheme = isSystemInDarkTheme,
                             )
                     }

@@ -41,14 +41,54 @@ class UpdateChecker {
         private const val RELEASE_ASSET_NAME = "StashAppAndroidTV-release.apk"
         private const val SIDE_BY_SIDE_ASSET_NAME = "StashAppAndroidTV-sideBySide.apk"
         private val KNOWN_ABIS = listOf("armeabi-v7a", "arm64-v8a", "x86_64", "x86")
+        private val FLAVOR_APP_NAMES = listOf("Stashoid", "GigVault")
+
+        /**
+         * The app name without the build-type suffix, e.g. "GigVault (Debug)" => "GigVault"
+         */
+        internal fun baseAppName(appName: String?): String? =
+            appName?.substringBefore(" (")?.trim()?.takeIf { it.isNotEmpty() }
+
+        /**
+         * Keep only the APKs belonging to this flavor when the release contains flavor-prefixed assets (for example
+         * Stashoid-*.apk and GigVault-*.apk in the same release). Releases with only the legacy, non-flavored
+         * StashAppAndroidTV-*.apk names are left untouched.
+         */
+        internal fun filterAssetsByFlavor(
+            apkAssets: List<ReleaseAsset>,
+            appName: String?,
+        ): List<ReleaseAsset> {
+            val baseName = baseAppName(appName) ?: return apkAssets
+
+            fun belongsTo(assetName: String, flavor: String): Boolean =
+                assetName.startsWith("$flavor-", ignoreCase = true) ||
+                    assetName.equals("$flavor.apk", ignoreCase = true)
+
+            val own = apkAssets.filter { belongsTo(it.name, baseName) }
+            if (own.isNotEmpty()) return own
+
+            val notOtherFlavor =
+                apkAssets.filterNot { asset ->
+                    FLAVOR_APP_NAMES.any { flavor ->
+                        !flavor.equals(baseName, ignoreCase = true) && belongsTo(asset.name, flavor)
+                    }
+                }
+            // Empty means the release only contains the other flavor's APKs - never fall back to those
+            return notOtherFlavor
+        }
 
         internal fun selectReleaseAssetUrl(
             assets: List<ReleaseAsset>,
             supportedAbis: List<String>,
             isSideBySidePackage: Boolean,
             preferRelease: Boolean,
+            appName: String? = null,
         ): String? {
-            val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+            val apkAssets =
+                filterAssetsByFlavor(
+                    assets.filter { it.name.endsWith(".apk", ignoreCase = true) },
+                    appName,
+                )
             if (apkAssets.isEmpty()) return null
 
             fun hasAbi(name: String, abi: String): Boolean =
@@ -95,54 +135,67 @@ class UpdateChecker {
 
         private val NOTE_REGEX = Regex("<!-- app-note:(.+) -->")
 
+        /**
+         * Check for an update and notify the user.
+         *
+         * @return the [Release] when an update is available and the notification should be shown (the caller shows
+         *   the prompt), or null when there is no update or it was throttled by the last-check threshold.
+         */
         suspend fun maybeShowUpdateToast(
             context: Context,
             updateUrl: String,
             showNegativeToast: Boolean = false,
-        ) = withContext(Dispatchers.IO) {
-            val pref = PreferenceManager.getDefaultSharedPreferences(context)
-            val now = Date()
-            val lastUpdateCheckThreshold =
-                pref
-                    .getLong(context.getString(R.string.pref_key_update_last_check_threshold), 12)
-                    .hours
-            val lastUpdateCheck =
-                pref.getLong(
-                    context.getString(R.string.pref_key_update_last_check),
-                    0,
-                )
-            val timeSince = (now.time - lastUpdateCheck).milliseconds
-            Log.v(TAG, "Last successful update check was $timeSince ago")
-            val installedVersion = getInstalledVersion(context)
-            val latestRelease = getLatestRelease(context, updateUrl)
-            if (latestRelease != null && latestRelease.version.isGreaterThan(installedVersion)) {
-                Log.v(TAG, "Update available $installedVersion => ${latestRelease.version}")
-                pref.edit {
-                    putLong(context.getString(R.string.pref_key_update_last_check), now.time)
-                }
-                if (lastUpdateCheckThreshold >= timeSince) {
-                    Log.i(
-                        TAG,
-                        "Skipping update notification, threshold is $lastUpdateCheckThreshold",
+            showToast: Boolean = true,
+        ): Release? =
+            withContext(Dispatchers.IO) {
+                val pref = PreferenceManager.getDefaultSharedPreferences(context)
+                val now = Date()
+                val lastUpdateCheckThreshold =
+                    pref
+                        .getLong(context.getString(R.string.pref_key_update_last_check_threshold), 12)
+                        .hours
+                val lastUpdateCheck =
+                    pref.getLong(
+                        context.getString(R.string.pref_key_update_last_check),
+                        0,
                     )
+                val timeSince = (now.time - lastUpdateCheck).milliseconds
+                Log.v(TAG, "Last successful update check was $timeSince ago")
+                val installedVersion = getInstalledVersion(context)
+                val latestRelease = getLatestRelease(context, updateUrl)
+                if (latestRelease != null && latestRelease.version.isGreaterThan(installedVersion)) {
+                    Log.v(TAG, "Update available $installedVersion => ${latestRelease.version}")
+                    pref.edit {
+                        putLong(context.getString(R.string.pref_key_update_last_check), now.time)
+                    }
+                    if (lastUpdateCheckThreshold >= timeSince) {
+                        Log.i(
+                            TAG,
+                            "Skipping update notification, threshold is $lastUpdateCheckThreshold",
+                        )
+                        null
+                    } else {
+                        if (showToast) {
+                            showToastOnMain(
+                                context,
+                                "Update available: $installedVersion => ${latestRelease.version}!",
+                                Toast.LENGTH_LONG,
+                            )
+                        }
+                        latestRelease
+                    }
                 } else {
-                    showToastOnMain(
-                        context,
-                        "Update available: $installedVersion => ${latestRelease.version}!",
-                        Toast.LENGTH_LONG,
-                    )
-                }
-            } else {
-                Log.v(TAG, "No update available for $installedVersion")
-                if (showNegativeToast) {
-                    showToastOnMain(
-                        context,
-                        "No updates available, $installedVersion is the latest!",
-                        Toast.LENGTH_LONG,
-                    )
+                    Log.v(TAG, "No update available for $installedVersion")
+                    if (showNegativeToast) {
+                        showToastOnMain(
+                            context,
+                            "No updates available, $installedVersion is the latest!",
+                            Toast.LENGTH_LONG,
+                        )
+                    }
+                    null
                 }
             }
-        }
 
         fun getInstalledVersion(context: Context): Version {
             val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -194,8 +247,9 @@ class UpdateChecker {
                                 supportedAbis = Build.SUPPORTED_ABIS.toList(),
                                 isSideBySidePackage = isSideBySidePackage,
                                 preferRelease = preferRelease,
+                                appName = context.getString(R.string.app_name),
                             )
-                        if (version != null) {
+                        if (version != null && downloadUrl != null) {
                             val notes =
                                 if (body.isNotNullOrBlank()) {
                                     NOTE_REGEX
@@ -207,8 +261,14 @@ class UpdateChecker {
                                     listOf()
                                 }
                             return@use Release(version, downloadUrl, publishedAt, body, notes)
-                        } else {
+                        } else if (version == null) {
                             Log.w(TAG, "Update version parsing failed. name=$name, tag=$tagName")
+                        } else {
+                            // No APK for this flavor/ABI in the release, so there is nothing to install
+                            Log.i(
+                                TAG,
+                                "No installable APK for ${context.getString(R.string.app_name)} in release: $name",
+                            )
                         }
                     } else {
                         Log.w(TAG, "Update check failed: ${it.message}")
@@ -218,18 +278,47 @@ class UpdateChecker {
             }
         }
 
+        private const val UPDATE_FILE_NAME = "update.apk"
+
+        internal fun updateFileName(appLabel: String?): String =
+            "${baseAppName(appLabel) ?: "StashAppAndroidTV"}-update.apk"
+
+        /**
+         * Verify the APK targets this app's package so an update can never install the other flavor (for example
+         * GigVault over Stashoid).
+         */
+        @Suppress("DEPRECATION")
+        internal fun isApkForPackage(
+            packageManager: PackageManager,
+            apkPath: String,
+            expectedPackageName: String,
+        ): Boolean {
+            val info = packageManager.getPackageArchiveInfo(apkPath, 0) ?: return false
+            return info.packageName == expectedPackageName
+        }
+
         suspend fun installRelease(
             activity: Activity,
             release: Release,
             callback: DownloadCallback,
         ) {
             withContext(Dispatchers.IO) {
+                val downloadUrl = release.downloadUrl
+                if (downloadUrl.isNullOrBlank()) {
+                    Log.e(TAG, "Release ${release.version} has no APK to install")
+                    showToastOnMain(
+                        activity,
+                        "This release has no installable APK for this app",
+                        Toast.LENGTH_LONG,
+                    )
+                    return@withContext
+                }
                 cleanup(activity)
                 val client = StashClient.okHttpClient
                 val request =
                     Request
                         .Builder()
-                        .url(release.downloadUrl!!)
+                        .url(downloadUrl)
                         .get()
                         .build()
                 client.newCall(request).execute().use {
@@ -238,85 +327,27 @@ class UpdateChecker {
                         withContext(Dispatchers.Main) {
                             callback.contentLength(it.body!!.contentLength())
                         }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            val contentValues =
-                                ContentValues().apply {
-                                    put(MediaStore.MediaColumns.DISPLAY_NAME, ASSET_NAME)
-                                    put(MediaStore.MediaColumns.MIME_TYPE, APK_MIME_TYPE)
-                                    put(
-                                        MediaStore.MediaColumns.RELATIVE_PATH,
-                                        Environment.DIRECTORY_DOWNLOADS,
-                                    )
-                                }
-                            val resolver = activity.contentResolver
-                            val uri =
-                                resolver.insert(
-                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                    contentValues,
-                                )
-                            if (uri != null) {
-                                it.body!!.byteStream().use { input ->
-                                    resolver.openOutputStream(uri).use { output ->
-                                        copyTo(input, output!!, callback = callback)
-                                    }
-                                }
-
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                intent.data = uri
-                                activity.startActivity(intent)
-                            } else {
-                                Log.e(TAG, "Resolver URI is null")
-                                showToastOnMain(
-                                    activity,
-                                    "There was an error downloading the release",
-                                    Toast.LENGTH_LONG,
-                                )
-                            }
-                        } else {
-                            if (ContextCompat.checkSelfPermission(
-                                    activity,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                ) != PackageManager.PERMISSION_GRANTED ||
-                                ContextCompat.checkSelfPermission(
-                                    activity,
-                                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                                ) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                ActivityCompat.requestPermissions(
-                                    activity,
-                                    arrayOf(
-                                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                        Manifest.permission.READ_EXTERNAL_STORAGE,
-                                    ),
-                                    PERMISSION_REQUEST_CODE,
-                                )
-                            } else {
-                                val downloadDir =
-                                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                                downloadDir.mkdirs()
-                                val targetFile = File(downloadDir, ASSET_NAME)
-                                targetFile.outputStream().use { output ->
-                                    copyTo(it.body!!.byteStream(), output, callback = callback)
-                                }
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                    val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    intent.data =
-                                        FileProvider.getUriForFile(
-                                            activity,
-                                            activity.packageName + ".provider",
-                                            targetFile,
-                                        )
-                                    activity.startActivity(intent)
-                                } else {
-                                    val intent = Intent(Intent.ACTION_VIEW)
-                                    intent.setDataAndType(Uri.fromFile(targetFile), APK_MIME_TYPE)
-                                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    activity.startActivity(intent)
-                                }
-                            }
+                        val cacheFile = File(activity.cacheDir, UPDATE_FILE_NAME)
+                        cacheFile.outputStream().use { output ->
+                            copyTo(it.body!!.byteStream(), output, callback = callback)
                         }
+                        val apkForThisPackage =
+                            isApkForPackage(
+                                activity.packageManager,
+                                cacheFile.absolutePath,
+                                activity.packageName,
+                            )
+                        if (!apkForThisPackage) {
+                            cacheFile.delete()
+                            Log.e(TAG, "Downloaded APK is not for ${activity.packageName}")
+                            showToastOnMain(
+                                activity,
+                                "The downloaded update is for a different app, so it was not installed",
+                                Toast.LENGTH_LONG,
+                            )
+                            return@use
+                        }
+                        installDownloadedApk(activity, cacheFile)
                     } else {
                         Log.v(TAG, "Request failed for ${release.downloadUrl}: ${it.code}")
                         showToastOnMain(
@@ -329,40 +360,115 @@ class UpdateChecker {
             }
         }
 
+        private suspend fun installDownloadedApk(
+            activity: Activity,
+            apkFile: File,
+        ) {
+            try {
+                val fileName = updateFileName(activity.getString(R.string.app_name))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val contentValues =
+                        ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, APK_MIME_TYPE)
+                            put(
+                                MediaStore.MediaColumns.RELATIVE_PATH,
+                                Environment.DIRECTORY_DOWNLOADS,
+                            )
+                        }
+                    val resolver = activity.contentResolver
+                    val uri =
+                        resolver.insert(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            contentValues,
+                        )
+                    if (uri != null) {
+                        apkFile.inputStream().use { input ->
+                            resolver.openOutputStream(uri).use { output ->
+                                input.copyTo(output!!)
+                            }
+                        }
+                        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        intent.data = uri
+                        activity.startActivity(intent)
+                    } else {
+                        Log.e(TAG, "Resolver URI is null")
+                        showToastOnMain(
+                            activity,
+                            "There was an error installing the release",
+                            Toast.LENGTH_LONG,
+                        )
+                    }
+                } else if (ContextCompat.checkSelfPermission(
+                        activity,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    ) != PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(
+                        activity,
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    ActivityCompat.requestPermissions(
+                        activity,
+                        arrayOf(
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                        ),
+                        PERMISSION_REQUEST_CODE,
+                    )
+                } else {
+                    val downloadDir =
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    downloadDir.mkdirs()
+                    val targetFile = File(downloadDir, fileName)
+                    apkFile.inputStream().use { input ->
+                        targetFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        intent.data =
+                            FileProvider.getUriForFile(
+                                activity,
+                                activity.packageName + ".provider",
+                                targetFile,
+                            )
+                        activity.startActivity(intent)
+                    } else {
+                        val intent = Intent(Intent.ACTION_VIEW)
+                        intent.setDataAndType(Uri.fromFile(targetFile), APK_MIME_TYPE)
+                        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        activity.startActivity(intent)
+                    }
+                }
+            } finally {
+                apkFile.delete()
+            }
+        }
+
         /**
          * Delete previously downloaded APKs
          */
         fun cleanup(context: Context) {
             try {
+                val fileName = updateFileName(context.getString(R.string.app_name))
+                val prefix = fileName.removeSuffix("-update.apk") + "%"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.contentResolver
-                        .query(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            arrayOf(
-                                MediaStore.MediaColumns._ID,
-                                MediaStore.Files.FileColumns.DISPLAY_NAME,
-                            ),
-                            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?",
-                            arrayOf(context.getString(R.string.app_name) + "%", APK_MIME_TYPE),
-                            null,
-                        )?.use { cursor ->
-                            while (cursor.moveToNext()) {
-                                val id = cursor.getString(0)
-                                val displayName = cursor.getString(1)
-                                Log.v(TAG, "id=$id, displayName=$displayName")
-                            }
-                        }
+                    val selection =
+                        "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND " +
+                            "${MediaStore.MediaColumns.MIME_TYPE} = ?"
                     val deletedRows =
                         context.contentResolver.delete(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?",
-                            arrayOf(context.getString(R.string.app_name) + "%", APK_MIME_TYPE),
+                            selection,
+                            arrayOf(prefix, APK_MIME_TYPE),
                         )
                     Log.i(TAG, "Deleted $deletedRows rows")
                 } else {
                     val downloadDir =
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val targetFile = File(downloadDir, ASSET_NAME)
+                    val targetFile = File(downloadDir, fileName)
                     if (targetFile.exists()) {
                         targetFile.delete()
                     }

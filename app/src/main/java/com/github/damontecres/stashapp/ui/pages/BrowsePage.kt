@@ -68,8 +68,21 @@ private val BROWSE_CATALOG_ORDER =
         DataType.IMAGE,
     )
 
-internal fun resolveBrowseCatalogTypes(showDataType: (DataType) -> Boolean): List<DataType> =
-    BROWSE_CATALOG_ORDER.filter(showDataType)
+private val MUSIC_BROWSE_CATALOG_ORDER =
+    listOf(
+        DataType.STUDIO,
+        DataType.GROUP,
+        DataType.MARKER,
+        DataType.GALLERY,
+        DataType.IMAGE,
+        DataType.TAG,
+    )
+
+internal fun resolveBrowseCatalogTypes(
+    musicEventsMode: Boolean = false,
+    showDataType: (DataType) -> Boolean,
+): List<DataType> =
+    (if (musicEventsMode) MUSIC_BROWSE_CATALOG_ORDER else BROWSE_CATALOG_ORDER).filter(showDataType)
 
 /**
  * Consolidated hub for secondary library catalogs (Studios, Tags, Groups, Galleries, Markers, Images)
@@ -90,8 +103,8 @@ fun BrowsePage(
     }
 
     val catalogs =
-        remember(server.serverPreferences) {
-            resolveBrowseCatalogTypes { dataType ->
+        remember(server.serverPreferences, uiConfig.musicEventsMode) {
+            resolveBrowseCatalogTypes(musicEventsMode = uiConfig.musicEventsMode) { dataType ->
                 server.serverPreferences.showMenuItem(dataType)
             }
         }
@@ -170,6 +183,25 @@ fun BrowsePage(
                 )
             }
 
+            if (uiConfig.musicEventsMode) {
+                item(key = "tool_gigvault_web") {
+                    BrowseHubTile(
+                        title = "GigVault Web App",
+                        subtitle = "gigvault.nasassistant.uk",
+                        drawableRes = R.drawable.brand_logo,
+                        playSound = uiConfig.playSoundOnFocus,
+                        onClick = {
+                            navigationManager.navigate(
+                                Destination.WebPreview(
+                                    url = "https://gigvault.nasassistant.uk",
+                                    title = "GigVault Web",
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+
             item(key = "tool_utilities") {
                 BrowseHubTile(
                     title = stringResource(R.string.utilities_and_scan),
@@ -187,7 +219,7 @@ fun BrowsePage(
                 BrowseHubTile(
                     title = stringResource(R.string.switch_server),
                     subtitle = server.url,
-                    drawableRes = R.drawable.stash_logo,
+                    drawableRes = R.drawable.brand_logo,
                     playSound = uiConfig.playSoundOnFocus,
                     onClick = {
                         navigationManager.navigate(Destination.ManageServers(false))
